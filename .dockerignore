@@ -12,3 +12,4 @@ frontend/test-results
 docs
 *.md
 !backend/**/*.md
+!THIRD-PARTY-LICENSES.md

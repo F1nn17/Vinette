@@ -41,6 +41,9 @@ LABEL org.opencontainers.image.title="Vinette" \
       org.opencontainers.image.revision="${REVISION}"
 WORKDIR /app
 COPY --from=backend /app ./
+# The license, the notices and the third-party licenses go with the image (Apache-2.0 section 4, SIL OFL for the font).
+COPY LICENSE NOTICE THIRD-PARTY-LICENSES.md /app/
+COPY licenses /app/licenses
 COPY --from=backend --chown=1654:1654 /data /data
 ENV ASPNETCORE_HTTP_PORTS=8080 \
     VINETTE_DataProtection__KeysPath=/data/keys \

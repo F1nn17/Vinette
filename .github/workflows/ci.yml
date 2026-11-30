@@ -145,7 +145,7 @@ jobs:
             -e VINETTE_Smtp__Host=localhost -e VINETTE_Smtp__Port=3587 -e VINETTE_Smtp__Security=StartTls -e VINETTE_Smtp__AllowInvalidCertificate=true \
             -e VINETTE_Security__LoginRateLimit__MaxFailuresPerIp=1000 -e VINETTE_Security__LoginRateLimit__MaxAttemptsPerMinutePerIp=1000 \
             vinette:dev
-          for i in $(seq 1 30); do curl -fs http://localhost:8080/api/v1/health && break; sleep 2; done
+          for _ in $(seq 1 30); do curl -fs http://localhost:8080/api/v1/health && break; sleep 2; done
           VINETTE_E2E_URL=http://localhost:8080 corepack pnpm exec playwright test csp
 
       - name: Show the log of the image when something failed

@@ -3,11 +3,12 @@
 // (policy in license-policy.mjs, approved exceptions in license-exceptions.json).
 // Needs restored packages: run `make setup` first. Node only, no dependencies.
 import { execSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isLicenseAcceptable } from './license-policy.mjs';
+import { renderThirdParty } from './third-party.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const exceptions = JSON.parse(readFileSync(join(root, 'scripts', 'license-exceptions.json'), 'utf8')).exceptions;
@@ -124,6 +125,17 @@ if (violations.length > 0) {
   console.error(
     '\nGPL/AGPL and similar need the owner\'s approval (AGENTS.md section 13). If approved, add an entry with a reason to scripts/license-exceptions.json.',
   );
+  process.exit(1);
+}
+
+// ---- The list of what ships (THIRD-PARTY-LICENSES.md): rewritten with --write, otherwise it must be up to date ----
+const thirdParty = renderThirdParty(dependencies.filter((d) => d.shipped));
+const listFile = join(root, 'THIRD-PARTY-LICENSES.md');
+if (process.argv.includes('--write')) {
+  writeFileSync(listFile, thirdParty);
+  console.log('THIRD-PARTY-LICENSES.md written.');
+} else if (!existsSync(listFile) || readFileSync(listFile, 'utf8').replaceAll('\r\n', '\n') !== thirdParty) {
+  console.error('THIRD-PARTY-LICENSES.md is missing or out of date: run `make third-party-licenses` and commit it.');
   process.exit(1);
 }
 
