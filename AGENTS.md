@@ -60,6 +60,7 @@ GNU Make, .NET SDK (версия в [backend/global.json](backend/global.json)),
 | `make lint` | `dotnet format --verify-no-changes`, ESLint, Prettier, `check-version`, `check-licenses` |
 | `make check-version` | версия бэкенда (`Directory.Build.props`) совпадает с `frontend/package.json` и с `version`/`appVersion` Helm-чарта |
 | `make check-bundle` | собранный фронтенд укладывается в бюджет размера (после `make build`; бюджеты и измерения — [docs/performance.md](docs/performance.md)); входит в `make check` |
+| `make third-party-licenses` | переписать `THIRD-PARTY-LICENSES.md` (что входит в поставку и под какими лицензиями); `make check-licenses` падает, если файл устарел: после смены зависимостей запусти и закоммить |
 | `make check-licenses` | лицензии всех зависимостей NuGet и npm совместимы с Apache-2.0 (политика — `scripts/license-policy.mjs`; нужен `make setup`) |
 | `make format` | автоформатирование |
 | `make check` | lint + test + build — ровно то, что гоняет CI |
@@ -175,6 +176,7 @@ graphify update .                               # построить или об
 ## 6. Версии и релизы
 
 - SemVer. Единый источник версии — `VersionPrefix` в [backend/Directory.Build.props](backend/Directory.Build.props); версия в `frontend/package.json` и `version`/`appVersion` в `deploy/helm/vinette/Chart.yaml` совпадают с ней (проверка в CI — VIN-015, `make check-version`).
+- Порядок выпуска и пробный тег с суффиксом (`v0.1.0-rc.1`, образ без `latest`, релиз pre-release): [docs/releasing.md](docs/releasing.md).
 - Релиз: перенеси `[Unreleased]` в `[X.Y.Z] - ГГГГ-ММ-ДД`, подними версию, закоммить, поставь тег `vX.Y.Z`. `release.yml` проверит, что тег совпадает с версией, соберёт образ с тегами `X.Y.Z`, `X.Y`, `latest` и создаст GitHub Release из секции CHANGELOG.
 - Тег ставит и пушит только владелец или по его прямому указанию.
 

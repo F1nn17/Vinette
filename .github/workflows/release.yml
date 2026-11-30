@@ -18,7 +18,9 @@ jobs:
       - name: Tag must match the product version
         run: |
           expected="$(sed -n 's:.*<VersionPrefix>\(.*\)</VersionPrefix>.*:\1:p' backend/Directory.Build.props)"
-          if [ "${GITHUB_REF_NAME#v}" != "$expected" ]; then
+          # A test tag has a suffix (v0.1.0-rc.1): it must match the version up to the suffix. Such a release is a pre-release (see below).
+          version="${GITHUB_REF_NAME#v}"
+          if [ "${version%%-*}" != "$expected" ]; then
             echo "Tag ${GITHUB_REF_NAME} does not match VersionPrefix ${expected} in backend/Directory.Build.props" >&2
             exit 1
           fi
@@ -64,7 +66,8 @@ jobs:
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest
+            # A pre-release (a tag with a suffix, v0.1.0-rc.1) gets only its own tag: never X.Y and never "latest".
+            type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
 
       # Nothing is pushed before the scan: a CRITICAL finding that has a fix stops the release here.
       - name: Build for the scan (linux/amd64)
@@ -117,13 +120,16 @@ jobs:
       - name: Extract release notes from CHANGELOG.md
         run: |
           version="${GITHUB_REF_NAME#v}"
-          awk -v v="$version" '
-            $0 ~ "^## \[" v "\]" { found = 1; next }
-            found && /^## \[/ { exit }
+          section="$version"
+          # A pre-release is cut before the changelog is closed: its notes are the section [Unreleased].
+          case "$version" in *-*) section="Unreleased" ;; esac
+          awk -v v="$section" '
+            index($0, "## [" v "]") == 1 { found = 1; next }
+            found && index($0, "## [") == 1 { exit }
             found { print }
           ' CHANGELOG.md > release-notes.md
           if [ ! -s release-notes.md ]; then
-            echo "No section [$version] found in CHANGELOG.md" >&2
+            echo "No section [$section] found in CHANGELOG.md" >&2
             exit 1
           fi
 
@@ -140,13 +146,16 @@ jobs:
         run: |
           corepack enable
           make setup
-          make package
+          # VERSION is the tag without the v (also with a suffix, 0.1.0-rc.1), so that the file has the name the release step looks for.
+          make package VERSION="${GITHUB_REF_NAME#v}"
 
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "$GITHUB_REF_NAME" \
+          prerelease=""
+          case "$GITHUB_REF_NAME" in *-*) prerelease="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" $prerelease \
             --title "$GITHUB_REF_NAME" \
             --notes-file release-notes.md \
             --verify-tag \

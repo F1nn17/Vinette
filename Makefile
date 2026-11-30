@@ -21,7 +21,7 @@ DOTNET := cd $(BACKEND) && dotnet
 PNPM := cd $(FRONTEND) && corepack pnpm
 
 .DEFAULT_GOAL := help
-.PHONY: help setup dev dev-backend dev-frontend dev-mail dev-mail-check dev-mail-down seed seed-reset build test test-integration e2e lint check-version check-bundle check-licenses format check api-types docker scan-image package clean
+.PHONY: help setup dev dev-backend dev-frontend dev-mail dev-mail-check dev-mail-down seed seed-reset build test test-integration e2e lint check-version check-bundle check-licenses third-party-licenses format check api-types docker scan-image package clean
 
 help: ## Show available targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -83,6 +83,9 @@ check-bundle: ## The built front end is within its size budget (run after build;
 check-version: ## Backend, frontend and Helm chart versions must match (Directory.Build.props is the source)
 	node scripts/check-version.mjs
 
+third-party-licenses: ## Rewrite THIRD-PARTY-LICENSES.md (what ships with Vinette and under which license)
+	node scripts/check-licenses.mjs --write
+
 check-licenses: ## NuGet and npm dependency licenses must be compatible with Apache-2.0 (run make setup first)
 	node scripts/check-licenses.mjs
 
@@ -109,7 +112,8 @@ package: ## Archive for a bare-metal install: artifacts/vinette-VERSION.tar.gz (
 	$(DOTNET) publish $(API) -c Release --no-self-contained -p:UseAppHost=false -o ../artifacts/vinette-$(VERSION)/app
 	cp -r $(FRONTEND)/dist artifacts/vinette-$(VERSION)/app/wwwroot
 	rm -f artifacts/vinette-$(VERSION)/app/appsettings.Development.json artifacts/vinette-$(VERSION)/app/web.config
-	cp deploy/systemd/vinette.service deploy/config/appsettings.example.json LICENSE artifacts/vinette-$(VERSION)/
+	cp deploy/systemd/vinette.service deploy/config/appsettings.example.json LICENSE NOTICE THIRD-PARTY-LICENSES.md artifacts/vinette-$(VERSION)/
+	cp -r licenses artifacts/vinette-$(VERSION)/licenses
 	cp docs/install-bare-metal.md artifacts/vinette-$(VERSION)/INSTALL.md
 	tar -czf artifacts/vinette-$(VERSION).tar.gz -C artifacts vinette-$(VERSION)
 	cd artifacts && sha256sum vinette-$(VERSION).tar.gz > vinette-$(VERSION).tar.gz.sha256

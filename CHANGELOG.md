@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `THIRD-PARTY-LICENSES.md`: the components that ship with Vinette (NuGet and npm) and their licenses, kept up to date by CI. The container image and the bare-metal archive now carry LICENSE, NOTICE, this list and the license of the Golos Text font (SIL OFL 1.1), as the licenses ask.
+- A release tag with a suffix (`v0.1.0-rc.1`) makes a pre-release for testing the release itself: the image gets only its own tag (never `latest`), the GitHub Release is marked as a pre-release. How releases are made: [docs/releasing.md](docs/releasing.md).
 - A Helm chart for Kubernetes, [deploy/helm/vinette](deploy/helm/vinette) ("UI only" mode: Vinette against a mail server that runs elsewhere): Deployment, Service, optional Ingress, ConfigMap, optional Secret and a persistent volume for the keys. It runs the image with a read-only root file system and no privileges, can encrypt the keys with a certificate from a Secret, validates its values (`values.schema.json`) and has `helm test`. CI lints it and installs it in kind. Guide: [docs/helm.md](docs/helm.md). The chart version must equal the product version (`make check-version`).
 - The account menu: the button with your address in the sidebar (and a round button with your initials on a tablet) opens a menu with the current account, "Settings" and "Sign out". Signing out now works from the menu; it is reachable with the keyboard (arrow keys, Escape).
 - White-label guide, [docs/white-label.md](docs/white-label.md): how to set the name, logo, favicon, accent, tagline and the "Powered by" credit, the requirements for the files and the accent, a Docker Compose example and how to check the result.
