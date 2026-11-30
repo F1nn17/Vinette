@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-11-30
+
 ### Added
 - `THIRD-PARTY-LICENSES.md`: the components that ship with Vinette (NuGet and npm) and their licenses, kept up to date by CI. The container image and the bare-metal archive now carry LICENSE, NOTICE, this list and the license of the Golos Text font (SIL OFL 1.1), as the licenses ask.
 - A release tag with a suffix (`v0.1.0-rc.1`) makes a pre-release for testing the release itself: the image gets only its own tag (never `latest`), the GitHub Release is marked as a pre-release. How releases are made: [docs/releasing.md](docs/releasing.md).
