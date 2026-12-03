@@ -100,7 +100,7 @@ jobs:
 
       # The image is signed and its SBOM attested by digest (every tag points at the same digest). The signature has no key to keep:
       # it is made with the identity of this workflow and recorded in the public Sigstore log. docs/image-security.md shows how to verify it.
-      - uses: sigstore/cosign-installer@v4.1.3
+      - uses: sigstore/cosign-installer@v4.1.4
 
       - name: SBOM of the pushed image
         env:
