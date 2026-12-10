@@ -31,6 +31,7 @@ public static class ConfigurationExtensions
         services.AddSingleton<IPostConfigureOptions<BrandingOptions>, AccentContrastPostConfigure>();
         AddValidated<SessionLifetimeOptions>(services, configuration, SessionLifetimeOptions.SectionName);
         AddValidated<MetricsOptions>(services, configuration, MetricsOptions.SectionName);
+        AddValidated<TracingOptions>(services, configuration, TracingOptions.SectionName);
         AddValidated<RedisOptions>(services, configuration, RedisOptions.SectionName);
         services.AddSingleton<IValidateOptions<RedisOptions>, RedisOptionsValidator>();
         AddValidated<SettingsOptions>(services, configuration, SettingsOptions.SectionName);

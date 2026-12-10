@@ -25,8 +25,11 @@ public static class MetricsEndpoint
             return services;
         }
 
+        // The framework's own meters need no extra package: requests (rate, time, status by route template, never the real path), the web
+        // server (connections), live connections of the update channel, and the runtime (memory, collections, threads).
         _ = services.AddOpenTelemetry().WithMetrics(metrics => metrics
-            .AddMeter(MailMetrics.MeterName)
+            .AddMeter(MailMetrics.MeterName, AppMetrics.MeterName)
+            .AddMeter("Microsoft.AspNetCore.Hosting", "Microsoft.AspNetCore.Server.Kestrel", "Microsoft.AspNetCore.Http.Connections", "System.Runtime")
             .AddPrometheusExporter());
         return services;
     }

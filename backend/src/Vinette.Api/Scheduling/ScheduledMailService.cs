@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Options;
 using Vinette.Api.Configuration;
+using Vinette.Api.Endpoints;
 using Vinette.Api.Mail;
 using Vinette.Core.Mail;
 using Vinette.Core.Scheduling;
@@ -293,6 +294,7 @@ public sealed partial class ScheduledMailService(
             _ = await outgoing.SendComposedAsync(credentials, new ComposedMessage(raw, new OutgoingEnvelope(item.Mailbox, everyone), item.MessageId), cancellationToken).ConfigureAwait(false);
             _ = await store.RemoveAsync(item.Mailbox, item.Id, CancellationToken.None).ConfigureAwait(false);
             suggestions.Remember(item.Mailbox, item.To.Concat(item.Cc).Concat(item.Bcc));
+            AppMetrics.ScheduledSent();
             Sent(logger);
         }
         catch (MailUnavailableException unavailable) when (unavailable.MessageMayHaveBeenSent)
@@ -348,6 +350,7 @@ public sealed partial class ScheduledMailService(
     /// </summary>
     private async Task FailAsync(ScheduledMail item, string problem, MailCredentials? credentials, CancellationToken cancellationToken)
     {
+        AppMetrics.ScheduledFailed(problem);
         var inDrafts = false;
         if (credentials is not null && await store.ReadRawAsync(item.Id, cancellationToken).ConfigureAwait(false) is { } raw)
         {

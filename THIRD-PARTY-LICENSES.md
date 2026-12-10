@@ -110,6 +110,7 @@ Components that are only used to build and test Vinette are not listed. The .NET
 | NuGet | OpenTelemetry | 1.21.0 | Apache-2.0 |
 | NuGet | OpenTelemetry.Api | 1.21.0 | Apache-2.0 |
 | NuGet | OpenTelemetry.Api.ProviderBuilderExtensions | 1.21.0 | Apache-2.0 |
+| NuGet | OpenTelemetry.Exporter.OpenTelemetryProtocol | 1.15.3 | Apache-2.0 |
 | NuGet | OpenTelemetry.Exporter.Prometheus.AspNetCore | 1.20.1-beta.1 | Apache-2.0 |
 | NuGet | OpenTelemetry.Extensions.Hosting | 1.21.0 | Apache-2.0 |
 | NuGet | RESPite | 3.5.0 | MIT |

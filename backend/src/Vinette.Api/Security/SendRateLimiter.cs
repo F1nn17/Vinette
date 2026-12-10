@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using Microsoft.Extensions.Options;
+using Vinette.Api.Endpoints;
 using Vinette.Api.Errors;
 
 namespace Vinette.Api.Security;
@@ -120,6 +121,11 @@ public sealed class SendRateLimiter(IOptions<SendRateLimitOptions> options, Time
 
             if (wait > TimeSpan.Zero)
             {
+                if (record)
+                {
+                    AppMetrics.SendRefused();
+                }
+
                 return wait;
             }
 

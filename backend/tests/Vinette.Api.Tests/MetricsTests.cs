@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Vinette.Api.Endpoints;
 using Vinette.Mail;
 
 namespace Vinette.Api.Tests;
@@ -103,6 +104,30 @@ public sealed class MetricsTests
         Assert.Contains("reason=\"idle\"", body, StringComparison.Ordinal);
         Assert.Contains("vinette_mail_command_duration_seconds_bucket", body, StringComparison.Ordinal);
         Assert.DoesNotContain("@", body, StringComparison.Ordinal); // no addresses in metric labels
+    }
+
+    [Fact]
+    public async Task Requests_The_Runtime_And_The_Counters_Of_The_Application_Are_Exported_Without_Addresses()
+    {
+        using var factory = Factory();
+        var client = factory.CreateClient();
+        _ = await client.GetAsync("/api/v1/health/live", Token_); // one request, so the request meter has something to show
+        AppMetrics.LoginFailed();
+        AppMetrics.SendRefused();
+        AppMetrics.ScheduledFailed("send_uncertain");
+
+        var response = await GetAsync(client, Token);
+        var body = await response.Content.ReadAsStringAsync(Token_);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("http_server_request_duration_seconds_bucket", body, StringComparison.Ordinal);
+        Assert.Contains("http_route=\"/api/v1/health/live\"", body, StringComparison.Ordinal); // the route, not a path with ids in it
+        Assert.Contains("dotnet_process_memory_working_set", body, StringComparison.Ordinal);
+        Assert.Contains("vinette_login_failures_total", body, StringComparison.Ordinal);
+        Assert.Contains("vinette_send_limited_total", body, StringComparison.Ordinal);
+        Assert.Contains("vinette_scheduled_ended_total", body, StringComparison.Ordinal);
+        Assert.Contains("problem=\"send_uncertain\"", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("@", body, StringComparison.Ordinal);
     }
 
     [Theory]
