@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- A scheduled message can no longer be both cancelled and sent: cancelling now takes the message first (a new state "being cancelled"), so the sender cannot pick it up between the user's look and the removal. A cancel that could not finish leaves the message as it was; one that a restart interrupted is kept as a note ("a restart interrupted the cancelling") and its text goes to Drafts at the next sign-in.
+- A scheduled message stuck as "being sent" because the result could not be written (the disk failed) is now set right by the next round of the sender, not only at the next start; one message that cannot be recovered no longer stops the others.
+- A person who guesses passwords at a mailbox is now locked out of it, but its owner is not: wrong passwords are counted per pair of mailbox and client address (`Security:LoginRateLimit:MaxFailuresPerAccount`, 5), and the whole mailbox is locked for everyone only after many failures from everywhere (new `Security:LoginRateLimit:MaxFailuresAcrossClients`, 60).
+- Session cookies are no longer visible in Redis: keys hold only a SHA-256 hash of the session id (and of the mailbox for the list of its sessions), and the id itself is stored encrypted. Everyone signs in again once after the update (old records are not read and expire by themselves). Protect Redis with a password and TLS in any case.
+- The Helm chart refuses `replicaCount` above 1 unless `acceptMultipleReplicas=true` (two pods can send one scheduled message twice; this is not a high-availability setup), has an optional `NetworkPolicy` (`networkPolicy.*`: only the pods you name may connect, optional limit on outgoing traffic), warns about a wide `security.trustedProxies` range and about keys on the volume without a certificate. The `helm test` image is pinned by digest.
+- CI: CodeQL analysis (C# and TypeScript), a dependency audit (NuGet with transitive packages, npm production packages) that fails on HIGH and CRITICAL advisories, and a HIGH finding with a fix now fails the image scan too. Releases get a build provenance attestation for the image and the archive, and the bare-metal archive is signed (`.sigstore.json`).
+- `ws` (used by SignalR outside the browser) is raised to 7.5.14 (GHSA-37g9-w4hg-h9qr); it does not ship in the browser bundle.
+
+### Added
+- `GET /api/v1/health/live` (the process runs) and `GET /api/v1/health/ready` (Redis answers when it is used, and the data directories can be written; otherwise `503` without details) for an orchestrator. The chart uses them as probes. `GET /api/v1/health` stays.
+- README: what Vinette can do and where its limits are.
+
+### Changed
+- `make test-integration` runs the two projects that have integration tests and fails when no test ran (it used to ignore that).
+
 ## [0.1.1] - 2026-12-10
 
 ### Security
