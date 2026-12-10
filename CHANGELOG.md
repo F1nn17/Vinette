@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-10
+
 ### Security
 - The container image no longer carries the C library (libc6) of the base image when Ubuntu has already fixed it: the build cuts the newest libc6 from the Ubuntu archive (with chisel, checked against its checksum) and records its version for the scanners. The image stays chiseled, without a shell, and runs as a normal user.
 - The image scan now fails the build and the release on a HIGH finding that has a fix, not only on a CRITICAL one. Once a week the image of the main branch is rebuilt from scratch and scanned again ("Image scan"), because a new vulnerability can appear for an image that did not change.
