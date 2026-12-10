@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.Extensions.Options;
 using StackExchange.Redis;
 using Vinette.Api.Configuration;
@@ -6,16 +8,21 @@ using Vinette.Core.Sessions;
 namespace Vinette.Api.Sessions;
 
 /// <summary>
-/// Session store in Redis, for several Vinette instances. A session is a hash under <c>{prefix}session:{id}</c>; the key
+/// Session store in Redis, for several Vinette instances. A session is a hash under <c>{prefix}session:{SHA-256 of the id}</c>; the key
 /// expires on its own after the longest possible session life, so a Redis restart or a forgotten session cannot pile up.
-/// <c>{prefix}address:{mailbox}</c> is a set of the session ids of one mailbox, for "sign out everywhere".
-/// The password is stored exactly as the instance gives it: already encrypted by <see cref="ICredentialProtector"/>.
+/// <c>{prefix}address:{SHA-256 of the mailbox}</c> is a set of the keys of the sessions of one mailbox, for "sign out everywhere".
+/// The id of a session is the cookie value: whoever holds it is signed in. So it is not written to Redis as it is (VIN-160): the key holds only its
+/// hash, and the id itself is kept encrypted (by <see cref="ICredentialProtector"/>, like the password) for the places that need it back; somebody who
+/// can read Redis (a backup, a replica without a password, MONITOR) sees neither the cookie values nor the addresses. The password is stored exactly as
+/// the instance gives it: already encrypted.
 /// </summary>
 public sealed class RedisSessionStore(
     IConnectionMultiplexer redis,
     IOptions<RedisOptions> redisOptions,
-    IOptions<SessionLifetimeOptions> lifetimeOptions) : ISessionStore
+    IOptions<SessionLifetimeOptions> lifetimeOptions,
+    ICredentialProtector protector) : ISessionStore
 {
+    private const string Sid = "sid";
     private const string Address = "address";
     private const string Password = "password";
     private const string Created = "created";
@@ -48,9 +55,14 @@ public sealed class RedisSessionStore(
 
     private IDatabase Database => redis.GetDatabase();
 
-    private string SessionKey(string id) => $"{prefix}session:{id}";
+    /// <summary>The name a session goes by in Redis: the SHA-256 of its id, in hexadecimal.</summary>
+    internal static string Digest(string value) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 
-    private string AddressKey(string address) => $"{prefix}address:{address.ToUpperInvariant()}";
+    private string SessionKey(string id) => SessionKeyOfDigest(Digest(id));
+
+    private string SessionKeyOfDigest(string digest) => $"{prefix}session:{digest}";
+
+    private string AddressKey(string address) => $"{prefix}address:{Digest(address.ToUpperInvariant())}";
 
     public async Task AddAsync(Session session, CancellationToken cancellationToken)
     {
@@ -61,7 +73,9 @@ public sealed class RedisSessionStore(
         // condition answered "false" for an aborted transaction too (for instance a slow check under load), which was then
         // reported as a duplicate; here a failure is an exception, and 0 can only mean that the key is there.
         var entries = ToEntries(session);
-        var arguments = new List<RedisValue> { (long)keyLifetime.TotalSeconds, session.Id };
+        entries = [.. entries, new HashEntry(Sid, protector.Protect(session.Id).ToArray())];
+        var key = Digest(session.Id);
+        var arguments = new List<RedisValue> { (long)keyLifetime.TotalSeconds, key };
         foreach (var entry in entries)
         {
             arguments.Add(entry.Name);
@@ -89,12 +103,12 @@ public sealed class RedisSessionStore(
     {
         ArgumentNullException.ThrowIfNull(address);
         cancellationToken.ThrowIfCancellationRequested();
-        var ids = await Database.SetMembersAsync(AddressKey(address)).WaitAsync(cancellationToken).ConfigureAwait(false);
+        var digests = await Database.SetMembersAsync(AddressKey(address)).WaitAsync(cancellationToken).ConfigureAwait(false);
         var found = new List<Session>();
-        foreach (var id in ids)
+        foreach (var digest in digests)
         {
-            var key = id.ToString();
-            if (FromEntries(key, await Database.HashGetAllAsync(SessionKey(key)).WaitAsync(cancellationToken).ConfigureAwait(false)) is { } session)
+            var entries = await Database.HashGetAllAsync(SessionKeyOfDigest(digest.ToString())).WaitAsync(cancellationToken).ConfigureAwait(false);
+            if (IdOf(entries) is { } id && FromEntries(id, entries) is { } session)
             {
                 found.Add(session);
             }
@@ -117,11 +131,17 @@ public sealed class RedisSessionStore(
     {
         cancellationToken.ThrowIfCancellationRequested();
         var key = SessionKey(sessionId);
+        return await RemoveByDigestAsync(Digest(sessionId), cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<bool> RemoveByDigestAsync(string digest, CancellationToken cancellationToken)
+    {
+        var key = SessionKeyOfDigest(digest);
         var address = await Database.HashGetAsync(key, Address).WaitAsync(cancellationToken).ConfigureAwait(false);
         var removed = await Database.KeyDeleteAsync(key).WaitAsync(cancellationToken).ConfigureAwait(false);
         if (address.HasValue)
         {
-            await Database.SetRemoveAsync(AddressKey(address.ToString()), sessionId).WaitAsync(cancellationToken).ConfigureAwait(false);
+            await Database.SetRemoveAsync(AddressKey(address.ToString()), digest).WaitAsync(cancellationToken).ConfigureAwait(false);
         }
 
         return removed;
@@ -137,9 +157,11 @@ public sealed class RedisSessionStore(
         {
             await foreach (var key in server.KeysAsync(database.Database, $"{sessionPrefix}*").WithCancellation(cancellationToken).ConfigureAwait(false))
             {
-                var id = key.ToString()[sessionPrefix.Length..];
-                var session = FromEntries(id, await database.HashGetAllAsync(key).WaitAsync(cancellationToken).ConfigureAwait(false));
-                if (session is not null && predicate(session) && await RemoveAsync(id, cancellationToken).ConfigureAwait(false))
+                // The predicate looks at times, not at the id: it is given the name the session goes by in Redis, so that a sweep of the whole
+                // store does not decrypt every id.
+                var digest = key.ToString()[sessionPrefix.Length..];
+                var session = FromEntries(digest, await database.HashGetAllAsync(key).WaitAsync(cancellationToken).ConfigureAwait(false));
+                if (session is not null && predicate(session) && await RemoveByDigestAsync(digest, cancellationToken).ConfigureAwait(false))
                 {
                     removed++;
                 }
@@ -154,11 +176,11 @@ public sealed class RedisSessionStore(
         ArgumentNullException.ThrowIfNull(address);
         cancellationToken.ThrowIfCancellationRequested();
         var addressKey = AddressKey(address);
-        var ids = await Database.SetMembersAsync(addressKey).WaitAsync(cancellationToken).ConfigureAwait(false);
+        var digests = await Database.SetMembersAsync(addressKey).WaitAsync(cancellationToken).ConfigureAwait(false);
         var removed = 0;
-        foreach (var id in ids)
+        foreach (var digest in digests)
         {
-            if (await Database.KeyDeleteAsync(SessionKey(id.ToString())).WaitAsync(cancellationToken).ConfigureAwait(false))
+            if (await Database.KeyDeleteAsync(SessionKeyOfDigest(digest.ToString())).WaitAsync(cancellationToken).ConfigureAwait(false))
             {
                 removed++;
             }
@@ -184,6 +206,25 @@ public sealed class RedisSessionStore(
         }
 
         return [.. entries];
+    }
+
+    /// <summary>The id of a session, decrypted from what it is stored with; null if it is not there or the keys are gone.</summary>
+    private string? IdOf(HashEntry[] entries)
+    {
+        var sid = entries.FirstOrDefault(e => e.Name == Sid).Value;
+        if (!sid.HasValue)
+        {
+            return null;
+        }
+
+        try
+        {
+            return protector.Unprotect((byte[])sid!);
+        }
+        catch (CryptographicException)
+        {
+            return null; // the key ring changed: nobody can use this session
+        }
     }
 
     private static Session? FromEntries(string id, HashEntry[] entries)

@@ -39,7 +39,8 @@ public sealed class RedisSessionStoreTests : IAsyncLifetime
         new(
             multiplexer,
             Options.Create(new RedisOptions { KeyPrefix = keyPrefix }),
-            Options.Create(new SessionLifetimeOptions()));
+            Options.Create(new SessionLifetimeOptions()),
+            new DataProtectionCredentialProtector(new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider()));
 
     private static Session NewSession(string id, string address = "alice@vinette.test", DateTimeOffset? seen = null) =>
         new(id, address, Blob, Start, seen ?? Start, RememberMe: true, ClientIp: "203.0.113.5");
@@ -180,11 +181,46 @@ public sealed class RedisSessionStoreTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Redis_Holds_The_Session_Id_Nowhere_And_The_Address_In_No_Key_Name_But_The_Store_Still_Finds_Them()
+    {
+        const string id = "the-cookie-value-a1b2c3d4";
+        await store.AddAsync(NewSession(id), Token);
+        var database = connection.GetDatabase();
+
+        var seen = new List<string>();
+        var names = new List<string>();
+        foreach (var server in connection.GetServers())
+        {
+            await foreach (var key in server.KeysAsync(pattern: prefix + "*"))
+            {
+                seen.Add(key.ToString());
+                names.Add(key.ToString());
+                var type = await database.KeyTypeAsync(key);
+                if (type == RedisType.Hash)
+                {
+                    seen.AddRange((await database.HashGetAllAsync(key)).Select(e => e.Name.ToString() + "=" + System.Text.Encoding.Latin1.GetString((byte[])e.Value!)));
+                }
+                else if (type == RedisType.Set)
+                {
+                    seen.AddRange((await database.SetMembersAsync(key)).Select(m => m.ToString()));
+                }
+            }
+        }
+
+        Assert.NotEmpty(seen);
+        Assert.DoesNotContain(seen, text => text.Contains(id, StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(names, text => text.Contains("alice@vinette.test", StringComparison.OrdinalIgnoreCase)); // the address is in the record itself, which the store needs
+        Assert.Equal(id, (await store.ListForAddressAsync("alice@vinette.test", Token)).Single().Id); // the id is given back where it is needed
+        Assert.True(await store.RemoveAsync(id, Token));
+        Assert.Empty(await store.ListForAddressAsync("alice@vinette.test", Token));
+    }
+
+    [Fact]
     public async Task Sessions_Expire_In_Redis_On_Their_Own()
     {
         await store.AddAsync(NewSession("s1"), Token);
 
-        var ttl = await connection.GetDatabase().KeyTimeToLiveAsync($"{prefix}session:s1");
+        var ttl = await connection.GetDatabase().KeyTimeToLiveAsync($"{prefix}session:{RedisSessionStore.Digest("s1")}");
 
         Assert.NotNull(ttl);
         Assert.InRange(ttl.Value, TimeSpan.FromDays(30), TimeSpan.FromDays(31));
