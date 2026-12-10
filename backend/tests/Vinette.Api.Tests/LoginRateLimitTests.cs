@@ -260,9 +260,10 @@ public sealed class LoginRateLimitTests : IDisposable
     private (LoginAttemptTracker Tracker, ManualTimeProvider Time) CreateTracker(
         int perAccount = 5,
         int perIp = 20,
-        int maxKeys = LoginAttemptTracker.DefaultMaxTrackedKeys)
+        int maxKeys = LoginAttemptTracker.DefaultMaxTrackedKeys,
+        int acrossClients = 60)
     {
-        var options = Options.Create(new LoginRateLimitOptions { MaxFailuresPerAccount = perAccount, MaxFailuresPerIp = perIp });
+        var options = Options.Create(new LoginRateLimitOptions { MaxFailuresPerAccount = perAccount, MaxFailuresPerIp = perIp, MaxFailuresAcrossClients = acrossClients });
         return (new LoginAttemptTracker(options, time) { MaxTrackedKeys = maxKeys }, time);
     }
 
@@ -315,18 +316,63 @@ public sealed class LoginRateLimitTests : IDisposable
     }
 
     [Fact]
-    public void The_Longer_Of_The_Mailbox_And_Address_Locks_Applies()
+    public void The_Longer_Of_The_Pair_And_Address_Locks_Applies()
     {
         var (tracker, clock) = CreateTracker(perAccount: 1, perIp: 1000);
-        tracker.RegisterFailure(Address, "203.0.113.1"); // mailbox locked 1 min
+        tracker.RegisterFailure(Address, "203.0.113.1"); // the pair is locked 1 min
         clock.Advance(TimeSpan.FromMinutes(2));
-        tracker.RegisterFailure(Address, "203.0.113.1"); // mailbox: 2 min
+        tracker.RegisterFailure(Address, "203.0.113.1"); // the pair: 2 min
 
-        var wait = tracker.GetRetryAfter("other@vinette.test", "203.0.113.1");
-        var account = tracker.GetRetryAfter(Address, "198.51.100.1");
+        var other = tracker.GetRetryAfter("other@vinette.test", "203.0.113.1");
+        var pair = tracker.GetRetryAfter(Address, "203.0.113.1");
 
-        Assert.Null(wait); // the address is far below its own limit
-        Assert.NotNull(account);
+        Assert.Null(other); // the address is far below its own limit
+        Assert.NotNull(pair);
+        Assert.True(pair > TimeSpan.FromMinutes(1));
+    }
+
+    [Fact]
+    public void Somebody_Who_Guesses_At_A_Mailbox_Is_Locked_Out_Of_It_But_Its_Owner_From_Another_Address_Is_Not()
+    {
+        var (tracker, _) = CreateTracker();
+        for (var i = 0; i < 5; i++)
+        {
+            tracker.RegisterFailure(Address, "203.0.113.66"); // the guesser
+        }
+
+        Assert.NotNull(tracker.GetRetryAfter(Address, "203.0.113.66")); // locked out
+        Assert.Null(tracker.GetRetryAfter(Address, "198.51.100.7")); // the owner goes in
+    }
+
+    [Fact]
+    public void A_Mailbox_Tried_From_Very_Many_Places_Is_Locked_For_Everyone_At_The_Higher_Limit()
+    {
+        var (tracker, _) = CreateTracker(acrossClients: 60);
+        for (var i = 0; i < 59; i++)
+        {
+            tracker.RegisterFailure(Address, $"203.0.{i / 250}.{i % 250 + 1}"); // a new client every time: no pair or address reaches its own limit
+        }
+
+        Assert.Null(tracker.GetRetryAfter(Address, "198.51.100.7"));
+
+        tracker.RegisterFailure(Address, "203.0.113.200");
+
+        Assert.NotNull(tracker.GetRetryAfter(Address, "198.51.100.7")); // the last wall: everyone, the owner too
+    }
+
+    [Fact]
+    public void A_Success_Clears_The_Pair_Of_That_Client()
+    {
+        var (tracker, _) = CreateTracker();
+        for (var i = 0; i < 4; i++)
+        {
+            tracker.RegisterFailure(Address, "203.0.113.5");
+        }
+
+        tracker.RegisterSuccess(Address, "203.0.113.5");
+        tracker.RegisterFailure(Address, "203.0.113.5"); // would have been the fifth
+
+        Assert.Null(tracker.GetRetryAfter(Address, "203.0.113.5"));
     }
 
     [Fact]
@@ -391,7 +437,7 @@ public sealed class LoginRateLimitTests : IDisposable
 
         var removed = tracker.RemoveExpired();
 
-        Assert.Equal(2, removed);
+        Assert.Equal(3, removed); // the pair, the mailbox and the address
         Assert.Equal(0, tracker.TrackedKeys);
     }
 

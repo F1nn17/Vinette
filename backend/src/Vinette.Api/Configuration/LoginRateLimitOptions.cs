@@ -7,9 +7,21 @@ public sealed class LoginRateLimitOptions : IValidatableObject
 {
     public const string SectionName = "Security:LoginRateLimit";
 
-    /// <summary>Wrong passwords for one mailbox before it is locked (the lock then grows 1, 2, 4 ... minutes).</summary>
+    /// <summary>
+    /// Wrong passwords for one mailbox from one client before that client is locked out of that mailbox (the lock then grows 1, 2, 4 ... minutes).
+    /// Counted per pair of mailbox and client, so that somebody who guesses at a mailbox cannot lock its owner out from another address. When the client
+    /// address is not known the mailbox is counted as a whole, with this number.
+    /// </summary>
     [Range(1, 1000)]
     public int MaxFailuresPerAccount { get; set; } = 5;
+
+    /// <summary>
+    /// Wrong passwords for one mailbox from all clients together before the mailbox is locked for everyone, the owner too. Much higher than
+    /// <see cref="MaxFailuresPerAccount"/>: a guesser from one place is stopped long before (by the pair and by <see cref="MaxFailuresPerIp"/>), and only a
+    /// guess from very many places gets here; it is the last wall against passwords tried from a botnet.
+    /// </summary>
+    [Range(1, 100_000)]
+    public int MaxFailuresAcrossClients { get; set; } = 60;
 
     /// <summary>Wrong passwords from one client address before it is locked, whatever mailboxes it tried.</summary>
     [Range(1, 10_000)]
@@ -30,6 +42,11 @@ public sealed class LoginRateLimitOptions : IValidatableObject
         if (Window <= TimeSpan.Zero)
         {
             yield return new ValidationResult("Window must be positive.", [nameof(Window)]);
+        }
+
+        if (MaxFailuresAcrossClients < MaxFailuresPerAccount)
+        {
+            yield return new ValidationResult("MaxFailuresAcrossClients must not be lower than MaxFailuresPerAccount.", [nameof(MaxFailuresAcrossClients)]);
         }
 
         if (MaxLockout < TimeSpan.FromMinutes(1))
