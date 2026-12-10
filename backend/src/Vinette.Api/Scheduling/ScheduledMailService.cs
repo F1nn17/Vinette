@@ -230,7 +230,7 @@ public sealed partial class ScheduledMailService(
             return; // cancelled meanwhile
         }
 
-        var everyone =item.To.Concat(item.Cc).Concat(item.Bcc).Select(a => a.Address).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var everyone = item.To.Concat(item.Cc).Concat(item.Bcc).Select(a => a.Address).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         try
         {
             _ = await outgoing.SendComposedAsync(credentials, new ComposedMessage(raw, new OutgoingEnvelope(item.Mailbox, everyone), item.MessageId), cancellationToken).ConfigureAwait(false);
