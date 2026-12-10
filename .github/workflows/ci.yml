@@ -13,6 +13,42 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Known vulnerabilities in the packages we depend on (VIN-161): a NuGet or npm package with a HIGH or CRITICAL advisory fails the build. The build
+  # itself only warns (Directory.Build.props), so that one advisory does not stop every other change; this job is where it is looked at.
+  dependencies:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          global-json-file: backend/global.json
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+
+      - name: NuGet packages (with their dependencies)
+        working-directory: backend
+        run: |
+          dotnet restore Vinette.sln
+          dotnet list Vinette.sln package --vulnerable --include-transitive 2>&1 | tee audit.txt
+          if grep -qE '^\s+> .*\s(High|Critical)\s' audit.txt; then
+            echo "A NuGet package has a HIGH or CRITICAL advisory (see above)" >&2
+            exit 1
+          fi
+
+      - name: npm packages that ship (not the tools)
+        working-directory: frontend
+        run: |
+          corepack enable
+          corepack pnpm install --frozen-lockfile
+          corepack pnpm audit --prod --audit-level high
+
   check:
     name: make check
     runs-on: ubuntu-latest

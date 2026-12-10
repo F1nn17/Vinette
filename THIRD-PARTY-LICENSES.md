@@ -98,7 +98,7 @@ Components that are only used to build and test Vinette are not listed. The .NET
 | npm | webidl-conversions | 8.0.1 | BSD-2-Clause |
 | npm | whatwg-url | 5.0.0 | MIT |
 | npm | whatwg-url | 17.3.0 | MIT |
-| npm | ws | 7.5.13 | MIT |
+| npm | ws | 7.5.14 | MIT |
 | NuGet | AngleSharp | 1.11.0 | MIT |
 | NuGet | AngleSharp.Css | 1.6.0 | MIT |
 | NuGet | HtmlSanitizer | 11.0.75 | MIT |

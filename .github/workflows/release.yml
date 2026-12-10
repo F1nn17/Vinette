@@ -83,7 +83,8 @@ jobs:
     permissions:
       contents: write
       packages: write
-      id-token: write # keyless signing of the image (Sigstore, docs/image-security.md)
+      id-token: write # keyless signing (Sigstore, docs/image-security.md)
+      attestations: write # the provenance of the image and of the archive
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -154,6 +155,14 @@ jobs:
           cosign sign --yes "$IMAGE"
           cosign attest --yes --type spdxjson --predicate "vinette-${GITHUB_REF_NAME#v}.spdx.json" "$IMAGE"
 
+      # Where and how the image was built (SLSA provenance), kept next to the image in the registry and in GitHub's attestations.
+      - name: Provenance of the image
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-name: ghcr.io/${{ github.repository_owner }}/vinette
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+
       - name: Extract release notes from CHANGELOG.md
         run: |
           version="${GITHUB_REF_NAME#v}"
@@ -177,6 +186,15 @@ jobs:
           name: bare-metal-archive
           path: artifacts
 
+      # The archive is signed and has a provenance too: the .sha256 next to it only tells that it was not damaged, not that it is ours.
+      - name: Provenance and signature of the archive
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          cosign sign-blob --yes --bundle "artifacts/vinette-${version}.tar.gz.sigstore.json" "artifacts/vinette-${version}.tar.gz"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-path: artifacts/vinette-*.tar.gz
+
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -189,4 +207,5 @@ jobs:
             --verify-tag \
             "artifacts/vinette-${GITHUB_REF_NAME#v}.tar.gz" \
             "artifacts/vinette-${GITHUB_REF_NAME#v}.tar.gz.sha256" \
+            "artifacts/vinette-${GITHUB_REF_NAME#v}.tar.gz.sigstore.json" \
             "vinette-${GITHUB_REF_NAME#v}.spdx.json"
