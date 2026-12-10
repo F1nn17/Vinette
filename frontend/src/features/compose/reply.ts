@@ -3,6 +3,7 @@ import type { components } from '@/shared/api/schema';
 import type { ComposeValues } from './compose-values';
 import { EMPTY_COMPOSE } from './compose-values';
 import { textToHtml, type ComposeBody } from './editor-text';
+import { replyTargets } from '@/shared/lib/sender-trust';
 import { withoutDuplicates, type Recipient } from './recipients';
 
 export type Quote = components['schemas']['QuoteDto'];
@@ -41,11 +42,8 @@ export function recipientsFor(
   const me = own.toLowerCase();
   const notMe = (r: Recipient) => r.address.toLowerCase() !== me;
   const fromMe = quote.from?.address.toLowerCase() === me;
-  const asked = quote.replyTo.map(person);
-  const sender = quote.from ? [person(quote.from)] : [];
-  const main = withoutDuplicates(
-    fromMe ? quote.to.map(person).filter(notMe) : (asked.length > 0 ? asked : sender).filter(notMe),
-  );
+  // the same rule tells the reader, under an open message, where a quick answer will go
+  const main = withoutDuplicates(replyTargets(quote, own).map(person));
   if (mode === 'reply') return { to: main, cc: [] };
   const taken = new Set(main.map((r) => r.address.toLowerCase()));
   const others = withoutDuplicates([

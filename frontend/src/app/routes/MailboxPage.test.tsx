@@ -35,6 +35,7 @@ const detail = {
   from: { name: 'Anna Smirnova', address: 'anna@studio.example' },
   to: [{ name: '', address: 'user@example.com' }],
   cc: [],
+  replyTo: [],
   date: new Date().toISOString(),
   seen: true,
   flagged: false,

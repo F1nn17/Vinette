@@ -206,6 +206,7 @@ describe('answering and forwarding', () => {
       from: { name: '', address: 'me@vinette.test' },
       to: [{ name: 'Анна', address: 'anna@example.org' }],
       cc: [],
+      replyTo: [],
       bcc: [{ name: '', address: 'hidden@example.org' }],
       subject: 'Смета',
       text: 'Привет',

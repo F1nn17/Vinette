@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
+import type { ComponentProps } from 'react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { resetCsrfToken } from '@/shared/api/client';
@@ -72,7 +73,7 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllGlobals());
 
-function open() {
+function open(extra: Partial<ComponentProps<typeof QuickReply>> = {}) {
   const router = createMemoryRouter(
     [
       {
@@ -82,6 +83,7 @@ function open() {
             messageId="SU5CT1g.1.7"
             senderName="Анна Смирнова"
             address="me@vinette.test"
+            {...extra}
           />
         ),
       },
@@ -111,6 +113,33 @@ describe('quick reply', () => {
     expect(field()).toHaveAttribute('placeholder', 'Ответить: Анна Смирнова');
     expect(screen.getByRole('button', { name: 'Отправить' })).toBeDisabled();
     expect(calls.some((c) => c.url.includes('/quote'))).toBe(false); // the message is not read before an answer is sent
+  });
+
+  it('says where the answer goes, and does not make a fuss when it goes to the sender', () => {
+    const anna = { name: 'Анна Смирнова', address: 'anna@example.org' };
+    open({ from: anna, answerGoesTo: [anna] });
+
+    const note = screen.getByRole('note');
+    expect(note).toHaveTextContent('Ответ уйдёт: anna@example.org');
+    expect(note).not.toHaveClass('text-warning');
+  });
+
+  it('warns before sending when the answer would go to an address that is not the sender’s', () => {
+    open({
+      from: { name: 'Директор', address: 'cfo@company.example' },
+      answerGoesTo: [{ name: '', address: 'cfo@evil.example' }],
+    });
+
+    const note = screen.getByRole('note');
+    expect(note).toHaveTextContent('cfo@evil.example');
+    expect(note).toHaveTextContent('не адрес отправителя');
+    expect(note).toHaveClass('text-warning');
+  });
+
+  it('writes no note when it does not know where the answer goes', () => {
+    open();
+
+    expect(screen.queryByRole('note')).not.toBeInTheDocument();
   });
 
   it('sends the answer to the sender, into the conversation, with the original quoted', async () => {

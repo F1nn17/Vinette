@@ -9,6 +9,7 @@ import type { components } from '@/shared/api/schema';
 import { useSignatures } from '@/features/settings';
 import { Button } from '@/shared/ui';
 import { useToast } from '@/shared/toast';
+import { answersGoElsewhere, cn } from '@/shared/lib';
 import { sendBlocker } from './send';
 import { startOf, withTypedText } from './reply';
 import { htmlWithSignature } from './signature';
@@ -23,6 +24,10 @@ export interface QuickReplyProps {
   senderName: string;
   /** The signed-in mailbox: it is never a recipient of its own answer. */
   address: string;
+  /** The sender of the message. */
+  from?: { name: string; address: string } | null;
+  /** Who the answer goes to (the address the sender asked for, else the sender): shown before anything is sent. */
+  answerGoesTo?: { name: string; address: string }[];
 }
 
 /**
@@ -30,7 +35,13 @@ export interface QuickReplyProps {
  * (or where the sender asked answers to go) with the original quoted, in the conversation of the message, exactly as "Reply" would; the
  * message is read when the answer is sent, not before. "Open in editor" takes what was typed into the editor, above the quote.
  */
-export function QuickReply({ messageId, senderName, address }: QuickReplyProps) {
+export function QuickReply({
+  messageId,
+  senderName,
+  address,
+  from = null,
+  answerGoesTo = [],
+}: QuickReplyProps) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const toast = useToast();
@@ -42,6 +53,8 @@ export function QuickReply({ messageId, senderName, address }: QuickReplyProps) 
   const busyRef = useRef(false);
   const [problem, setProblem] = useState<string | null>(null);
   const empty = text.trim() === '';
+  // An answer that leaves the sender's own address (Reply-To elsewhere) is the way a reply meant for a director reaches someone else: it is said out loud.
+  const elsewhere = answersGoElsewhere(from, answerGoesTo);
 
   const send = async () => {
     if (busyRef.current || empty) return;
@@ -100,6 +113,16 @@ export function QuickReply({ messageId, senderName, address }: QuickReplyProps) 
         onKeyDown={onKeyDown}
         className="mt-2 block min-h-20 w-full resize-y bg-transparent text-base leading-normal text-ink placeholder:text-muted focus:outline-2 focus:outline-offset-4 focus:outline-accent"
       />
+      {answerGoesTo.length > 0 && (
+        <p
+          role="note"
+          className={cn('mt-2 text-secondary', elsewhere ? 'text-warning' : 'text-muted')}
+        >
+          {t(elsewhere ? 'quickReply.goesElsewhere' : 'quickReply.goesTo', {
+            address: answerGoesTo.map((p) => p.address).join(', '),
+          })}
+        </p>
+      )}
       {problem && (
         <p role="alert" className="mt-2 text-secondary text-warning">
           {problem}
