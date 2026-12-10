@@ -101,7 +101,7 @@ Components that are only used to build and test Vinette are not listed. The .NET
 | npm | ws | 7.5.13 | MIT |
 | NuGet | AngleSharp | 1.10.0 | MIT |
 | NuGet | AngleSharp.Css | 1.4.0 | MIT |
-| NuGet | HtmlSanitizer | 11.0.26 | MIT |
+| NuGet | HtmlSanitizer | 11.0.75 | MIT |
 | NuGet | MailKit | 5.0.0 | MIT |
 | NuGet | Microsoft.AspNetCore.OpenApi | 11.0.0 | MIT |
 | NuGet | Microsoft.Extensions.ApiDescription.Server | 11.0.0 | MIT |
@@ -113,5 +113,5 @@ Components that are only used to build and test Vinette are not listed. The .NET
 | NuGet | OpenTelemetry.Exporter.Prometheus.AspNetCore | 1.20.1-beta.1 | Apache-2.0 |
 | NuGet | OpenTelemetry.Extensions.Hosting | 1.21.0 | Apache-2.0 |
 | NuGet | RESPite | 3.4.35 | MIT |
-| NuGet | StackExchange.Redis | 3.4.35 | MIT |
+| NuGet | StackExchange.Redis | 3.5.0 | MIT |
 | NuGet | System.IO.Hashing | 10.0.13 | MIT |
