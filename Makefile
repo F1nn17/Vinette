@@ -63,8 +63,11 @@ test: ## Run backend and frontend unit tests (no Docker needed)
 	$(PNPM) test
 	node --test "scripts/*.test.mjs"
 
+# Only the projects that have integration tests, and no ignoring of "no test ran" (exit code 8): if every integration test disappeared (a renamed
+# trait, a broken filter), the job must fail instead of passing with nothing run.
 test-integration: ## Run backend integration tests against a real Dovecot in Docker (Testcontainers)
-	$(DOTNET) test --solution $(SLN) --no-restore -- --filter-trait "Category=Integration" --ignore-exit-code 8
+	$(DOTNET) test --project tests/Vinette.Mail.Tests --no-restore -- --filter-trait "Category=Integration"
+	$(DOTNET) test --project tests/Vinette.Api.Tests --no-restore -- --filter-trait "Category=Integration"
 
 e2e: ## Run Playwright e2e tests against the running app (starts backend + frontend; E2E_MAIL=0 skips the dev mail server)
 ifneq ($(E2E_MAIL),0)
