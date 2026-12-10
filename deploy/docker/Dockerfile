@@ -2,7 +2,7 @@
 # Build context: repository root.  docker build -f deploy/docker/Dockerfile .
 
 # ---- Frontend: node + pnpm (via corepack) ----
-FROM --platform=$BUILDPLATFORM node:24-alpine AS frontend
+FROM --platform=$BUILDPLATFORM node:24-alpine@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4 AS frontend
 WORKDIR /src/frontend
 ENV CI=true
 COPY frontend/package.json frontend/pnpm-lock.yaml ./
@@ -11,7 +11,7 @@ COPY frontend/ ./
 RUN pnpm build
 
 # ---- Backend: dotnet sdk; cross-compiles for the target architecture ----
-FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:11.0 AS backend
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:11.0@sha256:6a14ece77c00a311b43289dd63ba7ae5aec70242374648fb9c32e629a1434f7d AS backend
 ARG TARGETARCH
 WORKDIR /src
 COPY backend/global.json backend/Directory.Build.props backend/Directory.Packages.props backend/Vinette.sln backend/
@@ -30,7 +30,7 @@ COPY --from=frontend /src/frontend/dist /app/wwwroot
 RUN mkdir -p /data/keys /data/settings /data/attachments /data/scheduled /data/tmp
 
 # ---- Runtime: chiseled (distroless-style), non-root ----
-FROM mcr.microsoft.com/dotnet/aspnet:11.0-resolute-chiseled AS final
+FROM mcr.microsoft.com/dotnet/aspnet:11.0-resolute-chiseled@sha256:c0ae9f8e4c8d69cee1d66dbed6b0fcc9fbbe460ac20315ea4abd1fc11fc8adf6 AS final
 ARG VERSION=0.0.0-dev
 ARG REVISION=unknown
 LABEL org.opencontainers.image.title="Vinette" \
