@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- Scheduled messages can no longer be sent twice: a message is marked as "being sent" on disk before it goes to the mail server, so a crash or kill at that moment no longer repeats it at the next start. Such a message is moved to Drafts as "could not confirm the sending" so you can check "Sent" and decide. Cancelling a message that is already being sent answers `409 scheduled_being_sent`.
+- A message that cannot be sent (for example the mail server refuses to keep its draft) no longer stops the scheduler or the whole application.
+- The send limit now holds when the table of counters is full or after cleaning (it used to let new mailboxes through), and it is checked before uploaded files are read. Several parallel sends of one mailbox are counted one by one, and the number of waiting scheduled messages per mailbox cannot be exceeded by parallel requests.
+- Changing the password of a mailbox ends its other sessions: a sign-in with a new password, or a mail server that no longer accepts the saved one, ends every session that holds the old password. The connection to the mail server is closed after `Imap:MaxConnectionAge` (15 minutes by default) so the server checks the password again.
+- Login limits: a running lock of a mailbox is no longer evicted when the table is full, and IPv6 clients are counted by their `/64` network. The Helm chart refuses to install with `ingress.enabled` and no `security.trustedProxies` (otherwise one client's failures would lock everybody out).
+- Release workflow: the code of dependencies (`pnpm install`, `dotnet restore`, the bare-metal archive) runs in a job with a read-only token; the job that signs and publishes only builds the image from the Dockerfile. All GitHub Actions are pinned by commit and the base images of the Dockerfile by digest; the release image is built without the shared build cache.
+
+### Added
+- "Sign out on all devices" in the account menu (`POST /api/v1/auth/logout-all`).
+- The message header shows the address in full, the sender badge names the verified domain ("Sender verified: example.com"), a display name that looks like another address is flagged, and a message with a `Reply-To` shows where your answer will go, in the header and in the quick reply (with a warning when it is another domain). The opened message API returns `replyTo`.
+- `Imap:MaxConnectionAge` (default 15 minutes, `0` turns it off).
+
+### Changed
+- A reply goes to the `Reply-To` address when the message has one.
+
+### Fixed
+- Settings that are too large to be read back (over 256 KB) are refused when they are saved, instead of being saved and then dropped as damaged; characters such as Cyrillic are no longer escaped in the settings file; a damaged settings file keeps one `.damaged` copy instead of a new one each time.
+
 ## [0.1.0] - 2026-11-30
 
 ### Added
