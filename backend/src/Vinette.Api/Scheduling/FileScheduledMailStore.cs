@@ -92,6 +92,12 @@ public sealed partial class FileScheduledMailStore : IScheduledMailStore
         return [.. all.Where(m => m.State == ScheduledState.Pending && m.DueAt <= now).OrderBy(m => m.DueAt)];
     }
 
+    public async Task<IReadOnlyList<ScheduledMail>> SendingAsync(CancellationToken cancellationToken)
+    {
+        var all = await ReadAllAsync(cancellationToken).ConfigureAwait(false);
+        return [.. all.Where(m => m.State == ScheduledState.Sending)];
+    }
+
     public async Task<byte[]?> ReadRawAsync(string id, CancellationToken cancellationToken)
     {
         if (!Valid(id) || !File.Exists(Mail(id)))

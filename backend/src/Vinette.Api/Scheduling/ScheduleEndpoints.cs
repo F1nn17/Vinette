@@ -96,7 +96,7 @@ public static class ScheduleEndpoints
         m.Subject,
         [.. m.To.Select(a => new AddressDto(a.Name, a.Address))],
         [.. m.Cc.Select(a => new AddressDto(a.Name, a.Address))],
-        m.State == ScheduledState.Failed ? "failed" : "pending",
+        m.State == ScheduledState.Failed ? "failed" : "pending", // a message being sent still counts as waiting
         m.Problem,
         m.InDrafts);
 
@@ -187,12 +187,13 @@ public static class ScheduleEndpoints
         return Results.Ok(new ScheduledListResponse([.. items.Select(ToDto)]));
     }
 
-    /// <summary>Cancels a message: it goes back among the drafts and leaves the queue (a note of a failure is just removed). 404 if there is none; 409 <c>no_target_folder</c> without a drafts folder (it stays queued).</summary>
+    /// <summary>Cancels a message: it goes back among the drafts and leaves the queue (a note of a failure is just removed). 404 if there is none; 409 <c>no_target_folder</c> without a drafts folder (it stays queued), 409 <c>scheduled_being_sent</c> while it is being handed to the mail server.</summary>
     private static async Task<IResult> CancelAsync(string id, HttpContext http, SessionService sessions, ScheduledMailService scheduled, CancellationToken cancellationToken) =>
         await scheduled.CancelAsync(http.GetMailCredentials(sessions), id, cancellationToken) switch
         {
             CancelOutcome.Cancelled => Results.NoContent(),
             CancelOutcome.NoDraftsFolder => Problem(StatusCodes.Status409Conflict, "The mailbox has no folder for drafts, so the message stays scheduled.", ErrorCodes.NoTargetFolder),
+            CancelOutcome.BeingSent => Problem(StatusCodes.Status409Conflict, "The message is being sent this moment and cannot be taken back.", ErrorCodes.ScheduledBeingSent),
             _ => Problem(StatusCodes.Status404NotFound, "There is no such scheduled message.", ErrorCodes.NotFound),
         };
 

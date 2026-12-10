@@ -44,7 +44,7 @@ describe('describeApiError', () => {
   });
 
   it('explains why a message could not be sent, naming the address the server refused', () => {
-    for (const code of ['send_refused', 'send_too_large', 'send_uncertain']) {
+    for (const code of ['send_refused', 'send_too_large', 'send_uncertain', 'scheduled_being_sent']) {
       expect(describeApiError(new ApiError(422, code, undefined, 'x'), t)).toBe(`errors.${code}`);
     }
     expect(

@@ -8,6 +8,12 @@ public enum ScheduledState
     /// <summary>Waits for its time (or for the next try).</summary>
     Pending,
 
+    /// <summary>
+    /// It is being handed to the mail server right now. Written before the mail is handed over and replaced by the result afterwards; one found in this
+    /// state at start was interrupted (the process died) and nobody knows whether the mail went: it is never sent again by itself.
+    /// </summary>
+    Sending,
+
     /// <summary>It could not be sent. What remains is a note for the user: the message itself was put in the drafts folder, or, if the mail would not take the password any more, still waits here without the password to be put there at the next sign-in.</summary>
     Failed,
 }
@@ -22,7 +28,7 @@ public enum ScheduledState
 /// <param name="Cc">The copy recipients.</param>
 /// <param name="Bcc">The hidden recipients: not in the mail, kept so that a message put back among the drafts keeps them.</param>
 /// <param name="MessageId">The Message-ID of the mail.</param>
-/// <param name="State">Waiting or failed.</param>
+/// <param name="State">Waiting, being sent, or failed.</param>
 /// <param name="Attempts">How many times sending was tried and the mail server could not be reached.</param>
 /// <param name="NextAttempt">When the next try is due; absent for the first one (at <paramref name="SendAt"/>).</param>
 /// <param name="Problem">For a failed message: a short code of what went wrong (a code of the API, for the screen to explain).</param>
@@ -63,6 +69,9 @@ public interface IScheduledMailStore
 
     /// <summary>The messages, of every mailbox, that wait and whose time has come.</summary>
     Task<IReadOnlyList<ScheduledMail>> DueAsync(DateTimeOffset now, CancellationToken cancellationToken);
+
+    /// <summary>The messages, of every mailbox, that were being sent (<see cref="ScheduledState.Sending"/>).</summary>
+    Task<IReadOnlyList<ScheduledMail>> SendingAsync(CancellationToken cancellationToken);
 
     /// <summary>The mail of a message; null if it has none (any more).</summary>
     Task<byte[]?> ReadRawAsync(string id, CancellationToken cancellationToken);
