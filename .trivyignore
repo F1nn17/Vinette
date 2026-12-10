@@ -2,4 +2,4 @@
 #
 #   CVE-2026-12345  # not reachable: the vulnerable function is not called by Vinette; look again 2027-01-15
 #
-# Empty on purpose: the image has no known findings of HIGH or CRITICAL severity with a fix.
+# Empty on purpose: the image has no known findings of HIGH or CRITICAL severity with a fix (the base image's libc6 is patched in the Dockerfile).

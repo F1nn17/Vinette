@@ -7,7 +7,7 @@
 Рабочий процесс [release.yml](../.github/workflows/release.yml) запускается при пуше тега `vX.Y.Z` (или `vX.Y.Z-суффикс`):
 
 1. **Проверка:** версия в теге совпадает с `VersionPrefix` в `backend/Directory.Build.props` (у пробного тега суффикс отбрасывается), затем `make check` (проверки, тесты, сборка, бюджет размера).
-2. **Скан образа:** образ собирается для `linux/amd64`, Trivy ищет уязвимости; критическая уязвимость с исправлением останавливает выпуск, ничего не опубликовано ([image-security.md](image-security.md)).
+2. **Скан образа:** образ собирается для `linux/amd64`, Trivy ищет уязвимости; уязвимость HIGH или CRITICAL с исправлением останавливает выпуск, ничего не опубликовано ([image-security.md](image-security.md)).
 3. **Публикация образа** в `ghcr.io/f1nn17/vinette` для `linux/amd64` и `linux/arm64` с тегами `X.Y.Z`, `X.Y`, `latest`.
 4. **SBOM, подпись:** список компонентов образа (SPDX), подпись cosign и аттестация SBOM к образу.
 5. **Заметки:** текст релиза берётся из раздела `[X.Y.Z]` файла [CHANGELOG.md](../CHANGELOG.md).
@@ -19,7 +19,7 @@
 
 Все `uses:` в рабочих процессах закреплены по SHA коммита с комментарием `# vX`, базовые образы Dockerfile — по `sha256`-дайджесту (`node`, `dotnet/sdk`, `dotnet/aspnet`). Тег или образ с тем же именем подменить уже нельзя. Обновляет их Dependabot (`github-actions`, `docker`): он понимает такую запись и в пулл-реквесте меняет и SHA, и комментарий. Проверить, что выпуск наш: подпись образа и аттестацию происхождения (`cosign verify`, `gh attestation verify oci://ghcr.io/f1nn17/vinette:X.Y.Z --owner F1nn17`, см. [image-security.md](image-security.md)); архив: `cosign verify-blob --bundle vinette-X.Y.Z.tar.gz.sigstore.json --certificate-identity-regexp '^https://github.com/F1nn17/Vinette/' --certificate-oidc-issuer https://token.actions.githubusercontent.com vinette-X.Y.Z.tar.gz` и `gh attestation verify vinette-X.Y.Z.tar.gz --owner F1nn17` (`.sha256` рядом защищает только от повреждения, не от подмены).
 
-Автоматические проверки безопасности (VIN-161): CodeQL (C# и TypeScript, раз в неделю и на каждый PR), задание «Dependency audit» (NuGet с транзитивными пакетами, npm без инструментов: HIGH и CRITICAL роняют CI), скан образа (CRITICAL с исправлением роняет сборку и релиз; HIGH только перечисляются). Включите в настройках репозитория Secret scanning и Push protection, а CodeQL и «Dependency audit» сделайте обязательными проверками для `main`.
+Автоматические проверки безопасности (VIN-161): CodeQL (C# и TypeScript, раз в неделю и на каждый PR), задание «Dependency audit» (NuGet с транзитивными пакетами, npm без инструментов: HIGH и CRITICAL роняют CI), скан образа (HIGH и CRITICAL с исправлением роняют сборку и релиз; раз в неделю образ собирается заново и проверяется, «Image scan»). В репозитории включены Secret scanning и Push protection; CodeQL и «Dependency audit» можно сделать обязательными проверками для `main`.
 
 Закрепить новое действие вручную: `git ls-remote https://github.com/<владелец>/<действие>.git refs/tags/<тег>`; образ: `docker buildx imagetools inspect <образ>:<тег>`.
 

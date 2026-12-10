@@ -280,7 +280,7 @@ jobs:
           tags: vinette:scan
           cache-from: type=gha
 
-      # A CRITICAL finding that has a fix fails the build; HIGH ones are listed (docs/image-security.md).
+      # A HIGH or CRITICAL finding that has a fix fails the build (docs/image-security.md).
       - name: Scan the image for vulnerabilities
         run: sh scripts/scan-image.sh vinette:scan
 
