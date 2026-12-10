@@ -113,6 +113,7 @@ public static class ScheduleEndpoints
         IAttachmentStore store,
         IMessageHtmlSanitizer sanitizer,
         SendRateLimiter limiter,
+        MailboxGate gate,
         ILoggerFactory loggers,
         CancellationToken cancellationToken)
     {
@@ -133,6 +134,14 @@ public static class ScheduleEndpoints
         }
 
         var credentials = http.GetMailCredentials(sessions);
+
+        // The same order as when sending now: one at a time per mailbox, the limit before the files are read.
+        using var turn = await gate.EnterAsync(SendEndpoints.TurnKey(credentials.Address), cancellationToken);
+        if (limiter.Check(credentials.Address, SendEndpoints.RequestRecipients(request.To, request.Cc, request.Bcc)) is { } early)
+        {
+            return SendRateLimiter.Refusal(early, http);
+        }
+
         var files = await OutgoingFiles.LoadAsync(store, credentials.Address, request.AttachmentIds, cancellationToken);
         if (files is null)
         {

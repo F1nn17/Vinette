@@ -128,6 +128,7 @@ public static class DraftEndpoints
         IDrafts drafts,
         IAttachmentStore store,
         IMessageHtmlSanitizer sanitizer,
+        MailboxGate gate,
         CancellationToken cancellationToken)
     {
         MessageId? previous = null;
@@ -142,6 +143,9 @@ public static class DraftEndpoints
         }
 
         var credentials = http.GetMailCredentials(sessions);
+
+        // Saving a draft has no limit of its own, so the only bound on the files held in memory is one save of a mailbox at a time.
+        using var turn = await gate.EnterAsync(SendEndpoints.TurnKey(credentials.Address), cancellationToken);
         var files = await OutgoingFiles.LoadAsync(store, credentials.Address, request.AttachmentIds, cancellationToken);
         if (files is null)
         {

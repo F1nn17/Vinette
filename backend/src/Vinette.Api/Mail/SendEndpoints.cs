@@ -90,6 +90,7 @@ public static partial class SendEndpoints
         IRecipientSuggestions suggestions,
         IMessageHtmlSanitizer sanitizer,
         SendRateLimiter limiter,
+        MailboxGate gate,
         ILoggerFactory loggers,
         CancellationToken cancellationToken)
     {
@@ -105,6 +106,16 @@ public static partial class SendEndpoints
         }
 
         var credentials = http.GetMailCredentials(sessions);
+
+        // One send of a mailbox at a time, and the limit is asked BEFORE the uploaded files (up to 25 MB, copied again to build the MIME) are read into
+        // memory: a hundred parallel requests with a stolen session, however they end, must not hold gigabytes.
+        using var turn = await gate.EnterAsync(TurnKey(credentials.Address), cancellationToken);
+        if (limiter.Check(credentials.Address, RequestRecipients(request.To, request.Cc, request.Bcc)) is { } early)
+        {
+            LogSendLimited(loggers.CreateLogger("Vinette.Api.Mail.Send"), credentials.Address, (int)Math.Ceiling(early.TotalSeconds));
+            return SendRateLimiter.Refusal(early, http);
+        }
+
         var files = await OutgoingFiles.LoadAsync(store, credentials.Address, request.AttachmentIds, cancellationToken);
         if (files is null)
         {
@@ -220,6 +231,13 @@ public static partial class SendEndpoints
 
     private static IResult Problem(int status, string title, string code) =>
         Results.Problem(statusCode: status, title: title, extensions: new Dictionary<string, object?> { ["code"] = code });
+
+    /// <summary>The gate that lets one send, scheduling or draft save of a mailbox through at a time (not the one that guards the queue's size).</summary>
+    internal static string TurnKey(string mailbox) => "send:" + mailbox;
+
+    /// <summary>The number of different people a request names, before any of it is built.</summary>
+    internal static int RequestRecipients(params IReadOnlyList<AddressDto>?[] lists) =>
+        lists.SelectMany(list => list ?? []).Select(a => (a.Address ?? string.Empty).Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count();
 
     /// <summary>The number of different people the message goes to, for the limit on recipients.</summary>
     internal static int SendRecipients(OutgoingMessage message) =>
