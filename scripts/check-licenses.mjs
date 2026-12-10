@@ -136,6 +136,13 @@ if (process.argv.includes('--write')) {
   console.log('THIRD-PARTY-LICENSES.md written.');
 } else if (!existsSync(listFile) || readFileSync(listFile, 'utf8').replaceAll('\r\n', '\n') !== thirdParty) {
   console.error('THIRD-PARTY-LICENSES.md is missing or out of date: run `make third-party-licenses` and commit it.');
+  if (existsSync(listFile)) {
+    // Say which lines differ, so that a stale list can be fixed without guessing.
+    const have = new Set(readFileSync(listFile, 'utf8').replaceAll('\r\n', '\n').split('\n'));
+    const want = new Set(thirdParty.split('\n'));
+    for (const line of have) if (!want.has(line)) console.error(`  in the file, not expected: ${line}`);
+    for (const line of want) if (!have.has(line)) console.error(`  expected, not in the file: ${line}`);
+  }
   process.exit(1);
 }
 
