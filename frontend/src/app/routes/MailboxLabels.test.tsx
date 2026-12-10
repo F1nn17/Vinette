@@ -45,6 +45,7 @@ const mail = (id: string, subject: string, labels: string[]) => ({
 const detailOf = (id: string, subject: string, labels: string[]) => ({
   ...mail(id, subject, labels),
   cc: [],
+  replyTo: [],
   bodyFormat: 'text',
   body: 'Hello',
   blockedExternalResources: 0,

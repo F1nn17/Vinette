@@ -12,6 +12,7 @@ const message = (id: string, extra: Record<string, unknown> = {}) => ({
   from: { name: 'Anna', address: 'anna@example.org' },
   to: [{ name: '', address: 'user@example.com' }],
   cc: [],
+  replyTo: [],
   date: new Date(2026, 9, 2, 14, 32).toISOString(),
   seen: false,
   flagged: false,

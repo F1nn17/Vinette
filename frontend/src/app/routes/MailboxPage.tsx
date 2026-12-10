@@ -76,6 +76,8 @@ export function MailboxPage() {
                 messageId={message.id}
                 senderName={message.senderName}
                 address={address ?? ''}
+                from={message.from}
+                answerGoesTo={message.answerGoesTo}
               />
             )}
             onEdit={() => {

@@ -140,6 +140,8 @@
     "title": "Quick reply",
     "placeholder": "Reply to {{name}}",
     "openEditor": "Open in editor",
+    "goesTo": "Your answer goes to: {{address}}",
+    "goesElsewhere": "Your answer goes to {{address}}, which is not the sender’s address. Check before you send.",
     "noRecipient": "Could not tell who to reply to. Open the message in the editor and add a recipient."
   },
   "signatures": {
@@ -373,6 +375,10 @@
     "more": "More",
     "markUnread": "Mark as unread",
     "verified": "Sender verified",
+    "verifiedDomain": "Sender verified: {{domain}}",
+    "nameLooksLikeAddress": "The sender’s name looks like an address — scammers do this. The real address of this message: {{address}}.",
+    "repliesGoTo": "Your answer will go to another address: {{address}}",
+    "repliesGoElsewhere": "Your answer will go to another address: {{address}}. It is not the sender’s address — check before you answer.",
     "suspicious": "This looks like fraud: the sender pretends to be a different organization. Do not follow links and do not enter a password.",
     "imagesBlocked": "External images are hidden so that the sender cannot tell when you opened the message.",
     "showImages": "Show",

@@ -4,7 +4,14 @@ import { useTranslation } from 'react-i18next';
 import { MessageLabelsMenu } from '@/features/labels';
 import { useSettings } from '@/features/settings';
 import { describeApiError, type Translate } from '@/shared/api/describe-error';
-import { formatMessageDate, labelColor } from '@/shared/lib';
+import {
+  answersGoElsewhere,
+  cn,
+  formatMessageDate,
+  labelColor,
+  looksLikeAddress,
+  replyTargets,
+} from '@/shared/lib';
 import { Avatar, Button, LabelTag } from '@/shared/ui';
 import { useMessage, verdictOf, type MessageDetail } from './api';
 import { AttachmentList } from './AttachmentList';
@@ -32,7 +39,13 @@ export interface ReadingPaneProps {
   /** Opens the open draft in the editor (only in the drafts folder). */
   onEdit?: () => void;
   /** The quick reply shown under the message (not in the drafts folder); the screen supplies it, so that this pane knows nothing of how it answers. */
-  quickReply?: (message: { id: string; senderName: string }) => ReactNode;
+  quickReply?: (message: {
+    id: string;
+    senderName: string;
+    /** The sender, and where an answer would go (Reply-To, else the sender): for the card to show the real recipient. */
+    from: { name: string; address: string } | null;
+    answerGoesTo: { name: string; address: string }[];
+  }) => ReactNode;
   /** The message whose "Labels" panel is open, when the screen holds that state (the key `l` opens it from the list); absent: the pane holds it itself. */
   labelsFor?: string | null;
   onLabelsForChange?: (id: string | null) => void;
@@ -110,6 +123,11 @@ function Header({ message, address, imagesAsked, imagesLoading, onShowImages }: 
     ? formatMessageDate(new Date(message.date), new Date(), i18n.language)
     : null;
   const verdict = verdictOf(message);
+  // Where an answer would go when the sender asked for it elsewhere (Reply-To): shown, as an answer sent there leaves the sender's own address.
+  const answerGoes = message.replyTo.filter(
+    (p) => p.address.toLowerCase() !== sender?.address.toLowerCase(),
+  );
+  const elsewhere = answersGoElsewhere(sender ?? null, answerGoes);
   const blocked = Number(message.blockedExternalResources);
   // the open message names the tab with its subject; the folder under it names it otherwise
   useDocumentTitle(message.subject || t('list.noSubject'), 1);
@@ -135,12 +153,18 @@ function Header({ message, address, imagesAsked, imagesLoading, onShowImages }: 
           <Avatar name={name} size={42} />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate">
+          {/* The whole address, never cut: it is what tells a real sender from one that only looks like it. */}
+          <p className="break-words">
             <span className="text-message font-semibold text-ink">{name}</span>
             {sender && sender.name && (
-              <span className="ml-2 text-secondary text-muted">{sender.address}</span>
+              <span className="ml-2 text-secondary break-all text-muted">{sender.address}</span>
             )}
           </p>
+          {sender && looksLikeAddress(sender.name) && (
+            <p role="note" className="mt-1 text-secondary text-warning">
+              {t('reader.nameLooksLikeAddress', { address: sender.address })}
+            </p>
+          )}
           <p className="truncate text-secondary text-muted">{recipients(message, address, t)}</p>
         </div>
         {when && (
@@ -150,7 +174,15 @@ function Header({ message, address, imagesAsked, imagesLoading, onShowImages }: 
         )}
       </div>
 
-      <SenderCheckBadge verdict={verdict} />
+      <SenderCheckBadge verdict={verdict} domain={message.sender.domain} />
+
+      {answerGoes.length > 0 && (
+        <p role="note" className={cn('text-secondary', elsewhere ? 'text-warning' : 'text-muted')}>
+          {t(elsewhere ? 'reader.repliesGoElsewhere' : 'reader.repliesGoTo', {
+            address: answerGoes.map((p) => p.address).join(', '),
+          })}
+        </p>
+      )}
 
       <ReceiptRequest message={message} />
 
@@ -325,6 +357,8 @@ export function ReadingPane({
             quickReply?.({
               id: message.id,
               senderName: message.from?.name || message.from?.address || '',
+              from: message.from,
+              answerGoesTo: replyTargets(message, address ?? ''),
             })}
         </div>
       </div>

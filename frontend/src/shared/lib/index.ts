@@ -7,3 +7,4 @@ export * from './format-list-date';
 export * from './date-groups';
 export * from './label-color';
 export * from './format-message-date';
+export * from './sender-trust';

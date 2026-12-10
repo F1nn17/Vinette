@@ -44,6 +44,7 @@ const mail = {
 const detail = {
   ...mail,
   cc: [],
+  replyTo: [],
   bodyFormat: 'text',
   body: 'Hello',
   blockedExternalResources: 0,

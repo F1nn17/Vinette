@@ -13,6 +13,7 @@ const message = (extra: Record<string, unknown> = {}) => ({
   from: { name: 'Anna Smirnova', address: 'anna@studio.example' },
   to: [{ name: '', address: 'user@example.com' }],
   cc: [],
+  replyTo: [],
   date: new Date(2026, 9, 2, 14, 32).toISOString(),
   seen: true,
   flagged: false,
@@ -219,7 +220,9 @@ describe('ReadingPane', () => {
       mockApi(() => message({ sender: { verdict: 'verified', domain: 'studio.example' } }));
       renderPane();
 
-      expect(await screen.findByText('Отправитель подтверждён')).toBeInTheDocument();
+      expect(
+        await screen.findByText('Отправитель подтверждён: studio.example'),
+      ).toBeInTheDocument();
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
 
@@ -230,9 +233,34 @@ describe('ReadingPane', () => {
       const warning = await screen.findByRole('alert');
       expect(warning).toHaveTextContent('Похоже на мошенничество');
       expect(warning).toHaveTextContent('Не переходите по ссылкам и не вводите пароль');
-      expect(screen.queryByText('Отправитель подтверждён')).not.toBeInTheDocument();
+      expect(screen.queryByText(/Отправитель подтверждён/)).not.toBeInTheDocument();
     });
 
+    it('names the domain that was verified, so that a look-alike cannot borrow the confirmation', async () => {
+      mockApi(() =>
+        message({
+          from: { name: 'PayPal <service@paypal.com>', address: 'x@paypa1-billing.com' },
+          sender: { verdict: 'verified', domain: 'paypa1-billing.com' },
+        }),
+      );
+      renderPane();
+
+      expect(
+        await screen.findByText('Отправитель подтверждён: paypa1-billing.com'),
+      ).toBeInTheDocument();
+      // the real address is always written out in full, and the name that imitates an address is called what it is
+      expect(screen.getByText('x@paypa1-billing.com')).toBeInTheDocument();
+      expect(screen.getByRole('note')).toHaveTextContent('Имя отправителя похоже на адрес');
+      expect(screen.getByRole('note')).toHaveTextContent('x@paypa1-billing.com');
+    });
+
+    it('does not cut the address of the sender short', async () => {
+      mockApi(() => message());
+      renderPane();
+
+      const address = await screen.findByText('anna@studio.example');
+      expect(address.parentElement).not.toHaveClass('truncate');
+    });
     it('shows nothing when there is nothing reliable to say', async () => {
       mockApi(() => message({ sender: { verdict: 'unknown', domain: null } }));
       renderPane();
@@ -248,6 +276,35 @@ describe('ReadingPane', () => {
 
       await screen.findByRole('heading', { name: 'Layouts, second iteration' });
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('where an answer goes', () => {
+    it('says nothing when the sender asked for nothing special', async () => {
+      mockApi(() => message());
+      renderPane();
+
+      await screen.findByText('Layouts, second iteration');
+      expect(screen.queryByText(/Ответ уйдёт/)).not.toBeInTheDocument();
+    });
+
+    it('says where answers go when the sender asked for another address of the same organization', async () => {
+      mockApi(() => message({ replyTo: [{ name: '', address: 'anna.private@studio.example' }] }));
+      renderPane();
+
+      const note = await screen.findByText(
+        'Ответ уйдёт на другой адрес: anna.private@studio.example',
+      );
+      expect(note).not.toHaveClass('text-warning');
+    });
+
+    it('warns when answers would go to another organization than the sender’s', async () => {
+      mockApi(() => message({ replyTo: [{ name: '', address: 'cfo@evil.example' }] }));
+      renderPane();
+
+      const note = await screen.findByText(/Это не адрес отправителя/);
+      expect(note).toHaveTextContent('cfo@evil.example');
+      expect(note).toHaveClass('text-warning');
     });
   });
 
