@@ -83,8 +83,35 @@ public sealed partial class MailExceptionHandler(
             return;
         }
 
-        await services.GetRequiredService<SessionService>().EndAsync(sessionId, cancellationToken);
-        await services.GetRequiredService<IMailGateway>().ReleaseAsync(sessionId, cancellationToken);
+        var sessions = services.GetRequiredService<SessionService>();
+        var gateway = services.GetRequiredService<IMailGateway>();
+        var ended = new List<string> { sessionId };
+
+        // The server no longer takes this password. Every other session of the mailbox that keeps the same one (a copy of the cookie on another device,
+        // another browser) is as dead: ended now, so that none of them is tried against the mail server again.
+        if (await sessions.PeekAsync(sessionId, cancellationToken) is { } current)
+        {
+            string? password = null;
+            try
+            {
+                password = sessions.RevealPassword(current);
+            }
+            catch (System.Security.Cryptography.CryptographicException)
+            {
+                // the keys changed: nothing to compare, only this session goes
+            }
+
+            if (password is not null)
+            {
+                ended.AddRange(await sessions.EndSessionsAsync(current.Address, s => sessions.HoldsPassword(s, password), cancellationToken));
+            }
+        }
+
+        await sessions.EndAsync(sessionId, cancellationToken);
+        foreach (var id in ended.Distinct(StringComparer.Ordinal))
+        {
+            await gateway.ReleaseAsync(id, cancellationToken);
+        }
     }
 
     private async ValueTask<bool> WriteAsync(HttpContext httpContext, int status, string title, string code)

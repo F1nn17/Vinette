@@ -85,6 +85,24 @@ public sealed class RedisSessionStore(
         return FromEntries(sessionId, entries);
     }
 
+    public async Task<IReadOnlyList<Session>> ListForAddressAsync(string address, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(address);
+        cancellationToken.ThrowIfCancellationRequested();
+        var ids = await Database.SetMembersAsync(AddressKey(address)).WaitAsync(cancellationToken).ConfigureAwait(false);
+        var found = new List<Session>();
+        foreach (var id in ids)
+        {
+            var key = id.ToString();
+            if (FromEntries(key, await Database.HashGetAllAsync(SessionKey(key)).WaitAsync(cancellationToken).ConfigureAwait(false)) is { } session)
+            {
+                found.Add(session);
+            }
+        }
+
+        return found;
+    }
+
     public async Task<bool> TouchAsync(string sessionId, DateTimeOffset seenAt, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();

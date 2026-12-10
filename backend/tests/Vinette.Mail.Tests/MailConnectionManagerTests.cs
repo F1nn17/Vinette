@@ -21,6 +21,57 @@ public sealed class MailConnectionManagerTests
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
+    [Fact]
+    public async Task A_Busy_Connection_Is_Replaced_After_Its_Maximum_Age_So_That_The_Password_Is_Checked_Again()
+    {
+        var factory = new FakeFactory();
+        var clock = new ManualTimeProvider();
+        await using var manager = new MailConnectionManager(factory, new MailReconnectPolicy(0, TimeSpan.Zero, 1, 0), clock, new MailConnectionLimits(5, 20, TimeSpan.FromSeconds(1)) { MaxAge = TimeSpan.FromMinutes(15) });
+
+        // Used every minute, so never idle: only its age can end it.
+        for (var minute = 0; minute < 14; minute++)
+        {
+            _ = await manager.ExecuteAsync(Credentials(), (s, _) => Task.FromResult(1), Token);
+            clock.Advance(TimeSpan.FromMinutes(1));
+        }
+
+        Assert.Equal(1, factory.Opened);
+        clock.Advance(TimeSpan.FromMinutes(2));
+        _ = await manager.ExecuteAsync(Credentials(), (s, _) => Task.FromResult(1), Token);
+
+        Assert.Equal(2, factory.Opened);
+        Assert.True(factory.Sessions[0].Disposed);
+        Assert.False(factory.Sessions[1].Disposed);
+        Assert.Equal(1, manager.ConnectionCount); // still one place for the session
+    }
+
+    [Fact]
+    public async Task When_The_Server_No_Longer_Takes_The_Password_An_Old_Connection_Ends_The_Session()
+    {
+        var factory = new FakeFactory();
+        var clock = new ManualTimeProvider();
+        await using var manager = new MailConnectionManager(factory, new MailReconnectPolicy(0, TimeSpan.Zero, 1, 0), clock, new MailConnectionLimits(5, 20, TimeSpan.FromSeconds(1)) { MaxAge = TimeSpan.FromMinutes(15) });
+        _ = await manager.ExecuteAsync(Credentials(), (s, _) => Task.FromResult(1), Token);
+
+        factory.FailWith = new MailAccessRevokedException("the password was changed"); // the owner changed the mailbox password
+        clock.Advance(TimeSpan.FromMinutes(16));
+
+        _ = await Assert.ThrowsAsync<MailAccessRevokedException>(() => manager.ExecuteAsync(Credentials(), (s, _) => Task.FromResult(1), Token));
+    }
+
+    [Fact]
+    public async Task A_Maximum_Age_Of_Zero_Keeps_The_Connection_For_As_Long_As_It_Lives()
+    {
+        var factory = new FakeFactory();
+        var clock = new ManualTimeProvider();
+        await using var manager = new MailConnectionManager(factory, new MailReconnectPolicy(0, TimeSpan.Zero, 1, 0), clock, new MailConnectionLimits(5, 20, TimeSpan.FromSeconds(1)) { MaxAge = TimeSpan.Zero });
+        _ = await manager.ExecuteAsync(Credentials(), (s, _) => Task.FromResult(1), Token);
+        clock.Advance(TimeSpan.FromDays(3));
+        _ = await manager.ExecuteAsync(Credentials(), (s, _) => Task.FromResult(1), Token);
+
+        Assert.Equal(1, factory.Opened);
+    }
+
     private static MailCredentials Credentials(string session = "s1", string address = "alice@vinette.test") =>
         new(session, address, "pw");
 

@@ -22,6 +22,12 @@ public sealed class InMemorySessionStore : ISessionStore
     public Task<Session?> GetAsync(string sessionId, CancellationToken cancellationToken) =>
         Task.FromResult(sessions.GetValueOrDefault(sessionId));
 
+    public Task<IReadOnlyList<Session>> ListForAddressAsync(string address, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(address);
+        return Task.FromResult<IReadOnlyList<Session>>([.. sessions.Values.Where(s => string.Equals(s.Address, address, StringComparison.OrdinalIgnoreCase))]);
+    }
+
     public Task<bool> TouchAsync(string sessionId, DateTimeOffset seenAt, CancellationToken cancellationToken)
     {
         while (sessions.TryGetValue(sessionId, out var current))

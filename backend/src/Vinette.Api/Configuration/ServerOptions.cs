@@ -48,6 +48,13 @@ public sealed class ImapOptions : IValidatableObject
     public TimeSpan ConnectionWaitTimeout { get; set; } = TimeSpan.FromSeconds(10);
 
     /// <summary>
+    /// How long one mail connection is reused, however busy it is; the next request then opens a new one and signs in again with the saved password.
+    /// That is how a changed mailbox password reaches sessions that are still open (the web session ends the moment the server refuses the password).
+    /// Zero turns the limit off.
+    /// </summary>
+    public TimeSpan MaxConnectionAge { get; set; } = TimeSpan.FromMinutes(15);
+
+    /// <summary>
     /// Accept any TLS certificate of the mail server. Dev only (self-signed certificate); keep off in production,
     /// otherwise passwords can be intercepted.
     /// </summary>
@@ -86,6 +93,11 @@ public sealed class ImapOptions : IValidatableObject
         if (ConnectionWaitTimeout <= TimeSpan.Zero)
         {
             yield return new ValidationResult("ConnectionWaitTimeout must be positive.", [nameof(ConnectionWaitTimeout)]);
+        }
+
+        if (MaxConnectionAge < TimeSpan.Zero)
+        {
+            yield return new ValidationResult("MaxConnectionAge must not be negative (zero turns the limit off).", [nameof(MaxConnectionAge)]);
         }
 
         if (ConnectionIdleTimeout <= TimeSpan.Zero)

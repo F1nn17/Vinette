@@ -38,6 +38,11 @@ public static partial class AuthEndpoints
             .WithName("Logout")
             .Produces(StatusCodes.Status204NoContent);
 
+        auth.MapPost("/logout-all", LogoutEverywhereAsync)
+            .WithName("LogoutEverywhere")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status401Unauthorized);
+
         return api;
     }
 
@@ -47,6 +52,7 @@ public static partial class AuthEndpoints
         IAuthenticator authenticator,
         LoginAttemptTracker attempts,
         SessionService sessions,
+        IMailGateway mail,
         IOptions<SessionLifetimeOptions> sessionOptions,
         TimeProvider time,
         ILoggerFactory loggerFactory,
@@ -94,6 +100,20 @@ public static partial class AuthEndpoints
         }
 
         attempts.RegisterSuccess(address);
+
+        // The mail server has just accepted this password. Another session of the mailbox that holds a different one holds a password that is no longer
+        // the mailbox's (it was changed): it is ended now, and its mail connection let go, instead of waiting for the server to refuse it one day.
+        var outdated = await sessions.EndSessionsAsync(address, s => !sessions.HoldsPassword(s, body.Password), cancellationToken);
+        foreach (var id in outdated)
+        {
+            await mail.ReleaseAsync(id, cancellationToken);
+        }
+
+        if (outdated.Count > 0)
+        {
+            LogOutdatedSessionsEnded(logger, address, outdated.Count);
+        }
+
         var session = await sessions.CreateAsync(address, body.Password, body.RememberMe, clientIp, cancellationToken);
         SessionCookie.Write(http.Response, session.Id, body.RememberMe, sessionOptions.Value, time);
         LogLoginSucceeded(logger, address, clientIp, body.RememberMe);
@@ -113,6 +133,29 @@ public static partial class AuthEndpoints
         SessionCookie.Clear(http.Response);
         return Results.NoContent();
     }
+
+    /// <summary>Signs the mailbox out on every device: all its sessions end and their mail connections are closed (for a lost device or a stolen cookie).</summary>
+    private static async Task<IResult> LogoutEverywhereAsync(HttpContext http, SessionService sessions, IMailGateway mail, ILoggerFactory loggerFactory, CancellationToken cancellationToken)
+    {
+        var current = http.GetSession() ?? throw new InvalidOperationException("The route requires a session.");
+        var logger = loggerFactory.CreateLogger("Vinette.Api.Auth");
+        var ended = await sessions.EndSessionsAsync(current.Address, _ => true, cancellationToken);
+        await sessions.EndAsync(current.Id, cancellationToken);
+        foreach (var id in ended.Append(current.Id).Distinct(StringComparer.Ordinal))
+        {
+            await mail.ReleaseAsync(id, cancellationToken);
+        }
+
+        LogSignedOutEverywhere(logger, current.Address, ended.Count);
+        SessionCookie.Clear(http.Response);
+        return Results.NoContent();
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "{Count} older session(s) of {Address} ended: the mailbox signed in again with another password")]
+    private static partial void LogOutdatedSessionsEnded(ILogger logger, string address, int count);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "{Address} signed out everywhere ({Count} sessions ended)")]
+    private static partial void LogSignedOutEverywhere(ILogger logger, string address, int count);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Login throttled for {Address} from {ClientIp}: retry in {RetryAfterSeconds} s")]
     private static partial void LogLoginThrottled(ILogger logger, string address, string? clientIp, int retryAfterSeconds);

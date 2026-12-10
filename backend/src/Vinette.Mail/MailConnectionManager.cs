@@ -181,7 +181,13 @@ public sealed class MailConnectionManager(
     {
         if (connection.Session is { IsConnected: true } existing)
         {
-            return existing;
+            if (limits.MaxAge <= TimeSpan.Zero || time.GetElapsedTime(connection.OpenedAt) < limits.MaxAge)
+            {
+                return existing;
+            }
+
+            // Old enough: signed in again below, so that a password the server no longer accepts ends the session instead of being used for ever.
+            await DropAsync(connection, "aged").ConfigureAwait(false);
         }
 
         await DropAsync(connection, "lost").ConfigureAwait(false);
@@ -199,6 +205,7 @@ public sealed class MailConnectionManager(
         {
             var session = await factory.OpenAsync(credentials, cancellationToken).ConfigureAwait(false);
             connection.Session = session;
+            connection.OpenedAt = time.GetTimestamp();
             _ = Interlocked.Increment(ref openCount);
             Metrics.ConnectionOpened();
             return session;
@@ -338,6 +345,9 @@ public sealed class MailConnectionManager(
         public bool Evicted { get; set; }
 
         public long LastUsed { get; set; }
+
+        /// <summary>When the current connection was opened (a timestamp of the manager's clock).</summary>
+        public long OpenedAt { get; set; }
 
         /// <summary>The mailbox whose connection place this one holds, or null when it holds none.</summary>
         public string? SlotAddress { get; set; }

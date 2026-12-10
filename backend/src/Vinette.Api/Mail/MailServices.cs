@@ -29,7 +29,7 @@ public static class MailServices
             var imap = provider.GetRequiredService<IOptions<ImapOptions>>().Value;
             return new MailConnectionManager(
                 provider.GetRequiredService<IMailSessionFactory>(),
-                connectionLimits: new MailConnectionLimits(imap.MaxConnectionsPerUser, imap.MaxConnections, imap.ConnectionWaitTimeout));
+                connectionLimits: new MailConnectionLimits(imap.MaxConnectionsPerUser, imap.MaxConnections, imap.ConnectionWaitTimeout) { MaxAge = imap.MaxConnectionAge });
         });
         services.AddSingleton<MailboxGate>();
         services.AddSingleton<IMailGateway>(provider => provider.GetRequiredService<MailConnectionManager>());
