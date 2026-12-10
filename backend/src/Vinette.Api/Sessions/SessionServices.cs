@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Options;
 using StackExchange.Redis;
 using Vinette.Api.Configuration;
+using Vinette.Api.Endpoints;
 using Vinette.Core.Sessions;
 
 namespace Vinette.Api.Sessions;
@@ -19,9 +20,19 @@ public static partial class SessionServices
             _ => sp.GetRequiredService<InMemorySessionStore>(),
         });
         services.AddSingleton<IConnectionMultiplexer>(sp => ConnectRedis(sp.GetRequiredService<IOptions<RedisOptions>>().Value));
+        services.AddSingleton<IReadinessCheck, DataDirectoriesReadinessCheck>();
+        services.AddSingleton<IReadinessCheck>(sp => sp.GetRequiredService<IOptions<SessionLifetimeOptions>>().Value.Store == SessionStoreKind.Redis
+            ? ActivatorUtilities.CreateInstance<RedisReadinessCheck>(sp)
+            : new AlwaysReady());
         services.AddSingleton<SessionService>();
         services.AddHostedService<SessionCleanupService>();
         return services;
+    }
+
+    /// <summary>The check for a part that is not in use (no Redis when the sessions are in memory).</summary>
+    private sealed class AlwaysReady : IReadinessCheck
+    {
+        public Task<bool> IsReadyAsync(CancellationToken cancellationToken) => Task.FromResult(true);
     }
 
     private static ConnectionMultiplexer ConnectRedis(RedisOptions options)
