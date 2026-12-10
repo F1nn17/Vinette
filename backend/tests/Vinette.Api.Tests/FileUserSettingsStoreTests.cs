@@ -143,6 +143,65 @@ public sealed class FileUserSettingsStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task The_Largest_Lawful_Settings_Are_Saved_And_Read_Back_Not_Set_Aside_As_Damaged()
+    {
+        var store = NewStore();
+        var signatures = Enumerable.Range(0, UserSettings.MaxSignatures)
+            .Select(i => new Signature($"s{i}", "Подпись " + i, string.Concat(Enumerable.Repeat("Ярослав <им> & 'они'\n", 100))[..UserSettings.MaxSignatureTextLength]))
+            .ToList();
+        var colors = Enumerable.Range(0, UserSettings.MaxLabelColors).ToDictionary(i => i + new string('Ж', UserSettings.MaxTextLength - 3), _ => "work");
+
+        await store.UpdateAsync(Alice, s => s with { Signatures = signatures, LabelColors = colors }, Token);
+        var again = await NewStore().GetAsync(Alice, Token);
+
+        Assert.Equal(UserSettings.MaxSignatures, again.Signatures.Count);
+        Assert.Equal(UserSettings.MaxLabelColors, again.LabelColors.Count);
+        Assert.DoesNotContain(Files(), f => f.EndsWith(".damaged", StringComparison.Ordinal));
+        Assert.True(new FileInfo(Directory.GetFiles(directory, "*.json").Single()).Length < 256 * 1024);
+    }
+
+    [Fact]
+    public async Task Settings_That_Could_Not_Be_Read_Back_Are_Refused_With_The_Old_Ones_Untouched()
+    {
+        var store = new FileUserSettingsStore(Options.Create(new SettingsOptions { Path = directory }), NullLogger<FileUserSettingsStore>.Instance, TimeProvider.System) { MaxDocumentBytes = 400 };
+        created.Add(store);
+        await store.UpdateAsync(Alice, s => s with { Density = ListDensity.Compact }, Token);
+
+        await Assert.ThrowsAsync<InvalidSettingsException>(() =>
+            store.UpdateAsync(Alice, s => s with { Signatures = [new Signature("a", "A", new string('я', 1500))] }, Token));
+
+        Assert.Equal(ListDensity.Compact, (await store.GetAsync(Alice, Token)).Density);
+        Assert.DoesNotContain(Files(), f => f.EndsWith(".tmp", StringComparison.Ordinal) || f.EndsWith(".damaged", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_Document_That_Keeps_Being_Damaged_Leaves_One_Copy_Aside_Not_One_Per_Time()
+    {
+        var store = NewStore();
+        var clock = new FakeTime();
+        var again = new FileUserSettingsStore(Options.Create(new SettingsOptions { Path = directory }), NullLogger<FileUserSettingsStore>.Instance, clock);
+        created.Add(again);
+        for (var i = 0; i < 3; i++)
+        {
+            await store.UpdateAsync(Alice, s => s with { Density = ListDensity.Compact }, Token);
+            await File.WriteAllTextAsync(Directory.GetFiles(directory, "*.json").Single(), "{ broken", Token);
+            _ = await again.GetAsync(Alice, Token);
+            clock.Advance(TimeSpan.FromSeconds(5));
+        }
+
+        _ = Assert.Single(Files(), f => f.EndsWith(".damaged", StringComparison.Ordinal));
+    }
+
+    private sealed class FakeTime : TimeProvider
+    {
+        private DateTimeOffset now = new(2026, 12, 10, 12, 0, 0, TimeSpan.Zero);
+
+        public override DateTimeOffset GetUtcNow() => now;
+
+        public void Advance(TimeSpan by) => now += by;
+    }
+
+    [Fact]
     public async Task A_Damaged_File_Is_Set_Aside_And_The_User_Starts_With_The_Defaults()
     {
         var store = NewStore();
@@ -153,7 +212,7 @@ public sealed class FileUserSettingsStoreTests : IDisposable
         var settings = await store.GetAsync(Alice, Token);
 
         Assert.Equal(ListDensity.Comfortable, settings.Density);
-        Assert.Contains(Files(), f => f.Contains(".damaged-", StringComparison.Ordinal)); // kept for the administrator
+        Assert.Contains(Files(), f => f.EndsWith(".damaged", StringComparison.Ordinal)); // kept for the administrator
         await store.UpdateAsync(Alice, s => s with { Language = "ru" }, Token); // and saving works again
         Assert.Equal("ru", (await store.GetAsync(Alice, Token)).Language);
     }
