@@ -99,7 +99,7 @@ public static partial class AuthEndpoints
             await sessions.EndAsync(previous, cancellationToken);
         }
 
-        attempts.RegisterSuccess(address);
+        attempts.RegisterSuccess(address, clientIp);
 
         // The mail server has just accepted this password. Another session of the mailbox that holds a different one holds a password that is no longer
         // the mailbox's (it was changed): it is ended now, and its mail connection let go, instead of waiting for the server to refuse it one day.

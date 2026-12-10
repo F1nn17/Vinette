@@ -4,9 +4,11 @@ using Vinette.Api.Configuration;
 namespace Vinette.Api.Security;
 
 /// <summary>
-/// Remembers wrong passwords per mailbox and per client address and locks them with a growing pause:
+/// Remembers wrong passwords per client address, per pair of mailbox and client, and per mailbox as a whole, and locks them with a growing pause:
 /// after the allowed number of failures the key is locked for 1 minute, every further failure doubles the lock
-/// (1, 2, 4, 8 ... minutes) up to <see cref="LoginRateLimitOptions.MaxLockout"/>. A success clears the mailbox;
+/// (1, 2, 4, 8 ... minutes) up to <see cref="LoginRateLimitOptions.MaxLockout"/>. The pair is what stops somebody who guesses at a mailbox: they are
+/// locked out of it, and its owner, who comes from another address, is not (VIN-158). The mailbox as a whole locks only after very many failures from
+/// everywhere (<see cref="LoginRateLimitOptions.MaxFailuresAcrossClients"/>). A success clears the mailbox and the pair;
 /// failures are forgotten after <see cref="LoginRateLimitOptions.Window"/> without a new failure or lock. Counters live in memory:
 /// they are per instance and reset on restart.
 /// </summary>
@@ -68,20 +70,29 @@ public sealed class LoginAttemptTracker(IOptions<LoginRateLimitOptions> options,
         var now = time.GetUtcNow();
         lock (gate)
         {
-            Register(AccountKey(address), settings.MaxFailuresPerAccount, settings, now);
-            if (clientIp is not null)
+            if (clientIp is null)
             {
-                Register(IpKey(clientIp), settings.MaxFailuresPerIp, settings, now);
+                // Nobody to tell the guesser from the owner: the mailbox is counted as a whole, with the strict number.
+                Register(AccountKey(address), settings.MaxFailuresPerAccount, settings, now);
+                return;
             }
+
+            Register(PairKey(address, clientIp), settings.MaxFailuresPerAccount, settings, now);
+            Register(AccountKey(address), settings.MaxFailuresAcrossClients, settings, now);
+            Register(IpKey(clientIp), settings.MaxFailuresPerIp, settings, now);
         }
     }
 
-    /// <summary>A correct password: the mailbox starts clean. The address counter is left to decay: it may serve many users.</summary>
-    public void RegisterSuccess(string address)
+    /// <summary>A correct password: the mailbox and the pair start clean. The address counter is left to decay: it may serve many users.</summary>
+    public void RegisterSuccess(string address, string? clientIp = null)
     {
         lock (gate)
         {
             entries.Remove(AccountKey(address));
+            if (clientIp is not null)
+            {
+                entries.Remove(PairKey(address, clientIp));
+            }
         }
     }
 
@@ -170,9 +181,12 @@ public sealed class LoginAttemptTracker(IOptions<LoginRateLimitOptions> options,
         yield return AccountKey(address);
         if (clientIp is not null)
         {
+            yield return PairKey(address, clientIp);
             yield return IpKey(clientIp);
         }
     }
+
+    private static string PairKey(string address, string clientIp) => "p:" + address.Trim().ToLowerInvariant() + "|" + IpKey(clientIp);
 
     private static string AccountKey(string address) => "a:" + address.Trim().ToLowerInvariant();
 
