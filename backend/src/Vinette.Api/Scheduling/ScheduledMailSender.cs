@@ -43,8 +43,10 @@ public sealed partial class ScheduledMailSender(ScheduledMailService service, IO
         {
             throw;
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
+        catch (Exception exception)
         {
+            // Anything else too: an exception that leaves a background service stops the whole host (every user's session with it), and the
+            // message that caused it would stop it again at every start.
             RoundFailed(logger, exception.GetType().Name); // the next round tries again
         }
     }

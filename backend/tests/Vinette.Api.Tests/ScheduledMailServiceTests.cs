@@ -50,6 +50,9 @@ public sealed class ScheduledMailServiceTests : IDisposable
 
         public Exception? Fail { get; set; }
 
+        /// <summary>Decides per message what goes wrong (null: nothing); looked at after <see cref="Fail"/>.</summary>
+        public Func<ComposedMessage, MailCredentials, Exception?>? FailFor { get; set; }
+
         public Task<SendOutcome> SendAsync(MailCredentials credentials, OutgoingMessage message, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task<SendOutcome> SendComposedAsync(MailCredentials credentials, ComposedMessage message, CancellationToken cancellationToken)
@@ -57,6 +60,11 @@ public sealed class ScheduledMailServiceTests : IDisposable
             if (Fail is not null)
             {
                 throw Fail;
+            }
+
+            if (FailFor?.Invoke(message, credentials) is { } failure)
+            {
+                throw failure;
             }
 
             Sent.Add((credentials, message));
@@ -459,6 +467,50 @@ public sealed class ScheduledMailServiceTests : IDisposable
         Assert.Equal(CancelOutcome.Cancelled, outcome);
         _ = Assert.Single(gateway.Appended); // still the one
         Assert.Empty(await NewStore().ListAsync(Credentials.Address, Token));
+    }
+
+    [Fact]
+    public async Task A_Mailbox_That_Refuses_The_Draft_Does_Not_Stop_The_Round_The_Message_Is_Kept_As_A_Failure()
+    {
+        // The mail server says NO to the draft (a full mailbox): the session turns it into MailFolderNotFoundException, which used to leave the service.
+        var store = NewStore();
+        var service = Service(store);
+        var first = await service.ScheduleAsync(Credentials, Message("first"), Now.AddMinutes(5), Token);
+        var second = await service.ScheduleAsync(Credentials, Message("second"), Now.AddMinutes(6), Token);
+        outgoing.Fail = new MailRejectedException(SendRejection.Recipient, "no");
+        gateway.Fail = new MailFolderNotFoundException("The folder does not exist or cannot hold messages.");
+
+        clock.Utc = Now.AddMinutes(10);
+        var dealt = await service.SendDueAsync(Token);
+
+        Assert.Equal(2, dealt);
+        foreach (var id in new[] { first.Id, second.Id })
+        {
+            var note = (await store.GetAsync(Credentials.Address, id, Token))!;
+            Assert.Equal((ScheduledState.Failed, "recipient_rejected", false), (note.State, note.Problem, note.InDrafts));
+            Assert.Null(note.ProtectedPassword);
+            Assert.NotNull(await store.ReadRawAsync(id, Token)); // the mail waits for the next sign-in
+        }
+    }
+
+    [Fact]
+    public async Task An_Unexpected_Failure_Of_One_Message_Is_Kept_As_Uncertain_And_The_Others_Still_Go()
+    {
+        var store = NewStore();
+        var service = Service(store);
+        var broken = await service.ScheduleAsync(Credentials, Message("broken"), Now.AddMinutes(5), Token);
+        var fine = await service.ScheduleAsync(Credentials, Message("fine"), Now.AddMinutes(6), Token);
+        outgoing.FailFor = (message, _) => Encoding.UTF8.GetString(message.Raw.Span).Contains("broken", StringComparison.Ordinal)
+            ? new NotSupportedException("something nobody expected")
+            : null;
+
+        clock.Utc = Now.AddMinutes(10);
+        _ = await service.SendDueAsync(Token);
+
+        var note = (await store.GetAsync(Credentials.Address, broken.Id, Token))!;
+        Assert.Equal((ScheduledState.Failed, "send_uncertain"), (note.State, note.Problem)); // it may have gone: never sent again by itself
+        Assert.Null(await store.GetAsync(Credentials.Address, fine.Id, Token)); // sent and gone
+        _ = Assert.Single(outgoing.Sent);
     }
 
     [Fact]

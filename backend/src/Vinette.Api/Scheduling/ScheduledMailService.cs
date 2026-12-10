@@ -157,7 +157,16 @@ public sealed partial class ScheduledMailService(
         foreach (var item in due)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            await SendOneAsync(item, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await SendOneAsync(item, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                // One message must never stop the others, nor the application (a background service that throws takes the process down).
+                // It stays in the queue as it was and is looked at again by the next round.
+                MessageSkipped(logger, exception.GetType().Name);
+            }
         }
 
         return due.Count;
@@ -215,6 +224,12 @@ public sealed partial class ScheduledMailService(
             };
             await FailAsync(item, code, credentials, cancellationToken).ConfigureAwait(false);
         }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // Nobody expected this, so nobody knows whether the mail went: it is never sent again by itself, and the user finds it among the drafts.
+            Unexpected(logger, exception.GetType().Name);
+            await FailAsync(item, "send_uncertain", credentials, cancellationToken).ConfigureAwait(false);
+        }
         finally
         {
             await gateway.ReleaseAsync(credentials.SessionId, CancellationToken.None).ConfigureAwait(false);
@@ -247,9 +262,11 @@ public sealed partial class ScheduledMailService(
             {
                 inDrafts = await AppendDraftAsync(credentials, composer.AddHiddenRecipients(raw, item.Bcc), cancellationToken).ConfigureAwait(false);
             }
-            catch (Exception exception) when (exception is MailUnavailableException or MailBusyException or MailAccessRevokedException)
+            catch (Exception exception) when (exception is not OperationCanceledException)
             {
-                // it stays here, to be put there at the next sign-in
+                // The drafts folder cannot be reached or does not take the mail (the server says NO to a full mailbox, which reaches us as
+                // MailFolderNotFoundException): it stays here, to be put there at the next sign-in. The failure itself is always recorded below.
+                DraftNotKept(logger, exception.GetType().Name);
             }
         }
 
@@ -277,9 +294,9 @@ public sealed partial class ScheduledMailService(
                 return false;
             }
         }
-        catch (Exception exception) when (exception is MailUnavailableException or MailBusyException)
+        catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            return false; // the next time
+            return false; // the next time (a server that is away, busy, or says NO to the draft)
         }
 
         _ = await store.UpdateAsync(item with { InDrafts = true }, cancellationToken).ConfigureAwait(false);
@@ -320,4 +337,13 @@ public sealed partial class ScheduledMailService(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "A scheduled message could not be sent now ({Reason}); try number {Attempt} is due later")]
     private static partial void WillRetry(ILogger logger, string reason, int attempt);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Sending a scheduled message failed in a way that was not expected ({Reason}); it is kept as uncertain")]
+    private static partial void Unexpected(ILogger logger, string reason);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "A scheduled message could not be dealt with ({Reason}); it stays in the queue")]
+    private static partial void MessageSkipped(ILogger logger, string reason);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "A failed scheduled message could not be put in the drafts folder ({Reason}); it waits for the next sign-in")]
+    private static partial void DraftNotKept(ILogger logger, string reason);
 }
