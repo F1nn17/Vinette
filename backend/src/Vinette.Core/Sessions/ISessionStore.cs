@@ -19,6 +19,9 @@ public interface ISessionStore
     /// <summary>Removes every session the predicate selects (expired ones). Returns how many were removed.</summary>
     Task<int> RemoveWhereAsync(Func<Session, bool> predicate, CancellationToken cancellationToken);
 
+    /// <summary>The live entries of one mailbox (every browser it is signed in on), without scanning the whole store.</summary>
+    Task<IReadOnlyList<Session>> ListForAddressAsync(string address, CancellationToken cancellationToken);
+
     /// <summary>Signs a mailbox out everywhere (password changed, access revoked). Returns the number of removed sessions.</summary>
     Task<int> RemoveAllForAddressAsync(string address, CancellationToken cancellationToken);
 }

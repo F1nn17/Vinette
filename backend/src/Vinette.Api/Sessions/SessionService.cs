@@ -86,6 +86,44 @@ public sealed class SessionService(
         return protector.Unprotect(session.ProtectedPassword);
     }
 
+    /// <summary>
+    /// Ends the sessions of a mailbox that <paramref name="select"/> picks and returns their ids (so that their mail connections can be let go).
+    /// Only this mailbox's own entries are looked at.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> EndSessionsAsync(string address, Func<Session, bool> select, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(select);
+        var ended = new List<string>();
+        foreach (var session in await store.ListForAddressAsync(address, cancellationToken))
+        {
+            if (select(session) && await store.RemoveAsync(session.Id, cancellationToken))
+            {
+                ended.Add(session.Id);
+            }
+        }
+
+        return ended;
+    }
+
+    /// <summary>
+    /// Whether the session keeps this password. One whose password cannot be read any more (the keys changed) counts as not holding it: it is of no
+    /// use to anybody and is the first to go.
+    /// </summary>
+    public bool HoldsPassword(Session session, string password)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        try
+        {
+            return System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
+                System.Text.Encoding.UTF8.GetBytes(RevealPassword(session)),
+                System.Text.Encoding.UTF8.GetBytes(password));
+        }
+        catch (System.Security.Cryptography.CryptographicException)
+        {
+            return false;
+        }
+    }
+
     public Task EndAsync(string sessionId, CancellationToken cancellationToken) =>
         store.RemoveAsync(sessionId, cancellationToken);
 

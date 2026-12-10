@@ -92,6 +92,29 @@ public sealed class MailExceptionHandlerTests
     }
 
     [Fact]
+    public async Task A_Rejected_Password_Ends_Every_Session_Of_The_Mailbox_That_Keeps_The_Same_Password_But_Not_A_Newer_One()
+    {
+        var (app, client, sessions, gateway) = await StartAsync();
+        await using var _ = app;
+        var rejected = await sessions.CreateAsync("alice@vinette.test", "old-password", true, null, Token);
+        var copy = await sessions.CreateAsync("alice@vinette.test", "old-password", true, null, Token); // the same password on another device
+        var newer = await sessions.CreateAsync("alice@vinette.test", "new-password", true, null, Token);
+        var other = await sessions.CreateAsync("bob@vinette.test", "old-password", true, null, Token);
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/revoked");
+        request.Headers.Add("Cookie", $"{SessionCookie.Name}={rejected.Id}");
+
+        using var response = await client.SendAsync(request, Token);
+
+        Assert.Null(await sessions.GetValidAsync(rejected.Id, Token));
+        Assert.Null(await sessions.GetValidAsync(copy.Id, Token));
+        Assert.NotNull(await sessions.GetValidAsync(newer.Id, Token));
+        Assert.NotNull(await sessions.GetValidAsync(other.Id, Token));
+        Assert.Contains(rejected.Id, gateway.Released);
+        Assert.Contains(copy.Id, gateway.Released);
+        Assert.DoesNotContain(newer.Id, gateway.Released);
+    }
+
+    [Fact]
     public async Task A_Rejected_Password_Without_A_Session_Cookie_Is_Still_401()
     {
         var (app, client, _, gateway) = await StartAsync();
