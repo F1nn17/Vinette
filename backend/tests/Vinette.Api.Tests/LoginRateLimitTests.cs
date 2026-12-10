@@ -344,6 +344,45 @@ public sealed class LoginRateLimitTests : IDisposable
     }
 
     [Fact]
+    public void A_Lock_That_Is_Running_Is_Never_Pushed_Out_To_Make_Room()
+    {
+        var (tracker, clock) = CreateTracker(perAccount: 1, maxKeys: 3);
+        tracker.RegisterFailure("locked@vinette.test", null); // locked for a minute, and the oldest failure there is
+        clock.Advance(TimeSpan.FromSeconds(1));
+        tracker.RegisterFailure("b@vinette.test", null);
+        tracker.RegisterFailure("c@vinette.test", null); // the table is full, and all three are locked
+
+        tracker.RegisterFailure("d@vinette.test", null); // no room and nothing may go: this one is not tracked
+
+        Assert.NotNull(tracker.GetRetryAfter("locked@vinette.test", null));
+        Assert.NotNull(tracker.GetRetryAfter("b@vinette.test", null));
+        Assert.Null(tracker.GetRetryAfter("d@vinette.test", null));
+        Assert.Equal(3, tracker.TrackedKeys);
+    }
+
+    [Fact]
+    public void Addresses_Of_One_Ipv6_Network_Share_A_Counter_And_Others_Do_Not()
+    {
+        var (tracker, _) = CreateTracker(perAccount: 1000, perIp: 3);
+        tracker.RegisterFailure("a@vinette.test", "2001:db8:1:2::1");
+        tracker.RegisterFailure("b@vinette.test", "2001:db8:1:2:aaaa:bbbb:cccc:dddd"); // the same /64, a new address for every try
+        tracker.RegisterFailure("c@vinette.test", "2001:db8:1:2:1::9");
+
+        Assert.NotNull(tracker.GetRetryAfter("someone@vinette.test", "2001:db8:1:2:ffff::1"));
+        Assert.Null(tracker.GetRetryAfter("someone@vinette.test", "2001:db8:1:3::1")); // the next network is another client
+    }
+
+    [Fact]
+    public void An_Ipv4_Address_Written_The_Ipv6_Way_Is_The_Same_Client()
+    {
+        var (tracker, _) = CreateTracker(perAccount: 1000, perIp: 2);
+        tracker.RegisterFailure("a@vinette.test", "203.0.113.7");
+        tracker.RegisterFailure("b@vinette.test", "::ffff:203.0.113.7");
+
+        Assert.NotNull(tracker.GetRetryAfter("c@vinette.test", "203.0.113.7"));
+    }
+
+    [Fact]
     public void Expired_Entries_Are_Removed()
     {
         var (tracker, clock) = CreateTracker();
