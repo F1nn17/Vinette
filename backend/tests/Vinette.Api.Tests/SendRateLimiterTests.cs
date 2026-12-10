@@ -164,6 +164,39 @@ public sealed class SendRateLimiterTests
     }
 
     [Fact]
+    public void Purging_Drops_Only_The_Old_Sends_Of_A_Mailbox_Never_Its_Fresh_Ones()
+    {
+        var limiter = new SendRateLimiter(Options.Create(new SendRateLimitOptions { MessagesPerHour = 2, MessagesPerDay = 0, RecipientsPerHour = 0, RecipientsPerDay = 0 }), time);
+        Assert.Null(limiter.TryAcquire("alice@vinette.test", 1));
+        time.Advance(TimeSpan.FromHours(24) + TimeSpan.FromMinutes(30)); // the first send is now older than a day
+        Assert.Null(limiter.TryAcquire("alice@vinette.test", 1));
+        Assert.Null(limiter.TryAcquire("alice@vinette.test", 1)); // two sends in the last hour: the hour is full
+
+        limiter.Purge(); // used to drop the whole queue because its oldest entry was old
+
+        Assert.NotNull(limiter.TryAcquire("alice@vinette.test", 1));
+        Assert.Equal(1, limiter.TrackedMailboxes);
+    }
+
+    [Fact]
+    public void When_The_Table_Is_Full_A_New_Mailbox_Is_Refused_Not_Let_Through_Unlimited()
+    {
+        var limiter = new SendRateLimiter(Options.Create(new SendRateLimitOptions { MessagesPerHour = 10 }), time) { MaxTrackedMailboxes = 2 };
+        Assert.Null(limiter.TryAcquire("one@vinette.test", 1));
+        Assert.Null(limiter.TryAcquire("two@vinette.test", 1));
+
+        var wait = limiter.TryAcquire("three@vinette.test", 1); // no room, and nobody is old enough to forget
+
+        Assert.NotNull(wait);
+        Assert.True(wait > TimeSpan.Zero);
+        Assert.Equal(2, limiter.TrackedMailboxes);
+        Assert.Null(limiter.TryAcquire("one@vinette.test", 1)); // those that are tracked go on as before
+
+        time.Advance(TimeSpan.FromHours(25)); // room again once the old ones are gone
+        Assert.Null(limiter.TryAcquire("three@vinette.test", 1));
+    }
+
+    [Fact]
     public void The_Sends_Of_A_Hot_Mailbox_Are_Spread_Over_The_Hour_When_Counted_By_Recipients()
     {
         var limiter = Limiter(messagesPerHour: 0, recipientsPerHour: 100);
