@@ -98,6 +98,18 @@ public sealed class QuoteIntegrationTests(DovecotFixture dovecot) : IDisposable
     }
 
     [Fact]
+    public async Task The_Opened_Message_Shows_Where_Answers_Will_Go_So_That_A_Hidden_Reply_To_Is_Not_A_Surprise()
+    {
+        var (user, id) = await MailboxWithMessageAsync();
+
+        var (status, message) = await CallAsync(user, $"/api/v1/messages/{id}");
+
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Equal("anna.private@example.org", message.GetProperty("replyTo")[0].GetProperty("address").GetString());
+        Assert.NotEqual("anna.private@example.org", message.GetProperty("from").GetProperty("address").GetString());
+    }
+
+    [Fact]
     public async Task The_Quote_Has_The_Headers_Of_The_Conversation_The_Recipients_And_The_Decoded_Body_But_No_Files()
     {
         var (user, id) = await MailboxWithMessageAsync();

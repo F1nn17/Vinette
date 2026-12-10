@@ -25,6 +25,7 @@ public sealed record AttachmentDto(string PartId, string FileName, string Conten
 /// <param name="From">The sender; absent if none.</param>
 /// <param name="To">All recipients.</param>
 /// <param name="Cc">The copy recipients.</param>
+/// <param name="ReplyTo">Where the sender asks answers to go (the Reply-To line); empty if not asked. An answer goes there, not to the sender, so the reader is shown it.</param>
 /// <param name="Date">When the message was written; absent if the mail has no readable date.</param>
 /// <param name="Seen">Read.</param>
 /// <param name="Flagged">Marked with a flag.</param>
@@ -49,6 +50,7 @@ public sealed record MessageDetailDto(
     AddressDto? From,
     IReadOnlyList<AddressDto> To,
     IReadOnlyList<AddressDto> Cc,
+    IReadOnlyList<AddressDto> ReplyTo,
     DateTimeOffset? Date,
     bool Seen,
     bool Flagged,
@@ -237,6 +239,7 @@ public static partial class MessageEndpoints
             parsed.From is null ? null : new AddressDto(parsed.From.Name, parsed.From.Address),
             [.. parsed.To.Select(a => new AddressDto(a.Name, a.Address))],
             [.. parsed.Cc.Select(a => new AddressDto(a.Name, a.Address))],
+            [.. (parsed.ReplyTo ?? []).Select(a => new AddressDto(a.Name, a.Address))],
             parsed.Date,
             source.Seen,
             source.Flagged,
