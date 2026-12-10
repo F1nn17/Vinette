@@ -518,6 +518,30 @@ public sealed class ScheduledMailServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Requests_At_The_Border_Cannot_Add_More_Than_The_Mailbox_May_Have()
+    {
+        var store = NewStore();
+        var service = Service(store, options: new SchedulingOptions { Path = null, MaxPerMailbox = 3 });
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 12).Select(async i =>
+        {
+            try
+            {
+                _ = await service.ScheduleAsync(Credentials, Message("m" + i), Now.AddMinutes(5 + i), Token);
+                return true;
+            }
+            catch (ScheduleRefusedException refused) when (refused.Reason == ScheduleRefusal.TooMany)
+            {
+                return false;
+            }
+        }));
+
+        Assert.Equal(3, results.Count(accepted => accepted));
+        Assert.Equal(3, (await store.ListAsync(Credentials.Address, Token)).Count);
+        Assert.Equal(6, Directory.EnumerateFiles(directory).Count()); // three descriptions and three mails: nothing was written for a refused one
+    }
+
+    [Fact]
     public async Task The_Queue_Says_Sending_On_Disk_Before_The_Mail_Is_Handed_Over()
     {
         var store = NewStore();
