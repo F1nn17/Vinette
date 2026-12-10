@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Options;
 using Vinette.Api.Configuration;
+using Vinette.Api.Endpoints;
 
 namespace Vinette.Api.Security;
 
@@ -59,13 +60,20 @@ public sealed class LoginAttemptTracker(IOptions<LoginRateLimitOptions> options,
                 }
             }
 
-            return wait > TimeSpan.Zero ? wait : null;
+            if (wait > TimeSpan.Zero)
+            {
+                AppMetrics.LoginTurnedAway();
+                return wait;
+            }
+
+            return null;
         }
     }
 
     /// <summary>Records a wrong password. The caller's address may be unknown (null): then only the mailbox counts.</summary>
     public void RegisterFailure(string address, string? clientIp)
     {
+        AppMetrics.LoginFailed();
         var settings = options.Value;
         var now = time.GetUtcNow();
         lock (gate)
