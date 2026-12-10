@@ -2661,6 +2661,29 @@
           }
         }
       }
+    },
+    "/api/v1/auth/logout-all": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "operationId": "LogoutEverywhere",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3465,6 +3488,7 @@
           "from",
           "to",
           "cc",
+          "replyTo",
           "date",
           "seen",
           "flagged",
@@ -3509,6 +3533,12 @@
             }
           },
           "cc": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AddressDto"
+            }
+          },
+          "replyTo": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AddressDto"
