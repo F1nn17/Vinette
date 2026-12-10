@@ -225,7 +225,8 @@
     "title": "Account",
     "menu": "Account menu: {{address}}",
     "settings": "Settings",
-    "signOut": "Sign out"
+    "signOut": "Sign out",
+    "signOutEverywhere": "Sign out on all devices"
   },
   "shortcuts": {
     "title": "Keyboard shortcuts",

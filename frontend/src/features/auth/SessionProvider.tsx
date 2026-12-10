@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { onMailOutdated, onUnauthorized } from '@/shared/api/client';
-import { fetchMe, login, logout, type Me } from './api';
+import { fetchMe, login, logout, logoutEverywhere, type Me } from './api';
 import { ME_KEY, SessionContext, type SessionValue } from './session-context';
 
 /**
@@ -52,13 +52,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [queryClient],
   );
 
-  const signOut = useCallback(async () => {
-    try {
-      await logout();
-    } finally {
-      endSession(); // even if the request failed, this browser must not keep acting as the user
-    }
-  }, [endSession]);
+  const signOut = useCallback(
+    async (everywhere = false) => {
+      try {
+        await (everywhere ? logoutEverywhere() : logout());
+      } finally {
+        endSession(); // even if the request failed, this browser must not keep acting as the user
+      }
+    },
+    [endSession],
+  );
 
   const value = useMemo<SessionValue>(
     () => ({

@@ -17,3 +17,6 @@ export async function fetchMe(signal?: AbortSignal): Promise<Me | null> {
 export const login = (body: LoginBody) => apiPost<Me>('/api/v1/auth/login', body);
 
 export const logout = () => apiPost<void>('/api/v1/auth/logout');
+
+/** Ends every session of the mailbox, on all devices (VIN-147). */
+export const logoutEverywhere = () => apiPost<void>('/api/v1/auth/logout-all');

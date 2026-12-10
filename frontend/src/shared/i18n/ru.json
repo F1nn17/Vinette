@@ -229,7 +229,8 @@
     "title": "Аккаунт",
     "menu": "Меню аккаунта: {{address}}",
     "settings": "Настройки",
-    "signOut": "Выйти"
+    "signOut": "Выйти",
+    "signOutEverywhere": "Выйти на всех устройствах"
   },
   "shortcuts": {
     "title": "Горячие клавиши",

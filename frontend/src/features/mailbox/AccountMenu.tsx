@@ -1,4 +1,4 @@
-import { Check, ChevronDown, LogOut, Settings } from 'lucide-react';
+import { Check, ChevronDown, LogOut, MonitorOff, Settings } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -9,7 +9,7 @@ export interface AccountMenuProps {
   /** The signed-in mailbox address. */
   address: string;
   /** Ends the session; without it the menu has no "Sign out" (nothing to end). */
-  onSignOut?: () => void;
+  onSignOut?: (everywhere?: boolean) => void;
   /** The trigger: the wide button with the address (sidebar, drawer) or a round button with the initials (the tablet's rail). */
   variant?: 'wide' | 'rail';
   /** Called when something was chosen that leaves the page, so a drawer can close. */
@@ -181,6 +181,21 @@ export function AccountMenu({
             >
               <LogOut size={18} strokeWidth={1.8} aria-hidden className="shrink-0 text-muted" />
               {t('account.signOut')}
+            </button>
+          )}
+          {onSignOut && (
+            <button
+              role="menuitem"
+              type="button"
+              className={ITEM}
+              onClick={() => {
+                setOpen(false);
+                onNavigate?.();
+                onSignOut(true);
+              }}
+            >
+              <MonitorOff size={18} strokeWidth={1.8} aria-hidden className="shrink-0 text-muted" />
+              {t('account.signOutEverywhere')}
             </button>
           )}
         </div>

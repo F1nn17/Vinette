@@ -50,7 +50,7 @@ function mockServer(initial: Partial<Server> = {}): Server {
         server.signedIn = true;
         return Promise.resolve(json({ address: 'alice@vinette.test' }));
       }
-      if (url === '/api/v1/auth/logout') {
+      if (url === '/api/v1/auth/logout' || url === '/api/v1/auth/logout-all') {
         server.signedIn = false;
         return Promise.resolve(new Response(null, { status: 204 }));
       }
@@ -115,6 +115,9 @@ function TestMail() {
       <h1>Mail of {address}</h1>
       <button type="button" onClick={() => void signOut()}>
         sign out
+      </button>
+      <button type="button" onClick={() => void signOut(true)}>
+        sign out everywhere
       </button>
     </div>
   );
@@ -261,5 +264,18 @@ describe('authentication', () => {
       true,
     );
     expect(queryClient.getQueryData(['mail', 'inbox'])).toBeUndefined();
+  });
+
+  it('signs out everywhere: asks the server to end every session and returns to the login screen', async () => {
+    const server = mockServer({ signedIn: true });
+    const { router } = renderRoutes(testRoutes, { initialEntries: ['/mail/inbox'] });
+    await screen.findByRole('heading', { name: 'Mail of alice@vinette.test' });
+
+    await userEvent.click(screen.getByRole('button', { name: 'sign out everywhere' }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
+    expect(
+      server.calls.some((c) => c.url === '/api/v1/auth/logout-all' && c.method === 'POST'),
+    ).toBe(true);
   });
 });

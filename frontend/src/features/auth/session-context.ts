@@ -11,7 +11,8 @@ export interface SessionValue {
   /** Why the last session ended, shown on the login screen: the mail provider no longer accepts the saved password. */
   notice: 'sessionRevoked' | null;
   signIn: (address: string, password: string, rememberMe: boolean) => Promise<void>;
-  signOut: () => Promise<void>;
+  /** Ends this session, or with `everywhere` the sessions of the mailbox on all devices. */
+  signOut: (everywhere?: boolean) => Promise<void>;
 }
 
 export const SessionContext = createContext<SessionValue | null>(null);
