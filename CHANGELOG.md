@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Security
+- The container image no longer carries the C library (libc6) of the base image when Ubuntu has already fixed it: the build cuts the newest libc6 from the Ubuntu archive (with chisel, checked against its checksum) and records its version for the scanners. The image stays chiseled, without a shell, and runs as a normal user.
+- The image scan now fails the build and the release on a HIGH finding that has a fix, not only on a CRITICAL one. Once a week the image of the main branch is rebuilt from scratch and scanned again ("Image scan"), because a new vulnerability can appear for an image that did not change.
 - A scheduled message can no longer be both cancelled and sent: cancelling now takes the message first (a new state "being cancelled"), so the sender cannot pick it up between the user's look and the removal. A cancel that could not finish leaves the message as it was; one that a restart interrupted is kept as a note ("a restart interrupted the cancelling") and its text goes to Drafts at the next sign-in.
 - A scheduled message stuck as "being sent" because the result could not be written (the disk failed) is now set right by the next round of the sender, not only at the next start; one message that cannot be recovered no longer stops the others.
 - A person who guesses passwords at a mailbox is now locked out of it, but its owner is not: wrong passwords are counted per pair of mailbox and client address (`Security:LoginRateLimit:MaxFailuresPerAccount`, 5), and the whole mailbox is locked for everyone only after many failures from everywhere (new `Security:LoginRateLimit:MaxFailuresAcrossClients`, 60).
@@ -17,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `ws` (used by SignalR outside the browser) is raised to 7.5.14 (GHSA-37g9-w4hg-h9qr); it does not ship in the browser bundle.
 
 ### Added
+- Metrics (`GET /metrics`, when `Metrics:Enabled`): requests by route template, status and time, the web server and the update channel, the runtime (memory, collections, threads), and counters of wrong passwords, sign-in attempts turned away by a lockout, messages refused by the sending limit, and scheduled messages that were sent or failed (with a fixed reason). No addresses or message data in any label.
+- Request tracing over OTLP to your collector (`Tracing:OtlpEndpoint`, off by default; `Tracing:SampleRatio`, 10% by default). Only the method, the route template, the status code and the duration leave the server; real paths, query strings, addresses and headers are dropped.
 - `GET /api/v1/health/live` (the process runs) and `GET /api/v1/health/ready` (Redis answers when it is used, and the data directories can be written; otherwise `503` without details) for an orchestrator. The chart uses them as probes. `GET /api/v1/health` stays.
 - README: what Vinette can do and where its limits are.
 
