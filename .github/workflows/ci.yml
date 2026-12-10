@@ -173,6 +173,15 @@ jobs:
       - name: Lint
         run: helm lint deploy/helm/vinette --strict
 
+      # An ingress without security.trustedProxies makes all users one client for the limit on wrong passwords: the chart refuses it.
+      - name: An ingress needs the trusted proxies
+        run: |
+          if helm template vinette deploy/helm/vinette --set mail.imap.host=mail.invalid --set ingress.enabled=true >/dev/null 2>&1; then
+            echo "The chart accepted ingress.enabled without security.trustedProxies" >&2
+            exit 1
+          fi
+          helm template vinette deploy/helm/vinette --set mail.imap.host=mail.invalid --set ingress.enabled=true --set 'security.trustedProxies[0]=10.244.0.0/16' >/dev/null
+
       - name: Build the image
         run: make docker
 

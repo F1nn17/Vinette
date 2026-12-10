@@ -41,7 +41,8 @@ branding:
 
 security:
   # Where the ingress controller (or the proxy in front of Vinette) comes from, as CIDR ranges: only from there are X-Forwarded-* headers believed.
-  # Without it the application sees the address of the controller instead of the client and rate limits count them all as one.
+  # Without it the application sees the address of the controller instead of the client and rate limits count them all as one:
+  # the chart refuses ingress.enabled while this is empty.
   trustedProxies: []
   # The addresses the site is opened at, when the proxy does not pass the Host header (a rare case).
   trustedOrigins: []
