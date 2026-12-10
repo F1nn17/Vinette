@@ -29,8 +29,36 @@ COPY --from=frontend /src/frontend/dist /app/wwwroot
 # the image runs with a read-only root file system (docker run --read-only), where /tmp cannot be written, and the key store needs one.
 RUN mkdir -p /data/keys /data/settings /data/attachments /data/scheduled /data/tmp
 
-# ---- Runtime: chiseled (distroless-style), non-root ----
-FROM mcr.microsoft.com/dotnet/aspnet:11.0-resolute-chiseled@sha256:c0ae9f8e4c8d69cee1d66dbed6b0fcc9fbbe460ac20315ea4abd1fc11fc8adf6 AS final
+# ---- Runtime base: chiseled (distroless-style), non-root ----
+FROM mcr.microsoft.com/dotnet/aspnet:11.0-resolute-chiseled@sha256:c0ae9f8e4c8d69cee1d66dbed6b0fcc9fbbe460ac20315ea4abd1fc11fc8adf6 AS runtime-base
+
+# ---- Security patch for the C library (VIN-166) ----
+# Microsoft rebuilds the chiseled image only now and then, so it may carry a libc6 that Ubuntu has already fixed. This stage cuts the newest libc6
+# from the Ubuntu archive with chisel (the tool Microsoft uses for the image) and notes its version in the package list the image scanners read.
+# When the base image comes with the fixed libc6 itself, the stage changes nothing. chisel is checked against the checksum of its release.
+FROM --platform=$BUILDPLATFORM ubuntu:resolute@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd AS libc-patch
+ARG BUILDARCH
+ARG TARGETARCH
+ARG CHISEL_VERSION=v1.5.1
+ARG CHISEL_SHA384_AMD64=89612f46de83e850aae11fca26a32a22cc2964891f2cc538211b906787d2b83e4496fa203a5074e06a9932f1fbe84a73
+ARG CHISEL_SHA384_ARM64=5beb26c4ce29741493e7481139742b1af1b087eab043d102313d9a5caaf665169678db4c980a62098376841220f15577
+ADD https://github.com/canonical/chisel/releases/download/${CHISEL_VERSION}/chisel_${CHISEL_VERSION}_linux_${BUILDARCH}.tar.gz /tmp/chisel.tar.gz
+COPY --from=runtime-base /var/lib/dpkg/status /tmp/status
+RUN set -eu; \
+    case "$BUILDARCH" in amd64) sum="$CHISEL_SHA384_AMD64" ;; arm64) sum="$CHISEL_SHA384_ARM64" ;; *) echo "unsupported arch $BUILDARCH" >&2; exit 1 ;; esac; \
+    echo "$sum  /tmp/chisel.tar.gz" | sha384sum -c -; \
+    apt-get update; apt-get install -y --no-install-recommends ca-certificates; \
+    tar -xzf /tmp/chisel.tar.gz -C /usr/local/bin chisel; \
+    mkdir -p /rootfs/var/lib/dpkg; \
+    chisel cut --release ubuntu-26.04 --arch "$TARGETARCH" --root /rootfs libc6_libs libc6_config; \
+    version="$(apt-cache policy libc6 | awk '/Candidate:/ {print $2}')"; \
+    test -n "$version"; \
+    awk -v v="$version" '/^Package: /{p=($2=="libc6")} p && /^Version: /{$0="Version: " v} {print}' /tmp/status > /rootfs/var/lib/dpkg/status; \
+    grep -A2 "^Package: libc6$" /rootfs/var/lib/dpkg/status
+
+# ---- Runtime ----
+FROM runtime-base AS final
+COPY --from=libc-patch /rootfs/ /
 ARG VERSION=0.0.0-dev
 ARG REVISION=unknown
 LABEL org.opencontainers.image.title="Vinette" \

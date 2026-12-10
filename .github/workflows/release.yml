@@ -110,7 +110,7 @@ jobs:
             # A pre-release (a tag with a suffix, v0.1.0-rc.1) gets only its own tag: never X.Y and never "latest".
             type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
 
-      # Nothing is pushed before the scan: a CRITICAL finding that has a fix stops the release here.
+      # Nothing is pushed before the scan: a HIGH or CRITICAL finding that has a fix stops the release here.
       - name: Build for the scan (linux/amd64)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
