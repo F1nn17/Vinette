@@ -43,6 +43,7 @@ describe('AccountMenu', () => {
     expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual([
       'Настройки',
       'Выйти',
+      'Выйти на всех устройствах',
     ]);
   });
 
@@ -56,13 +57,15 @@ describe('AccountMenu', () => {
     await user.keyboard('{ArrowDown}');
     expect(screen.getByRole('menuitem', { name: 'Выйти' })).toHaveFocus();
     await user.keyboard('{ArrowDown}');
+    expect(screen.getByRole('menuitem', { name: 'Выйти на всех устройствах' })).toHaveFocus();
+    await user.keyboard('{ArrowDown}');
     expect(screen.getByRole('menuitem', { name: 'Настройки' })).toHaveFocus();
     await user.keyboard('{ArrowUp}');
-    expect(screen.getByRole('menuitem', { name: 'Выйти' })).toHaveFocus();
+    expect(screen.getByRole('menuitem', { name: 'Выйти на всех устройствах' })).toHaveFocus();
     await user.keyboard('{Home}');
     expect(screen.getByRole('menuitem', { name: 'Настройки' })).toHaveFocus();
     await user.keyboard('{End}');
-    expect(screen.getByRole('menuitem', { name: 'Выйти' })).toHaveFocus();
+    expect(screen.getByRole('menuitem', { name: 'Выйти на всех устройствах' })).toHaveFocus();
   });
 
   it('closes on Escape and gives the focus back to the button', async () => {
@@ -100,7 +103,20 @@ describe('AccountMenu', () => {
     await user.click(screen.getByRole('menuitem', { name: 'Выйти' }));
 
     expect(onSignOut).toHaveBeenCalledOnce();
+    expect(onSignOut).toHaveBeenCalledWith();
     expect(onNavigate).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('signs out on all devices from the menu, and closes it', async () => {
+    const user = userEvent.setup();
+    const onSignOut = vi.fn();
+    show({ onSignOut });
+
+    await user.click(button());
+    await user.click(screen.getByRole('menuitem', { name: 'Выйти на всех устройствах' }));
+
+    expect(onSignOut).toHaveBeenCalledExactlyOnceWith(true);
     expect(screen.queryByRole('menu')).toBeNull();
   });
 
@@ -133,6 +149,6 @@ describe('AccountMenu', () => {
 
     await user.click(button());
 
-    expect(screen.getAllByRole('menuitem')).toHaveLength(2);
+    expect(screen.getAllByRole('menuitem')).toHaveLength(3);
   });
 });

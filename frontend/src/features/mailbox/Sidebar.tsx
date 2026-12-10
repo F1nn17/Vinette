@@ -96,7 +96,7 @@ export interface SidebarProps {
   /** The list of the messages put off is open (`/mail/@scheduled`): then no folder is the current one. */
   scheduledActive?: boolean;
   /** Ends the session ("Sign out" in the account menu); without it the menu has none. */
-  onSignOut?: () => void;
+  onSignOut?: (everywhere?: boolean) => void;
 }
 
 /**

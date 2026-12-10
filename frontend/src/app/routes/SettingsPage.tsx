@@ -13,7 +13,13 @@ export function SettingsPage() {
   return (
     <AppShell
       messageOpen
-      nav={<Sidebar address={address ?? ''} folderSlug="" onSignOut={() => void signOut()} />}
+      nav={
+        <Sidebar
+          address={address ?? ''}
+          folderSlug=""
+          onSignOut={(everywhere) => void signOut(everywhere)}
+        />
+      }
       reader={
         <div className="h-full overflow-y-auto">
           <div className="mx-auto flex max-w-[720px] flex-col gap-5 px-10 py-7 max-md:px-4 max-md:py-4">

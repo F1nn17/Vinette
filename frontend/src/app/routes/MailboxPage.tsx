@@ -51,7 +51,7 @@ export function MailboxPage() {
             address={address ?? ''}
             folderSlug={folder}
             labelName={labelName}
-            onSignOut={() => void signOut()}
+            onSignOut={(everywhere) => void signOut(everywhere)}
           />
         }
         list={

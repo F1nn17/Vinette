@@ -15,7 +15,7 @@ export function ScheduledPage() {
           address={address ?? ''}
           folderSlug=""
           scheduledActive
-          onSignOut={() => void signOut()}
+          onSignOut={(everywhere) => void signOut(everywhere)}
         />
       }
       list={<ScheduledList openId={id} />}
