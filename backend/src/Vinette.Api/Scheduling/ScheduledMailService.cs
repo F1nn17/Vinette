@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Options;
 using Vinette.Api.Configuration;
+using Vinette.Api.Mail;
 using Vinette.Core.Mail;
 using Vinette.Core.Scheduling;
 
@@ -56,7 +57,8 @@ public sealed partial class ScheduledMailService(
     IDataProtectionProvider protection,
     IOptions<SchedulingOptions> options,
     ILogger<ScheduledMailService> logger,
-    TimeProvider? timeProvider = null)
+    TimeProvider? timeProvider = null,
+    MailboxGate? mailboxGate = null)
 {
     /// <summary>The purpose isolates these passwords from every other use of the key ring (and from the session's).</summary>
     internal const string Purpose = "Vinette.ScheduledMail.Password.v1";
@@ -65,6 +67,7 @@ public sealed partial class ScheduledMailService(
 
     private readonly SchedulingOptions settings = options.Value;
     private readonly TimeProvider time = timeProvider ?? TimeProvider.System;
+    private readonly MailboxGate gate = mailboxGate ?? new MailboxGate();
     private readonly ITimeLimitedDataProtector protector = protection.CreateProtector(Purpose).ToTimeLimitedDataProtector();
 
     /// <summary>
@@ -87,6 +90,8 @@ public sealed partial class ScheduledMailService(
             throw new ScheduleRefusedException(ScheduleRefusal.TooLate, "The time is too far ahead.");
         }
 
+        // Counting and adding are one step per mailbox: two requests at the border would both see room and both add (this instance is the only writer).
+        using var turn = await gate.EnterAsync(credentials.Address, cancellationToken).ConfigureAwait(false);
         var waiting = (await store.ListAsync(credentials.Address, cancellationToken).ConfigureAwait(false)).Count(m => m.State is ScheduledState.Pending or ScheduledState.Sending);
         if (waiting >= settings.MaxPerMailbox)
         {

@@ -31,6 +31,7 @@ public static class MailServices
                 provider.GetRequiredService<IMailSessionFactory>(),
                 connectionLimits: new MailConnectionLimits(imap.MaxConnectionsPerUser, imap.MaxConnections, imap.ConnectionWaitTimeout));
         });
+        services.AddSingleton<MailboxGate>();
         services.AddSingleton<IMailGateway>(provider => provider.GetRequiredService<MailConnectionManager>());
         services.AddSingleton<IMailSender>(provider =>
         {
