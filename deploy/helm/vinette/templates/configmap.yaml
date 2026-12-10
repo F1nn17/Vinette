@@ -1,3 +1,8 @@
+{{- /* Behind an ingress every client shows up with the address of the controller; the limit on wrong passwords is counted per address, so twenty wrong
+passwords from anywhere would lock sign-in for everybody. A chart that exposes the application through an ingress must say where the ingress comes from. */}}
+{{- if and .Values.ingress.enabled (not .Values.security.trustedProxies) }}
+{{- fail "ingress.enabled needs security.trustedProxies: the address range (CIDR) the ingress controller reaches the pod from, for example 10.244.0.0/16. Without it all users share the address of the controller and a few wrong passwords lock everybody out (docs/helm.md)." }}
+{{- end }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
