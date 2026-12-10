@@ -41,6 +41,9 @@ public sealed class SendRateLimiter(IOptions<SendRateLimitOptions> options, Time
     private static readonly TimeSpan Hour = TimeSpan.FromHours(1);
     private static readonly TimeSpan Day = TimeSpan.FromHours(24);
 
+    /// <summary>What a mailbox that finds the table full is told to wait; the table drains as mailboxes fall quiet for a day.</summary>
+    private static readonly TimeSpan SaturationWait = TimeSpan.FromMinutes(1);
+
     private readonly Lock gate = new();
     private readonly Dictionary<string, Queue<(DateTimeOffset At, int Recipients)>> log = new(StringComparer.OrdinalIgnoreCase);
 
@@ -81,11 +84,15 @@ public sealed class SendRateLimiter(IOptions<SendRateLimitOptions> options, Time
                     Purge(now);
                 }
 
-                entries = new Queue<(DateTimeOffset, int)>();
-                if (log.Count < MaxTrackedMailboxes)
+                if (log.Count >= MaxTrackedMailboxes)
                 {
-                    log[mailbox] = entries;
+                    // No room, and every tracked mailbox sent something within the day. A mailbox that cannot be counted must not be let through
+                    // without a limit (that would be the way round the limit for whoever fills the table): it waits until room is made.
+                    return SaturationWait;
                 }
+
+                entries = new Queue<(DateTimeOffset, int)>();
+                log[mailbox] = entries;
             }
 
             while (entries.Count > 0 && entries.Peek().At <= now - Day)
@@ -144,18 +151,19 @@ public sealed class SendRateLimiter(IOptions<SendRateLimitOptions> options, Time
 
     private void Purge(DateTimeOffset now)
     {
-        foreach (var key in log.Where(e => e.Value.Count == 0 || e.Value.Peek().At <= now - Day).Select(e => e.Key).ToList())
-        {
-            _ = log.Remove(key);
-        }
-
-        // Entries inside a day old may still be there: queues are trimmed when their mailbox sends again.
+        // First the sends that have left the day, queue by queue (the oldest is at the front); only then the mailboxes that have nothing left.
+        // A queue whose oldest send is old can still hold fresh ones: it must keep those, they are what the limit counts.
         foreach (var (_, entries) in log)
         {
             while (entries.Count > 0 && entries.Peek().At <= now - Day)
             {
                 _ = entries.Dequeue();
             }
+        }
+
+        foreach (var key in log.Where(e => e.Value.Count == 0).Select(e => e.Key).ToList())
+        {
+            _ = log.Remove(key);
         }
     }
 
