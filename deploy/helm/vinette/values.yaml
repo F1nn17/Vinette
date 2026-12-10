@@ -11,7 +11,7 @@ imagePullSecrets: []
 
 # The image of `helm test`, which asks the health address of the service.
 test:
-  image: docker.io/curlimages/curl:8.11.1
+  image: docker.io/curlimages/curl:8.11.1@sha256:c1fe1679c34d9784c1b0d1e5f62ac0a79fca01fb6377cdd33e90473c6f9f9a69
 
 nameOverride: ""
 fullnameOverride: ""
@@ -19,6 +19,10 @@ fullnameOverride: ""
 # One instance. Sessions are kept in the memory of the instance and the data lives on a volume that one pod writes to, so a second
 # instance needs Redis for the sessions and a shared volume (docs/admin-guide.md, ADR-0007); do not raise this without both.
 replicaCount: 1
+# More than one pod is refused unless you accept what it means (VIN-156): the queue of scheduled messages, the settings and the send and sign-in
+# limits are kept per pod (a message could be sent twice by two senders), so it is for those who have read ADR-0007 and turned the scheduler
+# off on all pods but one (config: Scheduling__Enabled). Not a high-availability setup.
+acceptMultipleReplicas: false
 
 # The mail server. The password of a user is never in the chart: users sign in with their mailbox password.
 mail:
@@ -46,6 +50,19 @@ security:
   trustedProxies: []
   # The addresses the site is opened at, when the proxy does not pass the Host header (a rare case).
   trustedOrigins: []
+
+# Who may reach the pods (VIN-159). With it on, only the pods you name below may connect to Vinette: without a policy any pod of the cluster can,
+# and a pod that is allowed in as a "trusted proxy" can say any client address it likes. Needs a network plugin that enforces policies.
+# `from` is a list of peers as in a NetworkPolicy, for example the namespace of your ingress controller:
+#   from:
+#     - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: ingress-nginx}}
+#       podSelector: {matchLabels: {app.kubernetes.io/name: ingress-nginx}}
+networkPolicy:
+  enabled: false
+  from: []
+  # Also limit what the pods may reach: DNS, the mail server (IMAP and SMTP ports), and `extraPorts` (for example 6379 for Redis).
+  restrictEgress: false
+  extraPorts: []
 
 # Any other setting by its name in the configuration, with the sections separated by "__" (VINETTE_ is added). Text, numbers or true/false.
 #   config:

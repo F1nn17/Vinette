@@ -1,0 +1,35 @@
+{{- if .Values.networkPolicy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "vinette.fullname" . }}
+  labels:
+    {{- include "vinette.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "vinette.selectorLabels" . | nindent 6 }}
+  policyTypes:
+    - Ingress
+    {{- if .Values.networkPolicy.restrictEgress }}
+    - Egress
+    {{- end }}
+  ingress:
+    - from:
+        {{- toYaml .Values.networkPolicy.from | nindent 8 }}
+      ports:
+        - port: http
+          protocol: TCP
+  {{- if .Values.networkPolicy.restrictEgress }}
+  egress:
+    - ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}
+    - ports:
+        - {port: {{ .Values.mail.imap.port }}, protocol: TCP}
+        - {port: {{ .Values.mail.smtp.port }}, protocol: TCP}
+        {{- range .Values.networkPolicy.extraPorts }}
+        - {port: {{ . }}, protocol: TCP}
+        {{- end }}
+  {{- end }}
+{{- end }}
