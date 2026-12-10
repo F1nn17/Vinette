@@ -32,6 +32,9 @@ public static class ErrorCodes
     public const string ScheduleTooSoon = "schedule_too_soon";
     public const string ScheduleTooLate = "schedule_too_late";
     public const string TooManyScheduled = "too_many_scheduled";
+
+    /// <summary>The scheduled message is being handed to the mail server this moment and cannot be taken back (409).</summary>
+    public const string ScheduledBeingSent = "scheduled_being_sent";
     public const string TooManyRequests = "too_many_requests";
     public const string SendLimitReached = "send_limit_reached";
     public const string InternalError = "internal_error";

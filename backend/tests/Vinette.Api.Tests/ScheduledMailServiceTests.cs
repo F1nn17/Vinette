@@ -53,6 +53,9 @@ public sealed class ScheduledMailServiceTests : IDisposable
         /// <summary>Decides per message what goes wrong (null: nothing); looked at after <see cref="Fail"/>.</summary>
         public Func<ComposedMessage, MailCredentials, Exception?>? FailFor { get; set; }
 
+        /// <summary>Runs after the server has taken the mail (it is in <see cref="Sent"/>) and before the answer returns; may throw.</summary>
+        public Action? AfterTaken { get; set; }
+
         public Task<SendOutcome> SendAsync(MailCredentials credentials, OutgoingMessage message, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task<SendOutcome> SendComposedAsync(MailCredentials credentials, ComposedMessage message, CancellationToken cancellationToken)
@@ -68,6 +71,7 @@ public sealed class ScheduledMailServiceTests : IDisposable
             }
 
             Sent.Add((credentials, message));
+            AfterTaken?.Invoke();
             return Task.FromResult(new SendOutcome(message, SentCopyOutcome.Saved, null));
         }
     }
@@ -511,6 +515,67 @@ public sealed class ScheduledMailServiceTests : IDisposable
         Assert.Equal((ScheduledState.Failed, "send_uncertain"), (note.State, note.Problem)); // it may have gone: never sent again by itself
         Assert.Null(await store.GetAsync(Credentials.Address, fine.Id, Token)); // sent and gone
         _ = Assert.Single(outgoing.Sent);
+    }
+
+    [Fact]
+    public async Task The_Queue_Says_Sending_On_Disk_Before_The_Mail_Is_Handed_Over()
+    {
+        var store = NewStore();
+        var service = Service(store);
+        var item = await service.ScheduleAsync(Credentials, Message(), Now.AddMinutes(5), Token);
+        ScheduledState? seen = null;
+        outgoing.AfterTaken = () => seen = NewStore().GetAsync(Credentials.Address, item.Id, Token).GetAwaiter().GetResult()?.State;
+
+        clock.Utc = Now.AddMinutes(6);
+        _ = await service.SendDueAsync(Token);
+
+        Assert.Equal(ScheduledState.Sending, seen);
+        Assert.Null(await store.GetAsync(Credentials.Address, item.Id, Token)); // and gone once it went
+    }
+
+    [Fact]
+    public async Task A_Process_That_Dies_After_The_Server_Took_The_Mail_Does_Not_Send_It_Again_After_The_Restart()
+    {
+        var store = NewStore();
+        var item = await Service(store).ScheduleAsync(Credentials, Message(), Now.AddMinutes(5), Token);
+        outgoing.AfterTaken = () => throw new OperationCanceledException("the process was killed"); // the mail is in outgoing.Sent, the queue never heard of it
+
+        clock.Utc = Now.AddMinutes(6);
+        _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Service(store).SendDueAsync(Token));
+        Assert.Equal(ScheduledState.Sending, (await store.GetAsync(Credentials.Address, item.Id, Token))!.State);
+
+        // The restart: a new service on the same directory.
+        outgoing.AfterTaken = null;
+        var restarted = Service(NewStore());
+        Assert.Equal(1, await restarted.RecoverInterruptedAsync(Token));
+        _ = await restarted.SendDueAsync(Token);
+        _ = await restarted.SendDueAsync(Token);
+
+        _ = Assert.Single(outgoing.Sent); // once, not twice
+        var note = (await NewStore().GetAsync(Credentials.Address, item.Id, Token))!;
+        Assert.Equal((ScheduledState.Failed, "send_uncertain", false), (note.State, note.Problem, note.InDrafts));
+        Assert.Null(note.ProtectedPassword);
+
+        // The mail is not lost: the next sign-in puts it among the drafts.
+        var listed = await restarted.ListAsync(Credentials, Token);
+        Assert.True(listed.Single().InDrafts);
+        _ = Assert.Single(gateway.Appended);
+    }
+
+    [Fact]
+    public async Task A_Message_That_Is_Being_Sent_Cannot_Be_Taken_Back_It_Could_Go_Twice()
+    {
+        var store = NewStore();
+        var service = Service(store);
+        var item = await service.ScheduleAsync(Credentials, Message(), Now.AddMinutes(5), Token);
+        CancelOutcome? outcome = null;
+        outgoing.AfterTaken = () => outcome = service.CancelAsync(Credentials, item.Id, Token).GetAwaiter().GetResult();
+
+        clock.Utc = Now.AddMinutes(6);
+        _ = await service.SendDueAsync(Token);
+
+        Assert.Equal(CancelOutcome.BeingSent, outcome);
+        Assert.Empty(gateway.Appended); // nothing was put among the drafts
     }
 
     [Fact]

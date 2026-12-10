@@ -21,6 +21,7 @@ public sealed partial class ScheduledMailSender(ScheduledMailService service, IO
         using var timer = new PeriodicTimer(options.Value.PollInterval);
         try
         {
+            await RecoverAsync(stoppingToken).ConfigureAwait(false);
             do
             {
                 await RoundAsync(stoppingToken).ConfigureAwait(false);
@@ -30,6 +31,26 @@ public sealed partial class ScheduledMailSender(ScheduledMailService service, IO
         catch (OperationCanceledException)
         {
             // shutting down
+        }
+    }
+
+    // Before the first round: whatever was being sent when the last process died may have gone, so it is not sent again.
+    private async Task RecoverAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (await service.RecoverInterruptedAsync(cancellationToken).ConfigureAwait(false) is > 0 and var count)
+            {
+                Interrupted(logger, count);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            RoundFailed(logger, exception.GetType().Name);
         }
     }
 
@@ -53,6 +74,9 @@ public sealed partial class ScheduledMailSender(ScheduledMailService service, IO
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Scheduling:Enabled is off: this instance does not send scheduled messages")]
     private static partial void Disabled(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "{Count} scheduled message(s) were being sent when the application stopped; they may have gone out and are kept as uncertain, not sent again")]
+    private static partial void Interrupted(ILogger logger, int count);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Looking at the queue of scheduled messages failed ({Reason}); trying again")]
     private static partial void RoundFailed(ILogger logger, string reason);

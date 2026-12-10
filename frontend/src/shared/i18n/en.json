@@ -279,6 +279,7 @@
     "send_too_large": "The message is too large to send. Remove some of the attachments.",
     "schedule_too_soon": "That time is too close. Pick a later one.",
     "schedule_too_late": "A message cannot be put off that far. Pick a nearer time.",
+    "scheduled_being_sent": "The message is just being sent and can no longer be taken back. Look in Sent.",
     "too_many_scheduled": "Too many messages are put off. Cancel one or wait until it goes.",
     "send_uncertain": "The connection broke while the message was being handed over: it may have gone already. Look in Sent before sending again."
   },

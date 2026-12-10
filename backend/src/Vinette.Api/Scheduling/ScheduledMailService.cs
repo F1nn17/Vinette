@@ -37,6 +37,9 @@ public enum CancelOutcome
 
     /// <summary>The mailbox has no drafts folder to put the message in, so it stays scheduled.</summary>
     NoDraftsFolder,
+
+    /// <summary>The message is being handed to the mail server this moment: putting it among the drafts too could send it twice.</summary>
+    BeingSent,
 }
 
 /// <summary>
@@ -84,7 +87,7 @@ public sealed partial class ScheduledMailService(
             throw new ScheduleRefusedException(ScheduleRefusal.TooLate, "The time is too far ahead.");
         }
 
-        var waiting = (await store.ListAsync(credentials.Address, cancellationToken).ConfigureAwait(false)).Count(m => m.State == ScheduledState.Pending);
+        var waiting = (await store.ListAsync(credentials.Address, cancellationToken).ConfigureAwait(false)).Count(m => m.State is ScheduledState.Pending or ScheduledState.Sending);
         if (waiting >= settings.MaxPerMailbox)
         {
             throw new ScheduleRefusedException(ScheduleRefusal.TooMany, "There are too many scheduled messages.");
@@ -137,6 +140,11 @@ public sealed partial class ScheduledMailService(
             return CancelOutcome.NotFound;
         }
 
+        if (item.State == ScheduledState.Sending)
+        {
+            return CancelOutcome.BeingSent; // it is on its way: it can no longer be taken back
+        }
+
         if (!item.InDrafts && await store.ReadRawAsync(item.Id, cancellationToken).ConfigureAwait(false) is { } raw)
         {
             var draft = composer.AddHiddenRecipients(raw, item.Bcc);
@@ -148,6 +156,21 @@ public sealed partial class ScheduledMailService(
 
         _ = await store.RemoveAsync(credentials.Address, item.Id, cancellationToken).ConfigureAwait(false);
         return CancelOutcome.Cancelled;
+    }
+
+    /// <summary>
+    /// Run once when the sender starts (there is one sender, and nothing is being sent yet): a message that was being sent when the process died may
+    /// have gone out, so it is kept as a failure ("send_uncertain", the mail goes to the drafts at the next sign-in) and never sent again by itself.
+    /// </summary>
+    public async Task<int> RecoverInterruptedAsync(CancellationToken cancellationToken)
+    {
+        var interrupted = await store.SendingAsync(cancellationToken).ConfigureAwait(false);
+        foreach (var item in interrupted)
+        {
+            await FailAsync(item, "send_uncertain", credentials: null, cancellationToken).ConfigureAwait(false);
+        }
+
+        return interrupted.Count;
     }
 
     /// <summary>Sends the messages whose time has come (and the ones whose next try has). Returns how many it dealt with.</summary>
@@ -194,7 +217,15 @@ public sealed partial class ScheduledMailService(
         }
 
         var credentials = new MailCredentials("scheduled-" + item.Id, item.Mailbox, password);
-        var everyone = item.To.Concat(item.Cc).Concat(item.Bcc).Select(a => a.Address).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+        // The claim: written to disk BEFORE the mail is handed to the server. If the process dies between the server taking the mail and the
+        // queue forgetting it, the next start finds "Sending" and keeps the message as uncertain instead of sending it a second time.
+        if (!await store.UpdateAsync(item with { State = ScheduledState.Sending }, CancellationToken.None).ConfigureAwait(false))
+        {
+            return; // cancelled meanwhile
+        }
+
+        var everyone =item.To.Concat(item.Cc).Concat(item.Bcc).Select(a => a.Address).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         try
         {
             _ = await outgoing.SendComposedAsync(credentials, new ComposedMessage(raw, new OutgoingEnvelope(item.Mailbox, everyone), item.MessageId), cancellationToken).ConfigureAwait(false);
