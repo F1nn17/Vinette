@@ -1,0 +1,5 @@
+# Settings of pnpm for this project (it is not a workspace of several packages).
+overrides:
+  # @microsoft/signalr asks for ws 7.5.x; 7.5.14 fixes GHSA-37g9-w4hg-h9qr (memory exhaustion). ws is used by SignalR only outside the browser:
+  # the front end runs in the browser with its own WebSocket, so this changes what is installed, not what ships. Drop it once signalr asks for >=7.5.14.
+  ws: ">=7.5.14 <8"
