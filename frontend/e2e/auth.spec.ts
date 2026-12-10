@@ -79,7 +79,7 @@ test.describe('sign-in', () => {
     await signIn(page, accounts.bob);
 
     await page.getByRole('button', { name: /Меню аккаунта/ }).click();
-    await page.getByRole('menuitem', { name: 'Выйти' }).click();
+    await page.getByRole('menuitem', { name: 'Выйти', exact: true }).click();
     await expect(page).toHaveURL(/\/login$/);
 
     await page.goto('/mail/inbox');
