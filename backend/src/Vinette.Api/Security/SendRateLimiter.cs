@@ -65,7 +65,15 @@ public sealed class SendRateLimiter(IOptions<SendRateLimitOptions> options, Time
     /// Asks to send one message to <paramref name="recipients"/> people. Null: allowed, and written down. Otherwise how long the mailbox has to wait
     /// before the same send would be allowed (nothing is written down then).
     /// </summary>
-    public TimeSpan? TryAcquire(string mailbox, int recipients)
+    public TimeSpan? TryAcquire(string mailbox, int recipients) => Evaluate(mailbox, recipients, record: true);
+
+    /// <summary>
+    /// The same question without writing anything down: would a send to <paramref name="recipients"/> people be let through now? Asked before the
+    /// work of a send (reading the uploaded files into memory) so that a mailbox over its limit costs the server next to nothing.
+    /// </summary>
+    public TimeSpan? Check(string mailbox, int recipients) => Evaluate(mailbox, recipients, record: false);
+
+    private TimeSpan? Evaluate(string mailbox, int recipients, bool record)
     {
         ArgumentException.ThrowIfNullOrEmpty(mailbox);
         var limits = options.Value;
@@ -92,7 +100,10 @@ public sealed class SendRateLimiter(IOptions<SendRateLimitOptions> options, Time
                 }
 
                 entries = new Queue<(DateTimeOffset, int)>();
-                log[mailbox] = entries;
+                if (record)
+                {
+                    log[mailbox] = entries;
+                }
             }
 
             while (entries.Count > 0 && entries.Peek().At <= now - Day)
@@ -112,7 +123,11 @@ public sealed class SendRateLimiter(IOptions<SendRateLimitOptions> options, Time
                 return wait;
             }
 
-            entries.Enqueue((now, recipients));
+            if (record)
+            {
+                entries.Enqueue((now, recipients));
+            }
+
             return null;
         }
     }

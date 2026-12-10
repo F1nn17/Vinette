@@ -178,4 +178,31 @@ public sealed class SendLimitApiTests : IDisposable
         Assert.Equal(HttpStatusCode.TooManyRequests, status);
         Assert.Equal("send_limit_reached", body.GetProperty("code").GetString());
     }
+
+    [Fact]
+    public async Task A_Mailbox_Over_Its_Limit_Is_Refused_Before_Any_Uploaded_File_Is_Read()
+    {
+        var alice = await SignInAsync("alice@vinette.test");
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(alice, "/api/v1/messages", Message("a@example.org"))).Status);
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(alice, "/api/v1/messages", Message("b@example.org"))).Status);
+
+        // The file does not exist: asked first, the store would answer 400. The limit is asked before the store is touched, so the answer is 429.
+        var withFile = new { to = new[] { new { name = "", address = "c@example.org" } }, subject = "S", text = "T", attachmentIds = new[] { new string('a', 32) } };
+        var (status, _, body) = await PostAsync(alice, "/api/v1/messages", withFile);
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, status);
+        Assert.Equal("send_limit_reached", body.GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task Parallel_Sends_Of_One_Mailbox_Meet_The_Limit_One_By_One()
+    {
+        var alice = await SignInAsync("alice@vinette.test");
+
+        var answers = await Task.WhenAll(Enumerable.Range(0, 8).Select(i => PostAsync(alice, "/api/v1/messages", Message($"p{i}@example.org"))));
+
+        Assert.Equal(2, answers.Count(a => a.Status == HttpStatusCode.OK)); // MessagesPerHour is 2
+        Assert.Equal(6, answers.Count(a => a.Status == HttpStatusCode.TooManyRequests));
+        Assert.Equal(2, outgoing.Sent.Count);
+    }
 }
