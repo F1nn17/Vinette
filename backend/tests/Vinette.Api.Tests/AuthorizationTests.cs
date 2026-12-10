@@ -30,6 +30,8 @@ public sealed class AuthorizationTests : IDisposable
         "* {*path:nonfile}", // the SPA fallback; it never serves /api, /hubs or /branding
         "GET /api/v1/csrf",
         "GET /api/v1/health",
+        "GET /api/v1/health/live",
+        "GET /api/v1/health/ready",
         "GET /branding/favicon",
         "GET /branding/logo",
         "GET /manifest.webmanifest", // generated from the branding
