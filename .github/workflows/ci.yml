@@ -190,6 +190,15 @@ jobs:
           fi
           helm template vinette deploy/helm/vinette --set mail.imap.host=mail.invalid --set ingress.enabled=true --set 'security.trustedProxies[0]=10.244.0.0/16' >/dev/null
 
+      # More than one pod would let two senders send a scheduled message twice; a network policy without peers would cut the site off.
+      - name: More pods and the network policy need an explicit choice
+        run: |
+          base="helm template vinette deploy/helm/vinette --set mail.imap.host=mail.invalid"
+          if $base --set replicaCount=2 >/dev/null 2>&1; then echo "replicaCount=2 was accepted without acceptMultipleReplicas" >&2; exit 1; fi
+          $base --set replicaCount=2 --set acceptMultipleReplicas=true >/dev/null
+          if $base --set networkPolicy.enabled=true >/dev/null 2>&1; then echo "networkPolicy.enabled was accepted without networkPolicy.from" >&2; exit 1; fi
+          $base --set networkPolicy.enabled=true --set 'networkPolicy.from[0].namespaceSelector.matchLabels.team=edge' | grep -q 'kind: NetworkPolicy'
+
       - name: Build the image
         run: make docker
 

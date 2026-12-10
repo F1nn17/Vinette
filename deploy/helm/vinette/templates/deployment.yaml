@@ -64,19 +64,21 @@ spec:
             {{- end }}
           startupProbe:
             httpGet:
-              path: /api/v1/health
+              path: /api/v1/health/live
               port: http
             periodSeconds: 3
             failureThreshold: 20
+          # Ready: the session store (Redis, if used) answers and the data volume can be written; a pod that cannot is left out of the balancing.
           readinessProbe:
             httpGet:
-              path: /api/v1/health
+              path: /api/v1/health/ready
               port: http
             periodSeconds: 10
             timeoutSeconds: 3
+          # Live: the process runs. It does not look at Redis or the volume: a restart would not mend them.
           livenessProbe:
             httpGet:
-              path: /api/v1/health
+              path: /api/v1/health/live
               port: http
             periodSeconds: 20
             timeoutSeconds: 5

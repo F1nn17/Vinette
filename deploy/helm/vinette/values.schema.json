@@ -4,6 +4,16 @@
   "required": ["mail"],
   "properties": {
     "replicaCount": { "type": "integer", "minimum": 0 },
+    "acceptMultipleReplicas": { "type": "boolean" },
+    "networkPolicy": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "from": { "type": "array", "items": { "type": "object" } },
+        "restrictEgress": { "type": "boolean" },
+        "extraPorts": { "type": "array", "items": { "type": "integer", "minimum": 1, "maximum": 65535 } }
+      }
+    },
     "mail": {
       "type": "object",
       "required": ["imap"],
