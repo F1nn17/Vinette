@@ -92,10 +92,10 @@ public sealed partial class FileScheduledMailStore : IScheduledMailStore
         return [.. all.Where(m => m.State == ScheduledState.Pending && m.DueAt <= now).OrderBy(m => m.DueAt)];
     }
 
-    public async Task<IReadOnlyList<ScheduledMail>> SendingAsync(CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<ScheduledMail>> ClaimedAsync(CancellationToken cancellationToken)
     {
         var all = await ReadAllAsync(cancellationToken).ConfigureAwait(false);
-        return [.. all.Where(m => m.State == ScheduledState.Sending)];
+        return [.. all.Where(m => m.State is ScheduledState.Sending or ScheduledState.Cancelling)];
     }
 
     public async Task<byte[]?> ReadRawAsync(string id, CancellationToken cancellationToken)
@@ -126,6 +126,30 @@ public sealed partial class FileScheduledMailStore : IScheduledMailStore
             if (!File.Exists(Description(item.Id)))
             {
                 return false; // cancelled meanwhile: it must not come back
+            }
+
+            await WriteAtomicAsync(Description(item.Id), JsonSerializer.SerializeToUtf8Bytes(item, Json), cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+        finally
+        {
+            _ = gate.Release();
+        }
+    }
+
+    public async Task<bool> UpdateIfStateAsync(ScheduledMail item, ScheduledState expected, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        RequireId(item.Id);
+        var gate = Lock(item.Id);
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            // Read under the same lock that every change of this message takes, so that nobody changes the state between the look and the write.
+            var current = await ReadAsync(Description(item.Id), cancellationToken).ConfigureAwait(false);
+            if (current is null || current.State != expected)
+            {
+                return false;
             }
 
             await WriteAtomicAsync(Description(item.Id), JsonSerializer.SerializeToUtf8Bytes(item, Json), cancellationToken).ConfigureAwait(false);

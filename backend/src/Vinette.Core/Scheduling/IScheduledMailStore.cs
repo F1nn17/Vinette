@@ -14,6 +14,12 @@ public enum ScheduledState
     /// </summary>
     Sending,
 
+    /// <summary>
+    /// The user is cancelling it this moment: its mail goes among the drafts and the message leaves the queue. Written before the draft is made, so that the
+    /// sender can no longer take the message (a message is either sent or cancelled, never both); one found in this state at start was interrupted.
+    /// </summary>
+    Cancelling,
+
     /// <summary>It could not be sent. What remains is a note for the user: the message itself was put in the drafts folder, or, if the mail would not take the password any more, still waits here without the password to be put there at the next sign-in.</summary>
     Failed,
 }
@@ -70,14 +76,20 @@ public interface IScheduledMailStore
     /// <summary>The messages, of every mailbox, that wait and whose time has come.</summary>
     Task<IReadOnlyList<ScheduledMail>> DueAsync(DateTimeOffset now, CancellationToken cancellationToken);
 
-    /// <summary>The messages, of every mailbox, that were being sent (<see cref="ScheduledState.Sending"/>).</summary>
-    Task<IReadOnlyList<ScheduledMail>> SendingAsync(CancellationToken cancellationToken);
+    /// <summary>The messages, of every mailbox, that someone has taken: being sent (<see cref="ScheduledState.Sending"/>) or being cancelled (<see cref="ScheduledState.Cancelling"/>).</summary>
+    Task<IReadOnlyList<ScheduledMail>> ClaimedAsync(CancellationToken cancellationToken);
 
     /// <summary>The mail of a message; null if it has none (any more).</summary>
     Task<byte[]?> ReadRawAsync(string id, CancellationToken cancellationToken);
 
     /// <summary>Replaces the description of a message that exists (the mail is not touched); false if it is gone.</summary>
     Task<bool> UpdateAsync(ScheduledMail item, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Replaces the description of a message only if it is still in the state <paramref name="expected"/> (the mail is not touched): one step, so that of two
+    /// who want the same message, one wins. False if the message is gone or is in another state.
+    /// </summary>
+    Task<bool> UpdateIfStateAsync(ScheduledMail item, ScheduledState expected, CancellationToken cancellationToken);
 
     /// <summary>Removes the message, its mail and its password; false if there was none.</summary>
     Task<bool> RemoveAsync(string mailbox, string id, CancellationToken cancellationToken);

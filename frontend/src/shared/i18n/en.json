@@ -191,6 +191,7 @@
       "send_refused": "The mail service refused to send this message.",
       "send_too_large": "The message is too large to send.",
       "send_uncertain": "The connection broke while the message was being handed over: it may have gone after all. Look in Sent.",
+      "cancel_interrupted": "A restart interrupted the cancelling: the message was not sent, its text will be moved to Drafts.",
       "mail_unavailable": "The mail service did not answer for over an hour.",
       "session_revoked": "Could not sign in to the mail: the password changed or access was closed.",
       "other": "The message could not be sent."

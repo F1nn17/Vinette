@@ -158,6 +158,69 @@ public sealed class ScheduledMailServiceTests : IDisposable
             NullLogger<ScheduledMailService>.Instance,
             clock);
 
+    /// <summary>The real store with hooks, to put two actions at the very moment where they meet.</summary>
+    private sealed class HookedStore(IScheduledMailStore inner) : IScheduledMailStore
+    {
+        /// <summary>Runs right after a message was looked up (the cancel path does it first).</summary>
+        public Action? AfterGet { get; set; }
+
+        /// <summary>Runs before the mail is read (the sender does it before it takes the message).</summary>
+        public Action? BeforeReadRaw { get; set; }
+
+        /// <summary>Fails the next writes of this many <see cref="UpdateAsync"/> calls.</summary>
+        public int FailUpdates { get; set; }
+
+        public Task AddAsync(ScheduledMail item, ReadOnlyMemory<byte> raw, CancellationToken cancellationToken) => inner.AddAsync(item, raw, cancellationToken);
+
+        public Task<IReadOnlyList<ScheduledMail>> ListAsync(string mailbox, CancellationToken cancellationToken) => inner.ListAsync(mailbox, cancellationToken);
+
+        public async Task<ScheduledMail?> GetAsync(string mailbox, string id, CancellationToken cancellationToken)
+        {
+            var found = await inner.GetAsync(mailbox, id, cancellationToken);
+            AfterGet?.Invoke();
+            return found;
+        }
+
+        public Task<IReadOnlyList<ScheduledMail>> DueAsync(DateTimeOffset now, CancellationToken cancellationToken) => inner.DueAsync(now, cancellationToken);
+
+        public Task<IReadOnlyList<ScheduledMail>> ClaimedAsync(CancellationToken cancellationToken) => inner.ClaimedAsync(cancellationToken);
+
+        public Task<byte[]?> ReadRawAsync(string id, CancellationToken cancellationToken)
+        {
+            BeforeReadRaw?.Invoke();
+            return inner.ReadRawAsync(id, cancellationToken);
+        }
+
+        public Task<bool> UpdateAsync(ScheduledMail item, CancellationToken cancellationToken)
+        {
+            if (FailUpdates > 0)
+            {
+                FailUpdates--;
+                throw new IOException("the disk is full");
+            }
+
+            return inner.UpdateAsync(item, cancellationToken);
+        }
+
+        public Task<bool> UpdateIfStateAsync(ScheduledMail item, ScheduledState expected, CancellationToken cancellationToken) => inner.UpdateIfStateAsync(item, expected, cancellationToken);
+
+        public Task<bool> RemoveAsync(string mailbox, string id, CancellationToken cancellationToken) => inner.RemoveAsync(mailbox, id, cancellationToken);
+
+        public Task DropRawAsync(string id, CancellationToken cancellationToken) => inner.DropRawAsync(id, cancellationToken);
+    }
+
+    private ScheduledMailService ServiceOver(IScheduledMailStore store) =>
+        new(
+            store,
+            new MimeMessageComposer(clock),
+            outgoing,
+            gateway,
+            suggestions,
+            protection,
+            Microsoft.Extensions.Options.Options.Create(Options),
+            NullLogger<ScheduledMailService>.Instance,
+            clock);
+
     private static OutgoingMessage Message(string subject = "Hello") => new(
         new MailAddressInfo("Me", "me@vinette.test"),
         [new MailAddressInfo("Anna", "anna@example.org")],
@@ -616,5 +679,155 @@ public sealed class ScheduledMailServiceTests : IDisposable
 
         Assert.Empty(await store.ListAsync(Credentials.Address, Token));
         Assert.Empty(gateway.Appended);
+    }
+
+    [Fact]
+    public async Task A_Message_Cancelled_Between_The_Look_Of_The_Sender_And_Its_Claim_Is_Not_Sent()
+    {
+        var real = NewStore();
+        var hooked = new HookedStore(real);
+        var service = ServiceOver(hooked);
+        var item = await service.ScheduleAsync(Credentials, Message(), Now.AddMinutes(5), Token);
+        // The sender has the message in its list and reads the mail; at that very moment the user cancels it, and the cancel is done first.
+        CancelOutcome? outcome = null;
+        hooked.BeforeReadRaw = () =>
+        {
+            hooked.BeforeReadRaw = null;
+            outcome = service.CancelAsync(Credentials, item.Id, Token).GetAwaiter().GetResult();
+        };
+
+        clock.Utc = Now.AddMinutes(6);
+        _ = await service.SendDueAsync(Token);
+
+        Assert.Equal(CancelOutcome.Cancelled, outcome);
+        Assert.Empty(outgoing.Sent); // cancelled means not sent
+        _ = Assert.Single(gateway.Appended); // and the text is among the drafts, once
+    }
+
+    [Fact]
+    public async Task A_Message_The_Sender_Took_Between_The_Look_Of_The_Cancel_And_Its_Claim_Is_Sent_And_Not_Put_Among_The_Drafts()
+    {
+        var real = NewStore();
+        var hooked = new HookedStore(real);
+        var service = ServiceOver(hooked);
+        var item = await service.ScheduleAsync(Credentials, Message(), Now.AddMinutes(5), Token);
+        // The user's cancel has looked the message up (it waits); the sender takes it and sends it before the cancel goes on.
+        hooked.AfterGet = () =>
+        {
+            hooked.AfterGet = null;
+            clock.Utc = Now.AddMinutes(6);
+            _ = service.SendDueAsync(Token).GetAwaiter().GetResult();
+        };
+
+        var outcome = await service.CancelAsync(Credentials, item.Id, Token);
+
+        Assert.NotEqual(CancelOutcome.Cancelled, outcome); // it went: it cannot be called cancelled
+        _ = Assert.Single(outgoing.Sent);
+        Assert.Empty(gateway.Appended); // sent and also a draft would be a second copy
+    }
+
+    [Fact]
+    public async Task A_Message_That_Is_Being_Cancelled_Is_Not_Taken_By_The_Sender_And_A_Second_Cancel_Stands_Aside()
+    {
+        var store = NewStore();
+        var service = Service(store);
+        var item = await service.ScheduleAsync(Credentials, Message(), Now.AddMinutes(5), Token);
+        _ = await store.UpdateAsync(item with { State = ScheduledState.Cancelling }, Token);
+
+        clock.Utc = Now.AddMinutes(6);
+        _ = await service.SendDueAsync(Token);
+
+        Assert.Empty(outgoing.Sent);
+        Assert.Equal(CancelOutcome.BeingSent, await service.CancelAsync(Credentials, item.Id, Token));
+    }
+
+    [Fact]
+    public async Task A_Cancel_That_Finds_No_Drafts_Folder_Leaves_The_Message_As_It_Was_And_It_Still_Goes()
+    {
+        var store = NewStore();
+        var service = Service(store);
+        var item = await service.ScheduleAsync(Credentials, Message(), Now.AddMinutes(5), Token);
+        gateway.Folders.Clear();
+
+        Assert.Equal(CancelOutcome.NoDraftsFolder, await service.CancelAsync(Credentials, item.Id, Token));
+        Assert.Equal(ScheduledState.Pending, (await store.GetAsync(Credentials.Address, item.Id, Token))!.State);
+
+        clock.Utc = Now.AddMinutes(6);
+        _ = await service.SendDueAsync(Token);
+        _ = Assert.Single(outgoing.Sent);
+    }
+
+    [Fact]
+    public async Task A_Cancel_That_Was_Interrupted_Keeps_The_Message_As_A_Note_And_The_Mail_Goes_Among_The_Drafts_At_The_Next_Sign_In()
+    {
+        var store = NewStore();
+        var item = await Service(store).ScheduleAsync(Credentials, Message(), Now.AddMinutes(5), Token);
+        _ = await store.UpdateAsync(item with { State = ScheduledState.Cancelling }, Token); // the process died here
+
+        var restarted = Service(NewStore());
+        Assert.Equal(1, await restarted.RecoverInterruptedAsync(Token));
+
+        var note = (await NewStore().GetAsync(Credentials.Address, item.Id, Token))!;
+        Assert.Equal((ScheduledState.Failed, "cancel_interrupted"), (note.State, note.Problem));
+        _ = await restarted.SendDueAsync(Token);
+        Assert.Empty(outgoing.Sent); // the user cancelled it: it does not go
+        Assert.True((await restarted.ListAsync(Credentials, Token)).Single().InDrafts);
+    }
+
+    [Fact]
+    public async Task Recovery_Leaves_Alone_A_Message_This_Process_Is_Sending_Right_Now()
+    {
+        var store = NewStore();
+        var service = Service(store);
+        var item = await service.ScheduleAsync(Credentials, Message(), Now.AddMinutes(5), Token);
+        var dealt = -1;
+        outgoing.AfterTaken = () => dealt = service.RecoverInterruptedAsync(Token).GetAwaiter().GetResult();
+
+        clock.Utc = Now.AddMinutes(6);
+        _ = await service.SendDueAsync(Token);
+
+        Assert.Equal(0, dealt); // a live claim is not an interrupted one
+        Assert.Null(await store.GetAsync(Credentials.Address, item.Id, Token)); // it went and is gone
+    }
+
+    [Fact]
+    public async Task A_Failed_Write_Of_The_Result_Is_Set_Right_By_The_Next_Round_And_The_Message_Is_Not_Sent_Again()
+    {
+        var hooked = new HookedStore(NewStore());
+        var service = ServiceOver(hooked);
+        var item = await service.ScheduleAsync(Credentials, Message(), Now.AddMinutes(5), Token);
+        // The mail goes; then the disk fails when the failure is to be written down (the server said it may have gone).
+        outgoing.AfterTaken = () => throw new InvalidOperationException("the answer was lost");
+        hooked.FailUpdates = 1;
+
+        clock.Utc = Now.AddMinutes(6);
+        _ = await service.SendDueAsync(Token);
+        Assert.Equal(ScheduledState.Sending, (await hooked.GetAsync(Credentials.Address, item.Id, Token))!.State); // stuck for now
+
+        outgoing.AfterTaken = null;
+        Assert.Equal(1, await service.RecoverInterruptedAsync(Token)); // the next round
+        _ = await service.SendDueAsync(Token);
+
+        _ = Assert.Single(outgoing.Sent);
+        Assert.Equal((ScheduledState.Failed, "send_uncertain"), ((await hooked.GetAsync(Credentials.Address, item.Id, Token))!.State, (await hooked.GetAsync(Credentials.Address, item.Id, Token))!.Problem));
+    }
+
+    [Fact]
+    public async Task One_Message_That_Cannot_Be_Recovered_Does_Not_Stop_The_Others()
+    {
+        var hooked = new HookedStore(NewStore());
+        var service = ServiceOver(hooked);
+        var first = await service.ScheduleAsync(Credentials, Message("one"), Now.AddMinutes(5), Token);
+        var second = await service.ScheduleAsync(Credentials, Message("two"), Now.AddMinutes(6), Token);
+        var store = NewStore();
+        _ = await store.UpdateAsync(first with { State = ScheduledState.Sending }, Token);
+        _ = await store.UpdateAsync(second with { State = ScheduledState.Sending }, Token);
+        hooked.FailUpdates = 1; // the first write fails
+
+        var dealt = await service.RecoverInterruptedAsync(Token);
+
+        Assert.Equal(1, dealt); // the other one was dealt with
+        Assert.Equal(1, await service.RecoverInterruptedAsync(Token)); // and the one that failed, at the next round
+        Assert.All(await store.ListAsync(Credentials.Address, Token), m => Assert.Equal(ScheduledState.Failed, m.State));
     }
 }
