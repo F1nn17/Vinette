@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Options;
@@ -68,6 +69,9 @@ public sealed partial class ScheduledMailService(
     private readonly SchedulingOptions settings = options.Value;
     private readonly TimeProvider time = timeProvider ?? TimeProvider.System;
     private readonly MailboxGate gate = mailboxGate ?? new MailboxGate();
+    // The messages this process is working on right now (sending or cancelling): what the store says is taken but is not in here was left by
+    // an interrupted step (the process died, or the write of the result failed) and is set right by RecoverInterruptedAsync.
+    private readonly ConcurrentDictionary<string, byte> busy = new(StringComparer.Ordinal);
     private readonly ITimeLimitedDataProtector protector = protection.CreateProtector(Purpose).ToTimeLimitedDataProtector();
 
     /// <summary>
@@ -92,7 +96,7 @@ public sealed partial class ScheduledMailService(
 
         // Counting and adding are one step per mailbox: two requests at the border would both see room and both add (this instance is the only writer).
         using var turn = await gate.EnterAsync(credentials.Address, cancellationToken).ConfigureAwait(false);
-        var waiting = (await store.ListAsync(credentials.Address, cancellationToken).ConfigureAwait(false)).Count(m => m.State is ScheduledState.Pending or ScheduledState.Sending);
+        var waiting = (await store.ListAsync(credentials.Address, cancellationToken).ConfigureAwait(false)).Count(m => m.State != ScheduledState.Failed);
         if (waiting >= settings.MaxPerMailbox)
         {
             throw new ScheduleRefusedException(ScheduleRefusal.TooMany, "There are too many scheduled messages.");
@@ -145,37 +149,76 @@ public sealed partial class ScheduledMailService(
             return CancelOutcome.NotFound;
         }
 
-        if (item.State == ScheduledState.Sending)
+        if (item.State is ScheduledState.Sending or ScheduledState.Cancelling)
         {
-            return CancelOutcome.BeingSent; // it is on its way: it can no longer be taken back
+            return CancelOutcome.BeingSent; // it is on its way (or someone else is cancelling it): it can no longer be taken back
         }
 
-        if (!item.InDrafts && await store.ReadRawAsync(item.Id, cancellationToken).ConfigureAwait(false) is { } raw)
+        // The claim comes first: of the sender and this call, whoever changes the state first has the message, the other sees it changed and stands
+        // aside. Without it the sender could take the message between the look above and the removal below, and a "cancelled" message would go out.
+        _ = busy.TryAdd(item.Id, 0);
+        try
         {
-            var draft = composer.AddHiddenRecipients(raw, item.Bcc);
-            if (!await AppendDraftAsync(credentials, draft, cancellationToken).ConfigureAwait(false))
+            if (!await store.UpdateIfStateAsync(item with { State = ScheduledState.Cancelling }, item.State, CancellationToken.None).ConfigureAwait(false))
             {
-                return CancelOutcome.NoDraftsFolder;
+                return await store.GetAsync(credentials.Address, id, cancellationToken).ConfigureAwait(false) is null ? CancelOutcome.NotFound : CancelOutcome.BeingSent;
             }
-        }
 
-        _ = await store.RemoveAsync(credentials.Address, item.Id, cancellationToken).ConfigureAwait(false);
-        return CancelOutcome.Cancelled;
+            if (!item.InDrafts && await store.ReadRawAsync(item.Id, cancellationToken).ConfigureAwait(false) is { } raw)
+            {
+                try
+                {
+                    if (!await AppendDraftAsync(credentials, composer.AddHiddenRecipients(raw, item.Bcc), cancellationToken).ConfigureAwait(false))
+                    {
+                        _ = await store.UpdateIfStateAsync(item, ScheduledState.Cancelling, CancellationToken.None).ConfigureAwait(false); // it stays as it was
+                        return CancelOutcome.NoDraftsFolder;
+                    }
+                }
+                catch
+                {
+                    _ = await store.UpdateIfStateAsync(item, ScheduledState.Cancelling, CancellationToken.None).ConfigureAwait(false);
+                    throw;
+                }
+            }
+
+            _ = await store.RemoveAsync(credentials.Address, item.Id, CancellationToken.None).ConfigureAwait(false);
+            return CancelOutcome.Cancelled;
+        }
+        finally
+        {
+            _ = busy.TryRemove(item.Id, out _);
+        }
     }
 
     /// <summary>
-    /// Run once when the sender starts (there is one sender, and nothing is being sent yet): a message that was being sent when the process died may
-    /// have gone out, so it is kept as a failure ("send_uncertain", the mail goes to the drafts at the next sign-in) and never sent again by itself.
+    /// Run when the sender starts and before every round: a message that someone took (to send it or to cancel it) and that this process is not working
+    /// on was left by an interrupted step. One that was being sent may have gone out, so it is kept as a failure ("send_uncertain", the mail goes to the
+    /// drafts at the next sign-in) and never sent again by itself; one that was being cancelled is kept the same way ("cancel_interrupted"). A message that
+    /// cannot be dealt with now (the disk failed) does not stop the others and is looked at again by the next round. Returns how many it dealt with.
     /// </summary>
     public async Task<int> RecoverInterruptedAsync(CancellationToken cancellationToken)
     {
-        var interrupted = await store.SendingAsync(cancellationToken).ConfigureAwait(false);
-        foreach (var item in interrupted)
+        var dealt = 0;
+        foreach (var item in await store.ClaimedAsync(cancellationToken).ConfigureAwait(false))
         {
-            await FailAsync(item, "send_uncertain", credentials: null, cancellationToken).ConfigureAwait(false);
+            if (busy.ContainsKey(item.Id))
+            {
+                continue; // this process is working on it right now
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                await FailAsync(item, item.State == ScheduledState.Cancelling ? "cancel_interrupted" : "send_uncertain", credentials: null, cancellationToken).ConfigureAwait(false);
+                dealt++;
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                MessageSkipped(logger, exception.GetType().Name);
+            }
         }
 
-        return interrupted.Count;
+        return dealt;
     }
 
     /// <summary>Sends the messages whose time has come (and the ones whose next try has). Returns how many it dealt with.</summary>
@@ -224,12 +267,26 @@ public sealed partial class ScheduledMailService(
         var credentials = new MailCredentials("scheduled-" + item.Id, item.Mailbox, password);
 
         // The claim: written to disk BEFORE the mail is handed to the server. If the process dies between the server taking the mail and the
-        // queue forgetting it, the next start finds "Sending" and keeps the message as uncertain instead of sending it a second time.
-        if (!await store.UpdateAsync(item with { State = ScheduledState.Sending }, CancellationToken.None).ConfigureAwait(false))
+        // queue forgetting it, the next start finds "Sending" and keeps the message as uncertain instead of sending it a second time. It is
+        // written only if the message still waits: one that was cancelled (or is being cancelled) meanwhile is not sent.
+        _ = busy.TryAdd(item.Id, 0);
+        try
         {
-            return; // cancelled meanwhile
-        }
+            if (!await store.UpdateIfStateAsync(item with { State = ScheduledState.Sending }, ScheduledState.Pending, CancellationToken.None).ConfigureAwait(false))
+            {
+                return;
+            }
 
+            await HandOverAsync(item, raw, credentials, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _ = busy.TryRemove(item.Id, out _);
+        }
+    }
+
+    private async Task HandOverAsync(ScheduledMail item, byte[] raw, MailCredentials credentials, CancellationToken cancellationToken)
+    {
         var everyone = item.To.Concat(item.Cc).Concat(item.Bcc).Select(a => a.Address).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         try
         {

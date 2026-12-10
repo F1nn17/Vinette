@@ -101,6 +101,22 @@ public sealed class FileScheduledMailStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task A_Conditional_Change_Is_Made_Only_While_The_Message_Is_In_The_Expected_State_So_One_Of_Two_Takers_Wins()
+    {
+        var store = Store();
+        var item = Item();
+        await store.AddAsync(item, Mail, Token);
+
+        var winners = await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => store.UpdateIfStateAsync(item with { State = ScheduledState.Sending }, ScheduledState.Pending, Token)));
+
+        Assert.Equal(1, winners.Count(w => w)); // exactly one took it
+        Assert.False(await store.UpdateIfStateAsync(item with { State = ScheduledState.Cancelling }, ScheduledState.Pending, Token));
+        Assert.Equal(ScheduledState.Sending, (await store.GetAsync(item.Mailbox, item.Id, Token))!.State);
+        _ = await store.RemoveAsync(item.Mailbox, item.Id, Token);
+        Assert.False(await store.UpdateIfStateAsync(item with { State = ScheduledState.Sending }, ScheduledState.Sending, Token)); // gone: it does not come back
+    }
+
+    [Fact]
     public async Task A_Change_Replaces_The_Description_And_Leaves_The_Mail_And_A_Message_That_Is_Gone_Does_Not_Come_Back()
     {
         var store = Store();

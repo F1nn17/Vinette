@@ -6,6 +6,7 @@ const KNOWN = new Set([
   'send_refused',
   'send_too_large',
   'send_uncertain',
+  'cancel_interrupted',
   'mail_unavailable',
   'session_revoked',
 ]);

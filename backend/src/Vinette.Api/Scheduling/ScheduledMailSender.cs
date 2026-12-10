@@ -58,6 +58,13 @@ public sealed partial class ScheduledMailSender(ScheduledMailService service, IO
     {
         try
         {
+            // Every round, not only the first: a step that was interrupted while the process runs (the disk failed when the result was written)
+            // is set right here, and does not wait for the next start.
+            if (await service.RecoverInterruptedAsync(cancellationToken).ConfigureAwait(false) is > 0 and var count)
+            {
+                Interrupted(logger, count);
+            }
+
             _ = await service.SendDueAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException)

@@ -96,7 +96,7 @@ public static class ScheduleEndpoints
         m.Subject,
         [.. m.To.Select(a => new AddressDto(a.Name, a.Address))],
         [.. m.Cc.Select(a => new AddressDto(a.Name, a.Address))],
-        m.State == ScheduledState.Failed ? "failed" : "pending", // a message being sent still counts as waiting
+        m.State == ScheduledState.Failed ? "failed" : "pending", // a message being sent or cancelled still counts as waiting
         m.Problem,
         m.InDrafts);
 
