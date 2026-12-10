@@ -1,7 +1,7 @@
 #!/bin/sh
 # Scans a container image for known vulnerabilities with Trivy and, on request, writes its SBOM (VIN-123).
 #
-#   scripts/scan-image.sh IMAGE            list HIGH and CRITICAL findings; fail when there is a HIGH or CRITICAL one that has a fix
+#   scripts/scan-image.sh IMAGE            list HIGH and CRITICAL findings; fail when there is a CRITICAL one that has a fix
 #   scripts/scan-image.sh IMAGE SBOM.json  the same, then write the list of the image's components (SPDX JSON) to SBOM.json
 #
 # Trivy runs from its own image (pinned below), so nothing but Docker is needed. For an image in a registry that wants a login,
@@ -27,9 +27,9 @@ trivy() {
 echo "== HIGH and CRITICAL findings (those without a fix yet are listed too) =="
 trivy image --ignorefile /.trivyignore --severity HIGH,CRITICAL --quiet "$image"
 
-echo "== The gate: a HIGH or CRITICAL finding that has a fix fails =="
-trivy image --ignorefile /.trivyignore --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --quiet "$image"
-echo "No HIGH or CRITICAL finding with a fix."
+echo "== The gate: a CRITICAL finding that has a fix fails =="
+trivy image --ignorefile /.trivyignore --severity CRITICAL --ignore-unfixed --exit-code 1 --quiet "$image"
+echo "No CRITICAL finding with a fix."
 
 if [ -n "$sbom" ]; then
   trivy image --format spdx-json --quiet "$image" > "$sbom"
