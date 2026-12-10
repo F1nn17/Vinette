@@ -18,16 +18,23 @@ public sealed partial class FileUserSettingsStore : IUserSettingsStore, IDisposa
 {
     private const int LockStripes = 64;
 
-    /// <summary>A document larger than this is not read: it was not written by this store.</summary>
-    private const long MaxDocumentBytes = 256 * 1024;
+    /// <summary>A document larger than this is not read (it was not written by this store) and, for the same reason, not written.</summary>
+    private const long DefaultMaxDocumentBytes = 256 * 1024;
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         WriteIndented = true,
         Converters = { new JsonStringEnumConverter() },
+        // The file is not HTML: Cyrillic and < > & ' are written as they are, not as six-byte \uXXXX escapes (the lawful limits of the settings
+        // would otherwise add up to more than the size above, and the user's settings would be set aside as damaged).
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
     private readonly string directory;
+
+    /// <summary>The size above which a document is neither read nor written; settable for tests.</summary>
+    internal long MaxDocumentBytes { get; init; } = DefaultMaxDocumentBytes;
+
     private readonly ILogger<FileUserSettingsStore> logger;
     private readonly TimeProvider time;
     private readonly SemaphoreSlim[] locks = [.. Enumerable.Range(0, LockStripes).Select(_ => new SemaphoreSlim(1, 1))];
@@ -79,7 +86,14 @@ public sealed partial class FileUserSettingsStore : IUserSettingsStore, IDisposa
                 throw new InvalidSettingsException(problem!);
             }
 
-            await WriteAsync(path, changed, cancellationToken).ConfigureAwait(false);
+            var document = JsonSerializer.SerializeToUtf8Bytes(changed, Json);
+            if (document.Length > MaxDocumentBytes)
+            {
+                // What would be saved could not be read back: refused now, with the old settings untouched, instead of being lost at the next read.
+                throw new InvalidSettingsException("The settings are too large to be kept.");
+            }
+
+            await WriteAsync(path, document, cancellationToken).ConfigureAwait(false);
             return changed;
         }
         finally
@@ -156,7 +170,8 @@ public sealed partial class FileUserSettingsStore : IUserSettingsStore, IDisposa
 
     private void Quarantine(string path)
     {
-        var aside = $"{path}.damaged-{time.GetUtcNow().ToUnixTimeSeconds()}";
+        // One copy for the administrator, replaced by a newer one: a document that keeps being damaged must not fill the disk.
+        var aside = $"{path}.damaged";
         try
         {
             File.Move(path, aside, overwrite: true);
@@ -169,14 +184,14 @@ public sealed partial class FileUserSettingsStore : IUserSettingsStore, IDisposa
         LogDamaged();
     }
 
-    private static async Task WriteAsync(string path, UserSettings settings, CancellationToken cancellationToken)
+    private static async Task WriteAsync(string path, byte[] document, CancellationToken cancellationToken)
     {
         var temporary = $"{path}.{Guid.NewGuid():N}.tmp";
         try
         {
             await using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
             {
-                await JsonSerializer.SerializeAsync(stream, settings, Json, cancellationToken).ConfigureAwait(false);
+                await stream.WriteAsync(document, cancellationToken).ConfigureAwait(false);
                 await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
                 stream.Flush(flushToDisk: true);
             }
