@@ -99,7 +99,11 @@ public sealed class LoginAttemptTracker(IOptions<LoginRateLimitOptions> options,
     {
         if (!entries.TryGetValue(key, out var entry))
         {
-            MakeRoom(now);
+            if (!MakeRoom(now))
+            {
+                return; // every tracked key is locked this moment: none is dropped to make room (a locked key must stay locked)
+            }
+
             entry = new Entry();
             entries[key] = entry;
         }
@@ -120,19 +124,29 @@ public sealed class LoginAttemptTracker(IOptions<LoginRateLimitOptions> options,
         }
     }
 
-    private void MakeRoom(DateTimeOffset now)
+    /// <summary>Makes room for one more key: forgets what has expired, then the oldest key that is not locked. False if every key is locked now.</summary>
+    private bool MakeRoom(DateTimeOffset now)
     {
         if (entries.Count < MaxTrackedKeys)
         {
-            return;
+            return true;
         }
 
         RemoveExpiredLocked(now);
-        if (entries.Count >= MaxTrackedKeys)
+        if (entries.Count < MaxTrackedKeys)
         {
-            var oldest = entries.MinBy(pair => pair.Value.LastFailure).Key;
-            entries.Remove(oldest);
+            return true;
         }
+
+        // The oldest failure is often the longest lock still running: dropping that one would free the very address that was locked.
+        var open = entries.Where(pair => pair.Value.BlockedUntil <= now).ToList();
+        if (open.Count == 0)
+        {
+            return false;
+        }
+
+        entries.Remove(open.MinBy(pair => pair.Value.LastFailure).Key);
+        return true;
     }
 
     private int RemoveExpiredLocked(DateTimeOffset now)
@@ -162,5 +176,30 @@ public sealed class LoginAttemptTracker(IOptions<LoginRateLimitOptions> options,
 
     private static string AccountKey(string address) => "a:" + address.Trim().ToLowerInvariant();
 
-    private static string IpKey(string clientIp) => "i:" + clientIp;
+    /// <summary>
+    /// The key of a client address. One IPv6 subscriber usually has a whole /64 and can take a new address in it for every try, so the key is the /64
+    /// (the address as it is for IPv4, and for an IPv4 address written the IPv6 way).
+    /// </summary>
+    private static string IpKey(string clientIp)
+    {
+        if (!System.Net.IPAddress.TryParse(clientIp, out var address))
+        {
+            return "i:" + clientIp;
+        }
+
+        if (address.IsIPv4MappedToIPv6)
+        {
+            return "i:" + address.MapToIPv4();
+        }
+
+        if (address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetworkV6)
+        {
+            return "i:" + address;
+        }
+
+        Span<byte> bytes = stackalloc byte[16];
+        _ = address.TryWriteBytes(bytes, out _);
+        bytes[8..].Clear();
+        return "i:" + new System.Net.IPAddress(bytes) + "/64";
+    }
 }
