@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-10
+
 ### Security
 - Scheduled messages can no longer be sent twice: a message is marked as "being sent" on disk before it goes to the mail server, so a crash or kill at that moment no longer repeats it at the next start. Such a message is moved to Drafts as "could not confirm the sending" so you can check "Sent" and decide. Cancelling a message that is already being sent answers `409 scheduled_being_sent`.
 - A message that cannot be sent (for example the mail server refuses to keep its draft) no longer stops the scheduler or the whole application.
