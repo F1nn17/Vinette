@@ -168,6 +168,7 @@ graphify update .                               # построить или об
 
 - Коммиты — [Conventional Commits](https://www.conventionalcommits.org/) на английском, до 72 символов, повелительное наклонение: `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `build`, `ci`, `chore`, `security`.
 - Scope: `backend` | `frontend` | `deploy` | `docs`. Пример: `feat(backend): add folder list endpoint`.
+- Не ставь в коммитах строку `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>` (и другие `Co-Authored-By` с Claude).
 - `main` всегда зелёный. Изменения попадают в `main` только через PR со squash-слиянием; заголовок PR — Conventional Commit. Не пушь в `main` напрямую, не переписывай опубликованную историю.
 - PR: заполни шаблон; укажи все VIN-xxx ветки. Заголовок PR — Conventional Commit главной задачи (при нескольких — общая тема, например `docs: add the mail server and backup guides`).
 - Релизные теги: `vX.Y.Z`.
