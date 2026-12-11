@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- A mail whose HTML the cleaner's library cannot read (for example a `<link rel=import>` with an address that is no address) no longer makes opening the message fail with an error: such a mail is refused like one that is too deep, and nothing of it reaches the page.
+- A release is no longer published unless the tag is on a commit of `main` and CI (with the integration and end-to-end tests) and CodeQL have finished successfully for that very commit.
+
+### Fixed
+- Scheduled messages: several instances that share the queue can no longer send one message twice, and an instance no longer takes a message another instance is sending for a lost one (and puts its text in Drafts). A message is claimed with a lease before anyone sends, cancels, retries or rescues it; an instance that dies loses the claim when the lease runs out. A second cancel (a double click) or a cancel that loses to the sender no longer lets the recovery wrongly report "a restart interrupted the cancelling".
+
+### Added
+- `Scheduling:ClaimLease` (default 2 minutes): how long a claim on a scheduled message lasts without being renewed. `Scheduling:Enabled` may now be on for every instance. The clocks of the instances must agree (NTP) and the shared volume must give an atomic "create new" (POSIX, NFS; not SMB).
+
 ## [0.1.2] - 2026-12-10
 
 ### Security
