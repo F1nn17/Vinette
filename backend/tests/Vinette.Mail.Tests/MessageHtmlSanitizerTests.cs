@@ -411,4 +411,20 @@ public partial class MessageHtmlSanitizerTests
 
         Assert.Equal(once, twice);
     }
+    // Found by the damaged-input test (VIN-170): the HTML library throws while it only builds the tree of <link rel=import href=...> with an address it cannot read.
+    // A mail that makes the cleaner throw is a mail nobody can open, so the cleaner fails closed: such a mail is refused, never an error.
+    [Theory]
+    [InlineData("<link rel=import href=\"http://ev<!--il.example/x.html\">ok")]
+    [InlineData("<link rel=import href=\"hhttp://ev<il.example/x.html\">ok")]
+    [InlineData("<link rel=import href=\"hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhttp://ev<!--il.example/x.html\">ok")]
+    [InlineData("<link rel=import href=\"http://[::1\">ok")]
+    [InlineData("<link rel=import href=\"http://a b/\">ok")]
+    public void A_Link_To_An_Unreadable_Address_Never_Makes_The_Cleaner_Throw(string html)
+    {
+        var result = Sanitizer.Sanitize(html);
+
+        AssertInert(result.Html);
+        Assert.True(result.Rejected || result.Html.Contains("ok", StringComparison.Ordinal)); // cleaned, or refused: never an error
+        AssertInert(Sanitizer.SanitizeOutgoing(html).Html);
+    }
 }
