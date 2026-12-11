@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Options;
@@ -60,7 +59,8 @@ public sealed partial class ScheduledMailService(
     IOptions<SchedulingOptions> options,
     ILogger<ScheduledMailService> logger,
     TimeProvider? timeProvider = null,
-    MailboxGate? mailboxGate = null)
+    MailboxGate? mailboxGate = null,
+    IScheduledMailClaims? scheduledClaims = null)
 {
     /// <summary>The purpose isolates these passwords from every other use of the key ring (and from the session's).</summary>
     internal const string Purpose = "Vinette.ScheduledMail.Password.v1";
@@ -70,9 +70,10 @@ public sealed partial class ScheduledMailService(
     private readonly SchedulingOptions settings = options.Value;
     private readonly TimeProvider time = timeProvider ?? TimeProvider.System;
     private readonly MailboxGate gate = mailboxGate ?? new MailboxGate();
-    // The messages this process is working on right now (sending or cancelling): what the store says is taken but is not in here was left by
-    // an interrupted step (the process died, or the write of the result failed) and is set right by RecoverInterruptedAsync.
-    private readonly ConcurrentDictionary<string, byte> busy = new(StringComparer.Ordinal);
+    // Who is working on a message right now (sending, cancelling, retrying, rescuing), in any instance that shares the queue (ADR-0009): only the
+    // holder of a message's claim touches it. What the store says is taken (sending, cancelling) but has no live claim was left by an interrupted step
+    // (the process died, or the write of the result failed) and is set right by RecoverInterruptedAsync.
+    private readonly IScheduledMailClaims claims = scheduledClaims ?? new InProcessScheduledMailClaims();
     private readonly ITimeLimitedDataProtector protector = protection.CreateProtector(Purpose).ToTimeLimitedDataProtector();
 
     /// <summary>
@@ -132,7 +133,12 @@ public sealed partial class ScheduledMailService(
         var rescued = false;
         foreach (var item in items.Where(i => i.State == ScheduledState.Failed && !i.InDrafts))
         {
-            rescued |= await RescueAsync(credentials, item, cancellationToken).ConfigureAwait(false);
+            // One instance at a time: two would put the same text in the drafts twice.
+            await using var claim = await claims.TryClaimAsync(item.Id, cancellationToken).ConfigureAwait(false);
+            if (claim is not null)
+            {
+                rescued |= await RescueAsync(credentials, item, cancellationToken).ConfigureAwait(false);
+            }
         }
 
         return rescued ? await store.ListAsync(credentials.Address, cancellationToken).ConfigureAwait(false) : items;
@@ -155,40 +161,51 @@ public sealed partial class ScheduledMailService(
             return CancelOutcome.BeingSent; // it is on its way (or someone else is cancelling it): it can no longer be taken back
         }
 
-        // The claim comes first: of the sender and this call, whoever changes the state first has the message, the other sees it changed and stands
-        // aside. Without it the sender could take the message between the look above and the removal below, and a "cancelled" message would go out.
-        _ = busy.TryAdd(item.Id, 0);
-        try
+        // The claim comes first: of the sender and this call, whoever holds it has the message, the other stands aside (and a call that did not get it
+        // gives nothing back that is not its own). Without it the sender could take the message between the look above and the removal below, and a
+        // "cancelled" message would go out.
+        await using var claim = await claims.TryClaimAsync(item.Id, cancellationToken).ConfigureAwait(false);
+        if (claim is null)
         {
-            if (!await store.UpdateIfStateAsync(item with { State = ScheduledState.Cancelling }, item.State, CancellationToken.None).ConfigureAwait(false))
-            {
-                return await store.GetAsync(credentials.Address, id, cancellationToken).ConfigureAwait(false) is null ? CancelOutcome.NotFound : CancelOutcome.BeingSent;
-            }
-
-            if (!item.InDrafts && await store.ReadRawAsync(item.Id, cancellationToken).ConfigureAwait(false) is { } raw)
-            {
-                try
-                {
-                    if (!await AppendDraftAsync(credentials, composer.AddHiddenRecipients(raw, item.Bcc), cancellationToken).ConfigureAwait(false))
-                    {
-                        _ = await store.UpdateIfStateAsync(item, ScheduledState.Cancelling, CancellationToken.None).ConfigureAwait(false); // it stays as it was
-                        return CancelOutcome.NoDraftsFolder;
-                    }
-                }
-                catch
-                {
-                    _ = await store.UpdateIfStateAsync(item, ScheduledState.Cancelling, CancellationToken.None).ConfigureAwait(false);
-                    throw;
-                }
-            }
-
-            _ = await store.RemoveAsync(credentials.Address, item.Id, CancellationToken.None).ConfigureAwait(false);
-            return CancelOutcome.Cancelled;
+            return CancelOutcome.BeingSent;
         }
-        finally
+
+        // Looked at again now that the message is ours: it may have been sent, cancelled or taken since the first look.
+        if (await store.GetAsync(credentials.Address, id, cancellationToken).ConfigureAwait(false) is not { } current)
         {
-            _ = busy.TryRemove(item.Id, out _);
+            return CancelOutcome.NotFound;
         }
+
+        if (current.State is ScheduledState.Sending or ScheduledState.Cancelling)
+        {
+            return CancelOutcome.BeingSent;
+        }
+
+        item = current;
+        if (!await store.UpdateIfStateAsync(item with { State = ScheduledState.Cancelling }, item.State, CancellationToken.None).ConfigureAwait(false))
+        {
+            return await store.GetAsync(credentials.Address, id, cancellationToken).ConfigureAwait(false) is null ? CancelOutcome.NotFound : CancelOutcome.BeingSent;
+        }
+
+        if (!item.InDrafts && await store.ReadRawAsync(item.Id, cancellationToken).ConfigureAwait(false) is { } raw)
+        {
+            try
+            {
+                if (!await AppendDraftAsync(credentials, composer.AddHiddenRecipients(raw, item.Bcc), cancellationToken).ConfigureAwait(false))
+                {
+                    _ = await store.UpdateIfStateAsync(item, ScheduledState.Cancelling, CancellationToken.None).ConfigureAwait(false); // it stays as it was
+                    return CancelOutcome.NoDraftsFolder;
+                }
+            }
+            catch
+            {
+                _ = await store.UpdateIfStateAsync(item, ScheduledState.Cancelling, CancellationToken.None).ConfigureAwait(false);
+                throw;
+            }
+        }
+
+        _ = await store.RemoveAsync(credentials.Address, item.Id, CancellationToken.None).ConfigureAwait(false);
+        return CancelOutcome.Cancelled;
     }
 
     /// <summary>
@@ -202,15 +219,18 @@ public sealed partial class ScheduledMailService(
         var dealt = 0;
         foreach (var item in await store.ClaimedAsync(cancellationToken).ConfigureAwait(false))
         {
-            if (busy.ContainsKey(item.Id))
-            {
-                continue; // this process is working on it right now
-            }
-
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                await FailAsync(item, item.State == ScheduledState.Cancelling ? "cancel_interrupted" : "send_uncertain", credentials: null, cancellationToken).ConfigureAwait(false);
+                // Somebody works on it right now (this process or another): not ours to touch. Only a message nobody holds, and that is still in a
+                // taken state once it is ours, was left by a step that stopped.
+                await using var claim = await claims.TryClaimAsync(item.Id, cancellationToken).ConfigureAwait(false);
+                if (claim is null || await store.GetAsync(item.Mailbox, item.Id, cancellationToken).ConfigureAwait(false) is not { State: ScheduledState.Sending or ScheduledState.Cancelling } current)
+                {
+                    continue;
+                }
+
+                await FailAsync(current, current.State == ScheduledState.Cancelling ? "cancel_interrupted" : "send_uncertain", credentials: null, cancellationToken).ConfigureAwait(false);
                 dealt++;
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
@@ -244,8 +264,21 @@ public sealed partial class ScheduledMailService(
         return due.Count;
     }
 
-    private async Task SendOneAsync(ScheduledMail item, CancellationToken cancellationToken)
+    private async Task SendOneAsync(ScheduledMail due, CancellationToken cancellationToken)
     {
+        // Whoever holds the claim deals with the message; another instance (or a cancel) that holds it now means this round leaves it alone.
+        await using var claim = await claims.TryClaimAsync(due.Id, cancellationToken).ConfigureAwait(false);
+        if (claim is null)
+        {
+            return;
+        }
+
+        // Looked at again now that it is ours: the list was read before, and the message may have been sent, cancelled or taken since.
+        if (await store.GetAsync(due.Mailbox, due.Id, cancellationToken).ConfigureAwait(false) is not { State: ScheduledState.Pending } item || item.DueAt > time.GetUtcNow())
+        {
+            return;
+        }
+
         var raw = await store.ReadRawAsync(item.Id, cancellationToken).ConfigureAwait(false);
         if (raw is null)
         {
@@ -270,20 +303,12 @@ public sealed partial class ScheduledMailService(
         // The claim: written to disk BEFORE the mail is handed to the server. If the process dies between the server taking the mail and the
         // queue forgetting it, the next start finds "Sending" and keeps the message as uncertain instead of sending it a second time. It is
         // written only if the message still waits: one that was cancelled (or is being cancelled) meanwhile is not sent.
-        _ = busy.TryAdd(item.Id, 0);
-        try
+        if (!await store.UpdateIfStateAsync(item with { State = ScheduledState.Sending }, ScheduledState.Pending, CancellationToken.None).ConfigureAwait(false))
         {
-            if (!await store.UpdateIfStateAsync(item with { State = ScheduledState.Sending }, ScheduledState.Pending, CancellationToken.None).ConfigureAwait(false))
-            {
-                return;
-            }
+            return;
+        }
 
-            await HandOverAsync(item, raw, credentials, cancellationToken).ConfigureAwait(false);
-        }
-        finally
-        {
-            _ = busy.TryRemove(item.Id, out _);
-        }
+        await HandOverAsync(item, raw, credentials, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task HandOverAsync(ScheduledMail item, byte[] raw, MailCredentials credentials, CancellationToken cancellationToken)

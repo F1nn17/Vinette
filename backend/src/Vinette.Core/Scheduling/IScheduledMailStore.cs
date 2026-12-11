@@ -97,3 +97,24 @@ public interface IScheduledMailStore
     /// <summary>Removes the mail of a message and keeps its description (a failed one that was put in the drafts folder).</summary>
     Task DropRawAsync(string id, CancellationToken cancellationToken);
 }
+
+/// <summary>
+/// Who is working on a scheduled message right now (ADR-0009): a claim with a lease, kept where every instance can see it. Whoever holds the claim
+/// is the only one who sends, cancels, retries or rescues the message; the others stand aside. A holder that dies loses the claim when the lease
+/// runs out, so a message is never stuck, and nobody who finds a message in the state "being sent" without a live claim has to guess.
+/// </summary>
+public interface IScheduledMailClaims
+{
+    /// <summary>Takes the claim on a message; null if somebody else holds a live one. Dispose the result to give the claim back.</summary>
+    Task<IScheduledMailClaim?> TryClaimAsync(string id, CancellationToken cancellationToken);
+
+    /// <summary>Whether somebody (this process or another) holds a live claim on the message.</summary>
+    Task<bool> IsClaimedAsync(string id, CancellationToken cancellationToken);
+}
+
+/// <summary>A claim on one message. It is kept alive (renewed) while it is held; disposing gives it back, and only its holder can.</summary>
+public interface IScheduledMailClaim : IAsyncDisposable
+{
+    /// <summary>False once the lease could not be kept (another instance took the claim over): the holder is no longer the only one working on the message.</summary>
+    bool IsHeld { get; }
+}

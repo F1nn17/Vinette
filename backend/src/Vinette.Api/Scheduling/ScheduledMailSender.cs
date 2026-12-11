@@ -4,8 +4,8 @@ using Vinette.Api.Configuration;
 namespace Vinette.Api.Scheduling;
 
 /// <summary>
-/// Looks at the queue every <c>Scheduling:PollInterval</c> and sends the messages whose time has come. Runs on one instance only
-/// (<c>Scheduling:Enabled</c>): two senders would send a message twice. Looks at the start too, so that messages that came due while the
+/// Looks at the queue every <c>Scheduling:PollInterval</c> and sends the messages whose time has come. Runs on every instance where
+/// <c>Scheduling:Enabled</c> is on: each message is claimed with a lease before anyone touches it, so two senders do not send it twice (ADR-0009). Looks at the start too, so that messages that came due while the
 /// application was stopped go at once.
 /// </summary>
 public sealed partial class ScheduledMailSender(ScheduledMailService service, IOptions<SchedulingOptions> options, ILogger<ScheduledMailSender> logger) : BackgroundService

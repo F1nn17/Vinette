@@ -15,8 +15,9 @@ public sealed class SchedulingOptions : IValidatableObject
     public string? Path { get; set; }
 
     /// <summary>
-    /// Whether this instance sends the messages whose time has come. With several instances behind one address turn it on for exactly one:
-    /// two senders would send a message twice. Messages can be scheduled and cancelled through any instance either way.
+    /// Whether this instance sends the messages whose time has come. With several instances behind one address it may be on for all of them: a
+    /// message is claimed with a lease (<see cref="ClaimLease"/>) before it is touched, so it is sent once (ADR-0009). Messages can be scheduled and
+    /// cancelled through any instance either way.
     /// </summary>
     public bool Enabled { get; set; } = true;
 
@@ -38,6 +39,13 @@ public sealed class SchedulingOptions : IValidatableObject
 
     /// <summary>The pause between tries (default 5 minutes).</summary>
     public TimeSpan RetryEvery { get; set; } = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// How long a claim on a message lasts without being renewed (default 2 minutes). The instance that sends or cancels a message renews its claim at a
+    /// third of this; one that dies loses it when it runs out, and only then may another instance deal with what it left. The clocks of the instances
+    /// must agree to well within this (NTP).
+    /// </summary>
+    public TimeSpan ClaimLease { get; set; } = TimeSpan.FromMinutes(2);
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
@@ -64,6 +72,11 @@ public sealed class SchedulingOptions : IValidatableObject
         if (RetryFor < TimeSpan.Zero || RetryFor > TimeSpan.FromDays(1))
         {
             yield return new ValidationResult("RetryFor must be between zero and 1 day.", [nameof(RetryFor)]);
+        }
+
+        if (ClaimLease < TimeSpan.FromSeconds(15) || ClaimLease > TimeSpan.FromHours(1))
+        {
+            yield return new ValidationResult("ClaimLease must be between 15 seconds and 1 hour.", [nameof(ClaimLease)]);
         }
 
         if (RetryEvery < TimeSpan.FromSeconds(10) || RetryEvery > TimeSpan.FromHours(6))
