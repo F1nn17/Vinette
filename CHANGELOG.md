@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-11
+
 ### Security
 - A mail whose HTML the cleaner's library cannot read (for example a `<link rel=import>` with an address that is no address) no longer makes opening the message fail with an error: such a mail is refused like one that is too deep, and nothing of it reaches the page.
 - CI now scans the whole git history for committed secrets (gitleaks, pinned by version and checksum) on every push and pull request.
