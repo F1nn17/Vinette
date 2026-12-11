@@ -9,6 +9,7 @@ public static class SchedulingServices
     {
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<IScheduledMailStore, FileScheduledMailStore>();
+        services.AddSingleton<IScheduledMailClaims, FileScheduledMailClaims>();
         services.AddSingleton<ScheduledMailService>();
         services.AddHostedService<ScheduledMailSender>();
         return services;

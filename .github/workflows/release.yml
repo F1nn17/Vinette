@@ -8,8 +8,33 @@ permissions:
   contents: read
 
 jobs:
+  # Nothing is built or published before this passes (VIN-169): the tag must be on a commit of main, and CI (with the integration and end-to-end
+  # tests) and CodeQL must have finished successfully for exactly that commit. It waits for a run that is still going.
+  gate:
+    name: CI and CodeQL passed for this commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+
+      - name: Wait for the checks of this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release-gate.mjs
+
   check:
     name: make check
+    needs: gate
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

@@ -93,7 +93,18 @@ public sealed partial class MessageHtmlSanitizer : IMessageHtmlSanitizer
         var blocked = 0;
         var external = new List<string>();
         var sanitizer = Build(() => blocked++, resolveContentId, resolveExternalImage, external);
-        var clean = sanitizer.Sanitize(input);
+        string clean;
+        try
+        {
+            clean = sanitizer.Sanitize(input);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            // The HTML library can throw on markup it cannot make sense of (an address in <link rel=import> that is no address, found by the damaged-input
+            // test). A mail that makes the cleaner throw would be a mail nobody can open, and nothing of it may reach the page: it is refused, as a too deep one is.
+            return new SanitizedHtml(string.Empty, 0, truncated, true);
+        }
+
         clean = DropActiveStyleParts(clean, () => blocked++);
         return new SanitizedHtml(clean, blocked, truncated, false, external);
     }
@@ -148,7 +159,14 @@ public sealed partial class MessageHtmlSanitizer : IMessageHtmlSanitizer
                 }
             }
         };
-        return new SanitizedHtml(sanitizer.Sanitize(input), 0, truncated, false);
+        try
+        {
+            return new SanitizedHtml(sanitizer.Sanitize(input), 0, truncated, false);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            return new SanitizedHtml(string.Empty, 0, truncated, true); // as above: refused, never an error
+        }
     }
 
     private static HtmlSanitizer Build(Action blockedExternal, Func<string, string?>? resolveContentId, Func<string, string?>? resolveExternalImage, List<string> externalImages)
