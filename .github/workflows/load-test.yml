@@ -1,0 +1,88 @@
+name: Load test
+
+# Run by hand (VIN-176, ADR-0013): it is long and noisy, so it is not part of CI. It starts the dev mail server (Dovecot) and the application on this
+# machine, runs the load test program against it and keeps the summary. The numbers show our gateway on a small runner, not a production mail server.
+on:
+  workflow_dispatch:
+    inputs:
+      users:
+        description: Virtual users (they share the two dev mailboxes)
+        default: "20"
+      duration:
+        description: Seconds of load after the ramp-up
+        default: "120"
+
+permissions:
+  contents: read
+
+jobs:
+  load:
+    name: Load test (one instance, dev mail)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          global-json-file: backend/global.json
+
+      - name: Start the dev mail server and load the test mail
+        run: |
+          make dev-mail
+          make seed
+
+      - name: Build
+        working-directory: backend
+        run: dotnet build src/Vinette.Api -c Release && dotnet build tests/Vinette.LoadTest -c Release
+
+      - name: Start the application
+        working-directory: backend
+        env:
+          ASPNETCORE_URLS: http://localhost:5080
+          ASPNETCORE_ENVIRONMENT: Development
+          VINETTE_Imap__Host: localhost
+          VINETTE_Imap__Port: "3993"
+          VINETTE_Imap__Security: Tls
+          VINETTE_Imap__AllowInvalidCertificate: "true"
+          VINETTE_Smtp__Host: localhost
+          VINETTE_Smtp__Port: "3587"
+          VINETTE_Smtp__Security: StartTls
+          VINETTE_Smtp__AllowInvalidCertificate: "true"
+          # Many virtual users share two mailboxes: the limits that guard one person are raised, the connection limit per mailbox too.
+          VINETTE_Imap__MaxConnectionsPerUser: "40"
+          VINETTE_Security__LoginRateLimit__MaxFailuresPerIp: "10000"
+          VINETTE_Security__LoginRateLimit__MaxAttemptsPerMinutePerIp: "10000"
+          VINETTE_Security__SendRateLimit__MessagesPerHour: "0"
+          VINETTE_Security__SendRateLimit__RecipientsPerHour: "0"
+          VINETTE_Security__SendRateLimit__MessagesPerDay: "0"
+          VINETTE_Security__SendRateLimit__RecipientsPerDay: "0"
+          VINETTE_Scheduling__MaxPerMailbox: "1000"
+        run: |
+          dotnet run --no-build -c Release --project src/Vinette.Api > "$RUNNER_TEMP/app.log" 2>&1 &
+          for _ in $(seq 1 30); do curl -fs http://localhost:5080/api/v1/health && break; sleep 2; done
+
+      - name: Run the load test
+        working-directory: backend
+        env:
+          USERS: ${{ inputs.users }}
+          DURATION: ${{ inputs.duration }}
+        run: |
+          dotnet run --no-build -c Release --project tests/Vinette.LoadTest -- \
+            --url http://localhost:5080 --users "$USERS" --duration "$DURATION" \
+            --out "$RUNNER_TEMP/load-summary.json"
+
+      - name: Keep the summary
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: load-test-summary
+          path: ${{ runner.temp }}/load-summary.json
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Show the log of the application when something failed
+        if: failure()
+        run: tail -n 200 "$RUNNER_TEMP/app.log" || true

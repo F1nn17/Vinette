@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Load test of a running Vinette (ADR-0013): a plain console program on HttpClient and WebSocket, no packages. Not shipped, not in Vinette.sln. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>Vinette.LoadTest</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Vinette.Api.Tests" />
+  </ItemGroup>
+</Project>

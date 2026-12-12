@@ -14,6 +14,7 @@ VERSION  ?= $(shell sed -n 's:.*<VersionPrefix>\(.*\)</VersionPrefix>.*:\1:p' $(
 # Python 3 is needed only for `make seed`.
 PYTHON ?= $(shell command -v python3 2>/dev/null || command -v python 2>/dev/null)
 SEED_ARGS ?=
+LOAD_ARGS ?=
 
 # pnpm is pinned by "packageManager" in frontend/package.json and resolved through corepack.
 export COREPACK_ENABLE_DOWNLOAD_PROMPT := 0
@@ -21,7 +22,7 @@ DOTNET := cd $(BACKEND) && dotnet
 PNPM := cd $(FRONTEND) && corepack pnpm
 
 .DEFAULT_GOAL := help
-.PHONY: help setup dev dev-backend dev-frontend dev-mail dev-mail-check dev-mail-down seed seed-reset build test test-integration e2e lint check-version check-bundle check-licenses third-party-licenses format check api-types docker scan-image package clean
+.PHONY: help setup dev dev-backend dev-frontend dev-mail dev-mail-check dev-mail-down seed seed-reset load-test build test test-integration e2e lint check-version check-bundle check-licenses third-party-licenses format check api-types docker scan-image package clean
 
 help: ## Show available targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -72,6 +73,9 @@ test-integration: ## Run backend integration tests against a real Dovecot in Doc
 	$(DOTNET) test --project tests/Vinette.Mail.Tests --no-restore -- --filter-trait "Category=Integration" & mail=$$!; \
 	$(DOTNET) test --project tests/Vinette.Api.Tests --no-restore -- --filter-trait "Category=Integration" & api=$$!; \
 	wait $$mail || status=1; wait $$api || status=1; exit $$status
+
+load-test: ## Load test of a running Vinette (LOAD_ARGS="--users 50 --duration 120"; see docs/performance.md)
+	$(DOTNET) run --project tests/Vinette.LoadTest -c Release -- $(LOAD_ARGS)
 
 e2e: ## Run Playwright e2e tests against the running app (starts backend + frontend; E2E_MAIL=0 skips the dev mail server)
 ifneq ($(E2E_MAIL),0)
