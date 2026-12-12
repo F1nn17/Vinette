@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Scheduled messages with several instances: a claim that is given back is now kept as a spent file instead of being deleted, so the claim numbers of a message only grow, and an instance that stalled for longer than the lease (a paused process, a frozen node) can no longer let a third instance in beside the one that took over. An instance asks whether it still holds the message right before every write and before it hands the mail to the mail server; one that lost it writes nothing and sends nothing (the instance that took over keeps the message as uncertain). The claim files of messages that were sent, cancelled or removed are cleaned up.
+
 ## [0.1.3] - 2026-12-11
 
 ### Security
