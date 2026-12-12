@@ -4,9 +4,11 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Vinette.Api.Configuration;
+using Vinette.Api.Oidc;
 using Vinette.Api.Scheduling;
 using Vinette.Core.Mail;
 using Vinette.Core.Scheduling;
+using Vinette.Core.Sessions;
 using Vinette.Mail;
 
 namespace Vinette.Api.Tests;
@@ -73,6 +75,25 @@ public sealed class ScheduledMailServiceTests : IDisposable
             Sent.Add((credentials, message));
             AfterTaken?.Invoke();
             return Task.FromResult(new SendOutcome(message, SentCopyOutcome.Saved, null));
+        }
+    }
+
+    /// <summary>The identity provider's token endpoint as a script.</summary>
+    private sealed class FakeOidc : IOidcTokenClient
+    {
+        public List<string> Asked { get; } = [];
+
+        public Exception? Fail { get; set; }
+
+        /// <summary>The refresh token the provider gives back (it replaces the one used); null: the same one is kept.</summary>
+        public string? Rotated { get; set; }
+
+        public Task<OAuthTokens> RefreshAsync(string refreshToken, DateTimeOffset? knownRefreshValidUntil, CancellationToken cancellationToken)
+        {
+            Asked.Add(refreshToken);
+            return Fail is not null
+                ? throw Fail
+                : Task.FromResult(new OAuthTokens("access-" + Asked.Count, Rotated ?? refreshToken, Now.AddMinutes(5), null));
         }
     }
 
@@ -160,7 +181,7 @@ public sealed class ScheduledMailServiceTests : IDisposable
 
     private FileScheduledMailStore NewStore() => new(Microsoft.Extensions.Options.Options.Create(new SchedulingOptions { Path = directory }));
 
-    private ScheduledMailService Service(FileScheduledMailStore? store = null, IDataProtectionProvider? provider = null, SchedulingOptions? options = null, IScheduledMailClaims? claims = null) =>
+    private ScheduledMailService Service(FileScheduledMailStore? store = null, IDataProtectionProvider? provider = null, SchedulingOptions? options = null, IScheduledMailClaims? claims = null, IOidcTokenClient? oidc = null) =>
         new(
             store ?? NewStore(),
             new MimeMessageComposer(clock),
@@ -171,7 +192,8 @@ public sealed class ScheduledMailServiceTests : IDisposable
             Microsoft.Extensions.Options.Options.Create(options ?? Options),
             NullLogger<ScheduledMailService>.Instance,
             clock,
-            scheduledClaims: claims);
+            scheduledClaims: claims,
+            oidcTokens: oidc);
 
     /// <summary>Claims kept in files of the queue's directory, as two instances that share the volume would have them.</summary>
     private FileScheduledMailClaims FileClaims() => new(Microsoft.Extensions.Options.Options.Create(new SchedulingOptions { Path = directory }), clock);
@@ -1093,5 +1115,121 @@ public sealed class ScheduledMailServiceTests : IDisposable
         Assert.Equal(CancelOutcome.Cancelled, await service.CancelAsync(Credentials, item.Id, Token));
 
         Assert.Empty(Directory.GetFiles(directory, item.Id + ".claim.*"));
+    }
+
+    // ---- the sign-in through the organization (VIN-175, ADR-0012): the queue keeps the refresh token, not a password ----
+
+    private static MailCredentials Sso(DateTimeOffset? refreshValidUntil = null, string? refreshToken = "refresh-secret") =>
+        new("session-sso", "me@vinette.test", "access-now-secret", null, MailAuthKind.OAuth, refreshToken, refreshValidUntil ?? Now.AddHours(8));
+
+    [Fact]
+    public async Task With_Single_Sign_On_The_Refresh_Token_Waits_In_The_Queue_And_A_Fresh_Access_Token_Is_Asked_For_At_The_Time()
+    {
+        var oidc = new FakeOidc();
+        var service = Service(oidc: oidc);
+        var item = await service.ScheduleAsync(Sso(), Message(), Now.AddHours(2), Token);
+
+        var files = AllFiles();
+        Assert.True(item.OAuth);
+        Assert.DoesNotContain("refresh-secret", files, StringComparison.Ordinal); // encrypted, like a password
+        Assert.DoesNotContain("access-now-secret", files, StringComparison.Ordinal); // the access token of now would be dead by then: it is not kept
+        Assert.Empty(oidc.Asked);
+
+        clock.Utc = Now.AddHours(2).AddMinutes(1);
+        _ = await service.SendDueAsync(Token);
+
+        Assert.Equal(["refresh-secret"], oidc.Asked);
+        var (credentials, _) = Assert.Single(outgoing.Sent);
+        Assert.Equal((MailAuthKind.OAuth, "access-1", "me@vinette.test"), (credentials.Kind, credentials.Password, credentials.Address));
+    }
+
+    [Fact]
+    public async Task With_Single_Sign_On_A_Message_Cannot_Wait_Longer_Than_The_Refresh_Token_Lives()
+    {
+        var refreshLives = Now.AddHours(3);
+
+        var ok = await Service().ScheduleAsync(Sso(refreshLives), Message(), Now.AddHours(2), Token);
+        var late = await Assert.ThrowsAsync<ScheduleRefusedException>(() => Service().ScheduleAsync(Sso(refreshLives), Message(), Now.AddHours(4), Token));
+
+        Assert.Equal(ScheduleRefusal.TooLate, late.Reason);
+        Assert.NotNull(ok);
+        Assert.Single(await NewStore().ListAsync(Credentials.Address, Token));
+    }
+
+    [Fact]
+    public async Task With_Single_Sign_On_And_No_Refresh_Token_Nothing_Can_Wait()
+    {
+        var refused = await Assert.ThrowsAsync<ScheduleRefusedException>(() => Service().ScheduleAsync(Sso(refreshToken: null), Message(), Now.AddMinutes(10), Token));
+
+        Assert.Equal(ScheduleRefusal.TooLate, refused.Reason);
+    }
+
+    [Fact]
+    public async Task A_Refresh_Token_The_Provider_Refuses_Puts_The_Message_Among_The_Drafts_Not_On_The_Way()
+    {
+        var oidc = new FakeOidc { Fail = new TokenRefreshRejectedException("invalid_grant") };
+        var service = Service(oidc: oidc);
+        var item = await service.ScheduleAsync(Sso(), Message(), Now.AddHours(1), Token);
+
+        clock.Utc = Now.AddHours(1).AddMinutes(1);
+        _ = await service.SendDueAsync(Token);
+
+        Assert.Empty(outgoing.Sent);
+        var note = (await NewStore().GetAsync(Credentials.Address, item.Id, Token))!;
+        Assert.Equal((ScheduledState.Failed, "session_revoked", null), (note.State, note.Problem, note.ProtectedPassword));
+        Assert.NotNull(await NewStore().ReadRawAsync(item.Id, Token)); // nothing is lost: it is put in the drafts when the person signs in again
+    }
+
+    [Fact]
+    public async Task A_Provider_That_Is_Away_Is_Waited_For_And_The_Message_Goes_When_It_Is_Back()
+    {
+        var oidc = new FakeOidc { Fail = new IdentityProviderUnavailableException("down") };
+        var service = Service(oidc: oidc);
+        var item = await service.ScheduleAsync(Sso(), Message(), Now.AddHours(1), Token);
+
+        clock.Utc = Now.AddHours(1).AddMinutes(1);
+        _ = await service.SendDueAsync(Token);
+        var waiting = (await NewStore().GetAsync(Credentials.Address, item.Id, Token))!;
+
+        Assert.Equal((ScheduledState.Pending, 1), (waiting.State, waiting.Attempts));
+        Assert.Empty(outgoing.Sent);
+
+        oidc.Fail = null;
+        clock.Utc += Options.RetryEvery + TimeSpan.FromSeconds(1);
+        _ = await service.SendDueAsync(Token);
+
+        _ = Assert.Single(outgoing.Sent);
+    }
+
+    [Fact]
+    public async Task A_Refresh_Token_The_Provider_Replaced_Is_The_One_Used_For_The_Next_Try()
+    {
+        var oidc = new FakeOidc { Rotated = "refresh-2" };
+        var service = Service(oidc: oidc);
+        var item = await service.ScheduleAsync(Sso(), Message(), Now.AddHours(1), Token);
+        outgoing.Fail = new MailUnavailableException("down"); // the first try gets as far as the mail server, which is away
+
+        clock.Utc = Now.AddHours(1).AddMinutes(1);
+        _ = await service.SendDueAsync(Token);
+        outgoing.Fail = null;
+        clock.Utc += Options.RetryEvery + TimeSpan.FromSeconds(1);
+        _ = await service.SendDueAsync(Token);
+
+        Assert.Equal(["refresh-secret", "refresh-2"], oidc.Asked); // the old one may be dead by now
+        _ = Assert.Single(outgoing.Sent);
+        Assert.DoesNotContain("refresh-2", AllFiles(), StringComparison.Ordinal);
+        Assert.Null(await NewStore().GetAsync(Credentials.Address, item.Id, Token));
+    }
+
+    [Fact]
+    public async Task A_Queued_Message_Of_The_Sso_Mode_Is_Failed_Not_Sent_When_The_Installation_Signs_In_By_Password_Again()
+    {
+        var item = await Service(oidc: new FakeOidc()).ScheduleAsync(Sso(), Message(), Now.AddHours(1), Token);
+
+        clock.Utc = Now.AddHours(1).AddMinutes(1);
+        _ = await Service(oidc: null).SendDueAsync(Token); // another start, without the provider
+
+        Assert.Empty(outgoing.Sent);
+        Assert.Equal("session_revoked", (await NewStore().GetAsync(Credentials.Address, item.Id, Token))!.Problem);
     }
 }

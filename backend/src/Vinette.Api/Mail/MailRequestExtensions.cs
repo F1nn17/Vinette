@@ -13,6 +13,6 @@ public static class MailRequestExtensions
     public static MailCredentials GetMailCredentials(this HttpContext context, SessionService sessions)
     {
         var session = context.GetSession() ?? throw new InvalidOperationException("The request has no session; the endpoint must require authentication.");
-        return new MailCredentials(session.Id, session.Address, sessions.RevealPassword(session), session.ClientIp);
+        return sessions.ToMailCredentials(session);
     }
 }

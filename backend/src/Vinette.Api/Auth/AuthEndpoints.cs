@@ -1,7 +1,9 @@
 using System.Security.Claims;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Options;
 using Vinette.Api.Configuration;
 using Vinette.Api.Errors;
+using Vinette.Api.Oidc;
 using Vinette.Api.Security;
 using Vinette.Api.Sessions;
 using Vinette.Api.SharedState;
@@ -23,6 +25,19 @@ public static partial class AuthEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized);
 
         var auth = api.MapGroup("/auth").WithTags("Auth");
+
+        auth.MapGet("/config", GetConfig)
+            .AllowAnonymous()
+            .WithName("GetAuthConfig")
+            .Produces<AuthConfigResponse>();
+
+        auth.MapGet("/oidc/start", StartOidcAsync)
+            .AllowAnonymous()
+            .RequireRateLimiting(LoginRateLimiting.PolicyName)
+            .WithName("StartOidcLogin")
+            .Produces(StatusCodes.Status302Found)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
         auth.MapPost("/login", LoginAsync)
             .AllowAnonymous()
@@ -47,6 +62,20 @@ public static partial class AuthEndpoints
         return api;
     }
 
+    private static AuthConfigResponse GetConfig(IOptions<AuthOptions> auth) =>
+        auth.Value.Mode == AuthMode.Oidc
+            ? new AuthConfigResponse("oidc", string.IsNullOrWhiteSpace(auth.Value.Oidc.DisplayName) ? null : auth.Value.Oidc.DisplayName.Trim())
+            : new AuthConfigResponse("password", null);
+
+    /// <summary>Sends the browser to the identity provider (SSO mode). A top-level navigation: the sign-in is not an API call, so there is no body and no CSRF token.</summary>
+    private static IResult StartOidcAsync(IOptions<AuthOptions> auth) =>
+        auth.Value.Mode == AuthMode.Oidc
+            ? Results.Challenge(new AuthenticationProperties { RedirectUri = "/" }, [OidcServices.Scheme])
+            : Results.Problem(
+                statusCode: StatusCodes.Status404NotFound,
+                title: "Sign-in through the organization is not enabled.",
+                extensions: new Dictionary<string, object?> { ["code"] = ErrorCodes.LoginMethodDisabled });
+
     private static async Task<IResult> LoginAsync(
         LoginRequestBody body,
         HttpContext http,
@@ -55,10 +84,20 @@ public static partial class AuthEndpoints
         SessionService sessions,
         IMailGateway mail,
         IOptions<SessionLifetimeOptions> sessionOptions,
+        IOptions<AuthOptions> auth,
         TimeProvider time,
         ILoggerFactory loggerFactory,
         CancellationToken cancellationToken)
     {
+        if (auth.Value.Mode != AuthMode.Password)
+        {
+            // Where people sign in through the organization there is no password to type: the mail server would be asked for a password it does not use.
+            return Results.Problem(
+                statusCode: StatusCodes.Status404NotFound,
+                title: "Signing in with a password is not enabled.",
+                extensions: new Dictionary<string, object?> { ["code"] = ErrorCodes.LoginMethodDisabled });
+        }
+
         var logger = loggerFactory.CreateLogger("Vinette.Api.Auth");
         var address = body.Address.Trim();
         var clientIp = http.Connection.RemoteIpAddress?.ToString();

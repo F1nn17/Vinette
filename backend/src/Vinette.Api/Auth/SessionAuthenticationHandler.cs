@@ -3,7 +3,9 @@ using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Options;
+using Vinette.Api.Configuration;
 using Vinette.Api.Errors;
+using Vinette.Api.Oidc;
 using Vinette.Api.Sessions;
 using Vinette.Core.Sessions;
 
@@ -22,10 +24,16 @@ public static class SessionAuth
     internal static void SetSession(HttpContext context, Session session) => context.Items[SessionItemKey] = session;
 
     /// <summary>Cookie-session authentication; every endpoint requires it unless marked AllowAnonymous.</summary>
-    public static IServiceCollection AddVinetteAuthentication(this IServiceCollection services)
+    public static IServiceCollection AddVinetteAuthentication(this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddAuthentication(Scheme)
+        var builder = services.AddAuthentication(Scheme)
             .AddScheme<AuthenticationSchemeOptions, SessionAuthenticationHandler>(Scheme, configureOptions: null);
+
+        // The identity provider's scheme exists only in the SSO mode: a handler that is always there would answer for its paths and fail to start without settings.
+        if (Oidc.OidcServices.ReadOptions(configuration).Mode == AuthMode.Oidc)
+        {
+            _ = builder.AddVinetteOidc(Oidc.OidcServices.ReadOptions(configuration));
+        }
 
         services.AddAuthorization(options =>
             options.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
@@ -42,12 +50,19 @@ public sealed class SessionAuthenticationHandler(
     ILoggerFactory logger,
     UrlEncoder encoder,
     SessionService sessions,
-    IProblemDetailsService problemDetails)
+    IProblemDetailsService problemDetails,
+    OidcSessionRefresher? refresher = null)
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
         var session = await sessions.GetValidAsync(SessionCookie.Read(Request), Context.RequestAborted);
+        if (session is not null && refresher is not null)
+        {
+            // SSO mode: the access token the mail connection will be opened with is made fresh here, before anything reads it.
+            session = await refresher.EnsureFreshAsync(session, Context.RequestAborted);
+        }
+
         if (session is null)
         {
             return AuthenticateResult.NoResult();

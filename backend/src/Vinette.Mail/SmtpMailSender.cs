@@ -67,7 +67,7 @@ public sealed class SmtpMailSender(SmtpConnectionSettings settings) : IMailSende
             await client.ConnectAsync(settings.Host, settings.Port, ToSocketOptions(settings.Security), timeout.Token).ConfigureAwait(false);
             if (client.Capabilities.Contains(SmtpCapability.Authentication))
             {
-                await client.AuthenticateAsync(credentials.Address, credentials.Password, timeout.Token).ConfigureAwait(false);
+                await MailAuthentication.AuthenticateAsync(client, credentials, timeout.Token).ConfigureAwait(false);
             }
 
             handedOver = true;

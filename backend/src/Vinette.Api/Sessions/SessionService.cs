@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Options;
 using Vinette.Api.Configuration;
+using Vinette.Core.Mail;
 using Vinette.Core.Sessions;
 
 namespace Vinette.Api.Sessions;
@@ -15,22 +16,38 @@ public sealed class SessionService(
     IOptions<Configuration.SessionLifetimeOptions> options,
     TimeProvider time)
 {
-    public async Task<Session> CreateAsync(
+    public Task<Session> CreateAsync(
         string address,
         string password,
         bool rememberMe,
         string? clientIp,
+        CancellationToken cancellationToken) =>
+        AddAsync(address, protector.Protect(password), SessionSecretKind.Password, rememberMe, clientIp, cancellationToken);
+
+    /// <summary>A session of the SSO mode: it keeps the tokens of the identity provider (encrypted) in place of a password.</summary>
+    public Task<Session> CreateAsync(
+        string address,
+        OAuthTokens tokens,
+        bool rememberMe,
+        string? clientIp,
         CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(tokens);
+        return AddAsync(address, protector.Protect(tokens.Serialize()), SessionSecretKind.OAuth, rememberMe, clientIp, cancellationToken);
+    }
+
+    private async Task<Session> AddAsync(string address, ReadOnlyMemory<byte> secret, SessionSecretKind kind, bool rememberMe, string? clientIp, CancellationToken cancellationToken)
     {
         var now = time.GetUtcNow();
         var session = new Session(
             SessionId.Create(),
             address,
-            protector.Protect(password),
+            secret,
             CreatedAt: now,
             LastSeenAt: now,
             rememberMe,
-            clientIp);
+            clientIp,
+            kind);
 
         await store.AddAsync(session, cancellationToken);
         return session;
@@ -79,11 +96,47 @@ public sealed class SessionService(
         return session is null || IsExpired(session, time.GetUtcNow()) ? null : session;
     }
 
-    /// <summary>The mailbox password in clear text, for opening a mail server connection. Never log or return it.</summary>
+    /// <summary>
+    /// The secret the mail server is shown, in clear text, for opening a connection: the mailbox password, or the access token of an SSO session.
+    /// Never log or return it.
+    /// </summary>
     public string RevealPassword(Session session)
     {
         ArgumentNullException.ThrowIfNull(session);
-        return protector.Unprotect(session.ProtectedPassword);
+        return session.Kind == SessionSecretKind.OAuth ? RevealTokens(session).AccessToken : protector.Unprotect(session.ProtectedPassword);
+    }
+
+    /// <summary>The tokens of an SSO session, in clear text. Never log or return them.</summary>
+    /// <exception cref="System.Security.Cryptography.CryptographicException">The keys are gone.</exception>
+    /// <exception cref="FormatException">The data is damaged.</exception>
+    public OAuthTokens RevealTokens(Session session)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        return OAuthTokens.Parse(protector.Unprotect(session.ProtectedPassword));
+    }
+
+    /// <summary>What a mail connection is opened with for this session (the password, or the SSO tokens).</summary>
+    public MailCredentials ToMailCredentials(Session session)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        if (session.Kind != SessionSecretKind.OAuth)
+        {
+            return new MailCredentials(session.Id, session.Address, RevealPassword(session), session.ClientIp);
+        }
+
+        var tokens = RevealTokens(session);
+        return new MailCredentials(session.Id, session.Address, tokens.AccessToken, session.ClientIp, MailAuthKind.OAuth, tokens.RefreshToken, tokens.RefreshValidUntil);
+    }
+
+    /// <summary>Keeps refreshed tokens in the session; false when the session is gone.</summary>
+    public async Task<Session?> ReplaceTokensAsync(Session session, OAuthTokens tokens, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(tokens);
+        var secret = protector.Protect(tokens.Serialize());
+        return await store.ReplaceSecretAsync(session.Id, secret, cancellationToken)
+            ? session with { ProtectedPassword = secret }
+            : null;
     }
 
     /// <summary>

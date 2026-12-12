@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using Microsoft.AspNetCore.SignalR;
 using Vinette.Api.Auth;
+using Vinette.Api.Oidc;
 using Vinette.Api.Sessions;
 using Vinette.Core.Mail;
 
@@ -45,7 +46,8 @@ public sealed partial class MailHubConnections(
     IHubContext<MailHub> hub,
     SessionService sessions,
     ILogger<MailHubConnections> logger,
-    TimeSpan? sessionCheckInterval = null)
+    TimeSpan? sessionCheckInterval = null,
+    OidcSessionRefresher? refresher = null)
 {
     private readonly TimeSpan checkEvery = sessionCheckInterval ?? TimeSpan.FromSeconds(30);
     private readonly ConcurrentDictionary<string, Entry> open = new(StringComparer.Ordinal);
@@ -63,7 +65,20 @@ public sealed partial class MailHubConnections(
             async cancellationToken =>
             {
                 var session = await sessions.PeekAsync(sessionId, cancellationToken).ConfigureAwait(false);
-                return session is null ? null : new MailCredentials(session.Id, session.Address, sessions.RevealPassword(session), session.ClientIp);
+                if (session is not null && refresher is not null)
+                {
+                    try
+                    {
+                        // SSO mode: the connection is opened with an access token that has not run out.
+                        session = await refresher.EnsureFreshAsync(session, cancellationToken).ConfigureAwait(false);
+                    }
+                    catch (IdentityProviderUnavailableException)
+                    {
+                        // The provider is away: try the token we have; if it has run out the mail server says so and the listener is let go.
+                    }
+                }
+
+                return session is null ? null : sessions.ToMailCredentials(session);
             },
             change => new ValueTask(hub.Clients.Client(connectionId).SendAsync(MailHub.EventMethod, MailEventMapping.ToDto(change), stop.Token)));
         var entry = new Entry(subscription, stop);

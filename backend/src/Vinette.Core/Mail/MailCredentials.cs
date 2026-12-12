@@ -1,11 +1,31 @@
 namespace Vinette.Core.Mail;
 
+/// <summary>How the mail server is shown who the user is.</summary>
+public enum MailAuthKind
+{
+    /// <summary>Address and password (LOGIN, PLAIN).</summary>
+    Password,
+
+    /// <summary>The access token of the identity provider (OAUTHBEARER, or XOAUTH2 when the server has no other).</summary>
+    OAuth,
+}
+
 /// <summary>
 /// What is needed to act on a mailbox on behalf of a signed-in user. <see cref="SessionId"/> ties the mail connection
 /// to the web session; <see cref="ClientIp"/> is the client address at sign-in, passed to the mail server for its logs.
-/// The password is the decrypted one and must not outlive the call (never logged, see <see cref="ToString"/>).
+/// <see cref="Password"/> is the secret the server is shown: the decrypted password, or the access token when <see cref="Kind"/> is
+/// <see cref="MailAuthKind.OAuth"/>. It must not outlive the call (never logged, see <see cref="ToString"/>).
 /// </summary>
-public sealed record MailCredentials(string SessionId, string Address, string Password, string? ClientIp = null)
+/// <param name="RefreshToken">SSO mode: what a new access token is asked with, for work that outlives the access token (a scheduled message).</param>
+/// <param name="RefreshValidUntil">SSO mode: when the refresh token is known to stop working; null when unknown.</param>
+public sealed record MailCredentials(
+    string SessionId,
+    string Address,
+    string Password,
+    string? ClientIp = null,
+    MailAuthKind Kind = MailAuthKind.Password,
+    string? RefreshToken = null,
+    DateTimeOffset? RefreshValidUntil = null)
 {
     /// <summary>Redacted: the session id is a bearer secret and the generated ToString of a record would print the password.</summary>
     public override string ToString() => $"MailCredentials {{ Address = {Address}, SessionId = ***, Password = *** }}";

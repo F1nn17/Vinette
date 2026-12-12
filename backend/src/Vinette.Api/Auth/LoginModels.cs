@@ -19,5 +19,10 @@ public sealed record LoginRequestBody
 /// <summary>The signed-in mailbox.</summary>
 public sealed record LoginResponse(string Address);
 
+/// <summary>How people sign in here (<c>GET /api/v1/auth/config</c>): the sign-in screen shows the password form or the button of the organization.</summary>
+/// <param name="Mode"><c>password</c> or <c>oidc</c>.</param>
+/// <param name="DisplayName">The name of the organization's sign-in (<c>oidc</c> only); null when none is set.</param>
+public sealed record AuthConfigResponse(string Mode, string? DisplayName);
+
 /// <summary>The current user, as returned by <c>GET /api/v1/me</c>.</summary>
 public sealed record MeResponse(string Address);

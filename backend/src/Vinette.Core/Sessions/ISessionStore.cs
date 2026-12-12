@@ -13,6 +13,9 @@ public interface ISessionStore
     /// <summary>Updates <see cref="Session.LastSeenAt"/>. Returns false when the session does not exist.</summary>
     Task<bool> TouchAsync(string sessionId, DateTimeOffset seenAt, CancellationToken cancellationToken);
 
+    /// <summary>Replaces what the session keeps (new tokens after a refresh). Returns false when the session does not exist.</summary>
+    Task<bool> ReplaceSecretAsync(string sessionId, ReadOnlyMemory<byte> protectedSecret, CancellationToken cancellationToken);
+
     /// <summary>Returns false when the session did not exist.</summary>
     Task<bool> RemoveAsync(string sessionId, CancellationToken cancellationToken);
 

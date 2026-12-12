@@ -46,6 +46,36 @@ public sealed class RedisSessionStoreTests : IAsyncLifetime
         new(id, address, Blob, Start, seen ?? Start, RememberMe: true, ClientIp: "203.0.113.5");
 
     [Fact]
+    public async Task The_Kind_Of_What_A_Session_Keeps_Is_Stored_And_A_Session_Without_One_Is_A_Password()
+    {
+        await store.AddAsync(NewSession("sso-session-id") with { Kind = SessionSecretKind.OAuth }, Token);
+        await store.AddAsync(NewSession("password-session-id", "bob@vinette.test"), Token);
+
+        Assert.Equal(SessionSecretKind.OAuth, (await store.GetAsync("sso-session-id", Token))!.Kind);
+        Assert.Equal(SessionSecretKind.Password, (await store.GetAsync("password-session-id", Token))!.Kind);
+
+        // A session written before the SSO mode existed has no such field: it must still be read, as a password.
+        var key = (RedisKey)$"{prefix}session:{RedisSessionStore.Digest("password-session-id")}";
+        await connection.GetDatabase().HashDeleteAsync(key, "kind");
+        Assert.Equal(SessionSecretKind.Password, (await store.GetAsync("password-session-id", Token))!.Kind);
+    }
+
+    [Fact]
+    public async Task New_Tokens_Replace_The_Secret_Of_A_Session_That_Exists_And_Create_Nothing_Otherwise()
+    {
+        await store.AddAsync(NewSession("replaced-session-id") with { Kind = SessionSecretKind.OAuth }, Token);
+
+        var replaced = await store.ReplaceSecretAsync("replaced-session-id", new byte[] { 9, 8, 7 }, Token);
+        var absent = await store.ReplaceSecretAsync("never-existed-session-id", new byte[] { 9 }, Token);
+
+        Assert.True(replaced);
+        Assert.False(absent);
+        Assert.Equal(new byte[] { 9, 8, 7 }, (await store.GetAsync("replaced-session-id", Token))!.ProtectedPassword.ToArray());
+        Assert.Null(await store.GetAsync("never-existed-session-id", Token));
+        Assert.Equal(SessionSecretKind.OAuth, (await store.GetAsync("replaced-session-id", Token))!.Kind);
+    }
+
+    [Fact]
     public async Task A_Stored_Session_Is_Read_Back_Unchanged()
     {
         await store.AddAsync(NewSession("s1"), Token);

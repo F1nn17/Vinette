@@ -32,6 +32,7 @@ public static class ProblemDetailsExtensions
         });
         services.AddExceptionHandler<MailExceptionHandler>();
         services.AddExceptionHandler<SharedStateExceptionHandler>();
+        services.AddExceptionHandler<IdentityProviderExceptionHandler>();
         services.AddExceptionHandler<GlobalExceptionHandler>();
         services.AddValidation();
         return services;

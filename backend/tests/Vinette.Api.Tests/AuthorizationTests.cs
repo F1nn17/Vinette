@@ -28,6 +28,8 @@ public sealed class AuthorizationTests : IDisposable
     [
         "* /mail/{*path}", // the SPA fallback for addresses under /mail, whose message ids contain dots
         "* {*path:nonfile}", // the SPA fallback; it never serves /api, /hubs or /branding
+        "GET /api/v1/auth/config", // how people sign in here: the sign-in screen asks before anybody has a session
+        "GET /api/v1/auth/oidc/start", // sends the browser to the identity provider (SSO mode); answers 404 in the password mode
         "GET /api/v1/csrf",
         "GET /api/v1/health",
         "GET /api/v1/health/live",
