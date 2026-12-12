@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-12
+
 ### Added
 - Sign-in through the organization's identity provider (OpenID Connect): `Auth:Mode = Oidc` with `Auth:Oidc:Authority`, `ClientId` and `ClientSecret`. The sign-in screen then shows one button ("Sign in with your organization") instead of the address and password fields, and the mail is opened with the provider's access token (`OAUTHBEARER`, or `XOAUTH2`) over IMAP and when sending, so Vinette holds no password. Tokens stay on the server, encrypted like a password; an access token about to run out is renewed before the request is served, and a refusal by the provider ends the session. A scheduled message waits with the refresh token and cannot be set later than it lives (`Auth:Oidc:RefreshTokenLifetime` when the provider does not say). The identity token's signature is always checked against the provider's published keys. The default (`Password`) changes nothing. New error codes `identity_provider_unavailable` (503) and `login_method_disabled` (404); new open endpoints `GET /api/v1/auth/config` and `GET /api/v1/auth/oidc/start`. The mail server needs the `oauth2` passdb; see `docs/admin-guide.md`.
 - A load test program for a running Vinette (`make load-test`, `backend/tests/Vinette.LoadTest`, and a manual "Load test" job in CI): virtual users sign in, keep the live channel open and read, search, send and schedule; the report gives the time (p50, p95, p99) and the failures by action. See `docs/performance.md`.
