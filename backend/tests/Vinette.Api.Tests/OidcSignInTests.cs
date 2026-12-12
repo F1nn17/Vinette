@@ -219,7 +219,7 @@ public sealed class OidcSignInTests : IDisposable
 
         var callback = await SignInAsync(CreateClient());
 
-        Assert.Equal("/?sso=failed", callback.Headers.Location?.OriginalString);
+        Assert.Equal("/login?sso=failed", callback.Headers.Location?.OriginalString);
         Assert.Null(SessionIdOf(callback));
     }
 
@@ -228,7 +228,7 @@ public sealed class OidcSignInTests : IDisposable
     {
         var callback = await SignInAsync(CreateClient(), stateOverride: "forged-state");
 
-        Assert.Equal("/?sso=failed", callback.Headers.Location?.OriginalString);
+        Assert.Equal("/login?sso=failed", callback.Headers.Location?.OriginalString);
         Assert.Null(SessionIdOf(callback));
         Assert.Equal(0, provider.CodeExchanges); // refused before the code was spent
     }
@@ -239,7 +239,7 @@ public sealed class OidcSignInTests : IDisposable
         // Another browser, or a link followed by somebody else: the sign-in was not begun here.
         var callback = await SignInAsync(CreateClient(), dropCookies: true);
 
-        Assert.Equal("/?sso=failed", callback.Headers.Location?.OriginalString);
+        Assert.Equal("/login?sso=failed", callback.Headers.Location?.OriginalString);
         Assert.Null(SessionIdOf(callback));
     }
 
@@ -250,7 +250,7 @@ public sealed class OidcSignInTests : IDisposable
 
         var callback = await SignInAsync(CreateClient());
 
-        Assert.Equal("/?sso=failed", callback.Headers.Location?.OriginalString);
+        Assert.Equal("/login?sso=failed", callback.Headers.Location?.OriginalString);
         Assert.Null(SessionIdOf(callback));
     }
 
@@ -285,7 +285,7 @@ public sealed class OidcSignInTests : IDisposable
 
         var callback = await SignInAsync(CreateClient());
 
-        Assert.Equal("/?sso=failed", callback.Headers.Location?.OriginalString);
+        Assert.Equal("/login?sso=failed", callback.Headers.Location?.OriginalString);
         Assert.Null(SessionIdOf(callback));
     }
 
@@ -296,7 +296,7 @@ public sealed class OidcSignInTests : IDisposable
 
         var callback = await SignInAsync(CreateClient());
 
-        Assert.Equal("/?sso=denied", callback.Headers.Location?.OriginalString);
+        Assert.Equal("/login?sso=denied", callback.Headers.Location?.OriginalString);
         Assert.Null(SessionIdOf(callback));
         Assert.Empty(await factory.Services.GetRequiredService<ISessionStore>().ListForAddressAsync(Address, Token));
     }
@@ -308,7 +308,7 @@ public sealed class OidcSignInTests : IDisposable
 
         var callback = await SignInAsync(CreateClient());
 
-        Assert.Equal("/?sso=unavailable", callback.Headers.Location?.OriginalString);
+        Assert.Equal("/login?sso=unavailable", callback.Headers.Location?.OriginalString);
         Assert.DoesNotContain("secret-host", callback.Headers.Location?.OriginalString, StringComparison.Ordinal);
         Assert.Null(SessionIdOf(callback));
     }

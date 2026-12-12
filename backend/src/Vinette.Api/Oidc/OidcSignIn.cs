@@ -18,10 +18,10 @@ namespace Vinette.Api.Oidc;
 /// </summary>
 internal static partial class OidcSignIn
 {
-    /// <summary>The address of the sign-in screen; <c>?sso=</c> says why the person is back (see the web client).</summary>
-    internal const string FailedLocation = "/?sso=failed";
-    internal const string DeniedLocation = "/?sso=denied";
-    internal const string UnavailableLocation = "/?sso=unavailable";
+    /// <summary>The sign-in screen; <c>?sso=</c> says why the person is back (see the web client).</summary>
+    internal const string FailedLocation = "/login?sso=failed";
+    internal const string DeniedLocation = "/login?sso=denied";
+    internal const string UnavailableLocation = "/login?sso=unavailable";
 
     internal const string RefreshExpiresInKey = "vinette.refresh_expires_in";
 

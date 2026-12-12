@@ -20,7 +20,7 @@ public static partial class SpaIndex
 
     public static IEndpointRouteBuilder MapSpa(this IEndpointRouteBuilder app)
     {
-        async Task<IResult> Serve(HttpContext ctx, IWebHostEnvironment env, IOptions<BrandingOptions> branding)
+        async Task<IResult> Serve(HttpContext ctx, IWebHostEnvironment env, IOptions<BrandingOptions> branding, IOptions<AuthOptions> auth)
         {
             var path = ctx.Request.Path;
             if (path.StartsWithSegments("/api") || path.StartsWithSegments("/hubs") || path.StartsWithSegments("/branding") || path.StartsWithSegments("/metrics"))
@@ -36,7 +36,7 @@ public static partial class SpaIndex
 
             var html = await ReadAsync(file, ctx.RequestAborted);
             ctx.Response.Headers.CacheControl = "no-cache";
-            return Results.Content(Render(html, branding.Value), "text/html; charset=utf-8");
+            return Results.Content(Render(html, branding.Value, auth.Value), "text/html; charset=utf-8");
         }
 
         // A file-like last segment (".../x.js") is not a page, so a missing file is a 404 and not the application...
@@ -48,13 +48,19 @@ public static partial class SpaIndex
         return app;
     }
 
-    internal static string Render(string html, BrandingOptions b)
+    internal static string Render(string html, BrandingOptions b, AuthOptions? auth = null)
     {
         var logoUrl = string.IsNullOrWhiteSpace(b.LogoPath) ? "/icons/vinette.svg" : "/branding/logo";
         var faviconUrl = string.IsNullOrWhiteSpace(b.FaviconPath) ? "/favicon.svg" : "/branding/favicon";
 
+        // How people sign in is known before the first render, so the sign-in screen never shows the wrong form for a moment.
+        var oidc = auth?.Mode == AuthMode.Oidc;
         var settings = JsonSerializer.Serialize(
-            new { branding = new { b.Name, b.Tagline, b.Accent, b.PoweredBy, logoUrl, faviconUrl } },
+            new
+            {
+                branding = new { b.Name, b.Tagline, b.Accent, b.PoweredBy, logoUrl, faviconUrl },
+                auth = new { mode = oidc ? "oidc" : "password", displayName = oidc && !string.IsNullOrWhiteSpace(auth!.Oidc.DisplayName) ? auth.Oidc.DisplayName.Trim() : null },
+            },
             Json).Replace("<", "\\u003c", StringComparison.Ordinal);
 
         var head =

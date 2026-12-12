@@ -29,6 +29,36 @@ public class SpaIndexTests
     }
 
     [Fact]
+    public void Render_Tells_The_Sign_In_Screen_How_People_Sign_In_Before_Its_First_Render()
+    {
+        var password = Config(SpaIndex.Render(Html, new BrandingOptions(), new AuthOptions()));
+        var sso = Config(SpaIndex.Render(Html, new BrandingOptions(), new AuthOptions { Mode = AuthMode.Oidc, Oidc = { DisplayName = "  Acme SSO </script> " } }));
+
+        Assert.Equal("password", password.GetProperty("auth").GetProperty("mode").GetString());
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, password.GetProperty("auth").GetProperty("displayName").ValueKind);
+        Assert.Equal("oidc", sso.GetProperty("auth").GetProperty("mode").GetString());
+        Assert.Equal("Acme SSO </script>", sso.GetProperty("auth").GetProperty("displayName").GetString());
+    }
+
+    [Fact]
+    public void Render_Does_Not_Let_The_Name_Of_The_Sign_In_End_The_Script_Block()
+    {
+        var result = SpaIndex.Render(Html, new BrandingOptions(), new AuthOptions { Mode = AuthMode.Oidc, Oidc = { DisplayName = "x</script><img src=x onerror=alert(1)>" } });
+
+        Assert.DoesNotContain("</script><img", result, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Render_Never_Passes_The_Provider_Secrets_To_The_Browser()
+    {
+        var result = SpaIndex.Render(Html, new BrandingOptions(), new AuthOptions { Mode = AuthMode.Oidc, Oidc = { Authority = "https://idp.test", ClientId = "client-id-x", ClientSecret = "very-secret-value" } });
+
+        Assert.DoesNotContain("very-secret-value", result, StringComparison.Ordinal);
+        Assert.DoesNotContain("client-id-x", result, StringComparison.Ordinal);
+        Assert.DoesNotContain("idp.test", result, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Render_Tells_The_Application_Whether_To_Show_The_Credit_And_Passes_The_Tagline()
     {
         var shown = Config(SpaIndex.Render(Html, new BrandingOptions { Tagline = "Acme <b>mail</b>" }));

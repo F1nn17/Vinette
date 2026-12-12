@@ -1,8 +1,16 @@
 import { ApiError, apiGet, apiPost } from '@/shared/api/client';
+import type { AuthConfig } from '@/shared/lib/branding';
 import type { components } from '@/shared/api/schema';
 
 export type Me = components['schemas']['MeResponse'];
 export type LoginBody = components['schemas']['LoginRequestBody'];
+
+/** Where the browser goes to sign in through the organization (the backend sends it on to the identity provider). */
+export const SSO_START_URL = '/api/v1/auth/oidc/start';
+
+/** How people sign in here: with the mailbox password, or through the organization. */
+export const fetchAuthConfig = (signal?: AbortSignal) =>
+  apiGet<AuthConfig>('/api/v1/auth/config', signal);
 
 /** The signed-in mailbox, or null when there is no (valid) session. */
 export async function fetchMe(signal?: AbortSignal): Promise<Me | null> {

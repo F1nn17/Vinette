@@ -88,7 +88,8 @@ describe('login screen', () => {
     renderLogin();
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Вход' })).toBeInTheDocument();
-    expect(screen.getByLabelText('Адрес почты')).toHaveAttribute('type', 'email');
+    // Which form to show is asked of the server; the fields appear when the answer is in.
+    expect(await screen.findByLabelText('Адрес почты')).toHaveAttribute('type', 'email');
     expect(screen.getByLabelText('Адрес почты')).toHaveAttribute('autocomplete', 'username');
     expect(screen.getByLabelText('Пароль')).toHaveAttribute('autocomplete', 'current-password');
     expect(
@@ -118,7 +119,7 @@ describe('login screen', () => {
     mockServer();
 
     renderLogin();
-    await screen.findByRole('heading', { level: 1, name: 'Вход' });
+    await screen.findByLabelText('Адрес почты');
 
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
@@ -332,5 +333,118 @@ describe('login screen', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Войти' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('введены полностью');
+  });
+});
+
+describe('login screen of an installation that signs in through the organization', () => {
+  const assign = vi.fn();
+
+  /** The server's answer to "how do people sign in here", given in the page (as the real server does) or asked for. */
+  function organizationSignIn(displayName: string | null, embedded: boolean) {
+    const config = { mode: 'oidc', displayName };
+    if (embedded) {
+      const element = document.createElement('script');
+      element.id = 'vinette-config';
+      element.type = 'application/json';
+      element.textContent = JSON.stringify({ auth: config });
+      document.head.append(element);
+    }
+    const server = mockServer();
+    const base = globalThis.fetch;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>((input, init) =>
+        String(input) === '/api/v1/auth/config' ? Promise.resolve(json(config)) : base(input, init),
+      ),
+    );
+    return server;
+  }
+
+  beforeEach(() => {
+    resetCsrfToken();
+    document.getElementById('vinette-config')?.remove();
+    assign.mockReset();
+    vi.stubGlobal('location', { ...window.location, assign });
+  });
+  afterEach(() => {
+    document.getElementById('vinette-config')?.remove();
+    vi.unstubAllGlobals();
+  });
+
+  it('shows one button in place of the fields, with no moment of the password form, when the page says so', async () => {
+    organizationSignIn(null, true);
+
+    renderLogin();
+
+    const button = await screen.findByRole('button', { name: 'Войти через организацию' });
+    expect(button).toBeInTheDocument();
+    expect(screen.queryByLabelText('Адрес почты')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Пароль')).not.toBeInTheDocument();
+    expect(screen.getByText('Войдите через аккаунт вашей организации.')).toBeInTheDocument();
+  });
+
+  it('names the organization on the button when it has a name', async () => {
+    organizationSignIn('Example Org', true);
+
+    renderLogin();
+
+    expect(
+      await screen.findByRole('button', { name: 'Войти через «Example Org»' }),
+    ).toBeInTheDocument();
+  });
+
+  it('asks the server which form to show when the page does not say (dev server) and shows nothing until then', async () => {
+    organizationSignIn(null, false);
+
+    renderLogin();
+
+    expect(
+      await screen.findByRole('button', { name: 'Войти через организацию' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText('Адрес почты')).not.toBeInTheDocument();
+  });
+
+  it('leaves for the identity provider through the backend, and says so while it goes', async () => {
+    organizationSignIn(null, true);
+    renderLogin();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Войти через организацию' }));
+
+    expect(assign).toHaveBeenCalledExactlyOnceWith('/api/v1/auth/oidc/start');
+    expect(screen.getByRole('button', { name: 'Переходим…' })).toBeDisabled();
+  });
+
+  it.each([
+    ['failed', 'Не удалось войти. Попробуйте ещё раз.'],
+    ['denied', 'Ваш аккаунт принят, но почтовый ящик не открылся. Обратитесь к администратору.'],
+    ['unavailable', 'Почта временно недоступна. Попробуйте через несколько минут.'],
+  ])('explains why the person is back (%s)', async (reason, text) => {
+    organizationSignIn(null, true);
+
+    renderLogin(`/login?sso=${reason}`);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(text);
+  });
+
+  it('shows nothing for a reason it does not know', async () => {
+    organizationSignIn(null, true);
+
+    renderLogin('/login?sso=<script>');
+
+    await screen.findByRole('button', { name: 'Войти через организацию' });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('does not offer the fields even when the answer cannot be read', async () => {
+    // A server that answers with something else than the two known modes is treated as the password form: what cannot be told is not guessed to be SSO.
+    document.getElementById('vinette-config')?.remove();
+    mockServer();
+
+    renderLogin();
+
+    expect(await screen.findByLabelText('Адрес почты')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Войти через организацию' }),
+    ).not.toBeInTheDocument();
   });
 });

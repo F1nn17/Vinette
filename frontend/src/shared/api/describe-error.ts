@@ -14,6 +14,7 @@ export function describeApiError(error: unknown, t: Translate): string {
       case 'mail_unavailable':
       case 'mail_busy':
       case 'session_revoked':
+      case 'identity_provider_unavailable':
       case 'uid_validity_changed':
       case 'not_found':
       case 'payload_too_large':
