@@ -39,6 +39,9 @@ public sealed partial class FileScheduledMailClaims : IScheduledMailClaims
 
     private sealed record Body(string Owner, DateTimeOffset Until);
 
+    /// <summary>The lease of a claim that was given back: in the past, so that nobody counts it live, but the file stays and keeps the numbering.</summary>
+    private static readonly DateTimeOffset Spent = DateTimeOffset.UnixEpoch;
+
     public Task<IScheduledMailClaim?> TryClaimAsync(string id, CancellationToken cancellationToken)
     {
         RequireId(id);
@@ -73,6 +76,57 @@ public sealed partial class FileScheduledMailClaims : IScheduledMailClaims
         cancellationToken.ThrowIfCancellationRequested();
         var current = Directory.Exists(root) ? Current(id) : null;
         return Task.FromResult(current is not null && IsLive(current.Value.Path));
+    }
+
+    public Task ForgetAsync(string id, CancellationToken cancellationToken)
+    {
+        RequireId(id);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (Directory.Exists(root))
+        {
+            foreach (var file in Directory.EnumerateFiles(root, id + ".claim.*"))
+            {
+                TryDelete(file);
+            }
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public Task<int> SweepOrphansAsync(CancellationToken cancellationToken)
+    {
+        var removed = 0;
+        if (!Directory.Exists(root))
+        {
+            return Task.FromResult(0);
+        }
+
+        foreach (var file in Directory.EnumerateFiles(root, "*.claim.*"))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var name = Path.GetFileName(file);
+            var id = name[..name.IndexOf(".claim.", StringComparison.Ordinal)];
+            if (!WellFormedId().IsMatch(id) || File.Exists(Path.Combine(root, id + ".json")))
+            {
+                continue;
+            }
+
+            try
+            {
+                // Old enough that nobody is in the middle of adding the message (its description is written before it can be claimed).
+                if (time.GetUtcNow() - new DateTimeOffset(File.GetLastWriteTimeUtc(file), TimeSpan.Zero) > lease * 2)
+                {
+                    File.Delete(file);
+                    removed++;
+                }
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                // Left for the next sweep.
+            }
+        }
+
+        return Task.FromResult(removed);
     }
 
     private static void RequireId(string id)
@@ -177,7 +231,35 @@ public sealed partial class FileScheduledMailClaims : IScheduledMailClaims
             renewal = owner.time.CreateTimer(_ => Renew(), null, every, every);
         }
 
-        public bool IsHeld => held;
+        // Asked from the shared place every time, not from a flag the timer keeps: a process that was stopped for longer than the lease has not run its
+        // timer, and must still find out that the claim is no longer its own. All of these must hold: nobody took over (ours is the highest number), the
+        // file is ours, and its lease has not run out (the renewals got through).
+        public bool IsHeld
+        {
+            get
+            {
+                if (!held)
+                {
+                    return false;
+                }
+
+                try
+                {
+                    var live = owner.Current(id) is { } current && current.Number == number
+                        && ReadBody(path) is { } body && body.Owner == owner.instance && body.Until > owner.time.GetUtcNow();
+                    if (!live)
+                    {
+                        held = false;
+                    }
+
+                    return live;
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    return false; // cannot tell: not the sole holder as far as anybody can prove
+                }
+            }
+        }
 
         // Still the highest claim, and still ours: write the lease again. Otherwise another instance took it over (this one stalled for a whole lease).
         private void Renew()
@@ -207,9 +289,20 @@ public sealed partial class FileScheduledMailClaims : IScheduledMailClaims
         public async ValueTask DisposeAsync()
         {
             await renewal.DisposeAsync().ConfigureAwait(false);
-            if (held && ReadBody(path)?.Owner == owner.instance)
+            if (held && owner.Current(id) is { } current && current.Number == number && ReadBody(path)?.Owner == owner.instance)
             {
-                TryDelete(path); // only the holder gives a claim back: one that was taken over is not ours to delete
+                // Only the holder gives a claim back, and only the highest one. It is not deleted but spent (the lease put in the past): had it been deleted, the
+                // next claim would count from one again and could meet a stalled holder's successor under the same number (ADR-0009).
+                try
+                {
+                    using var file = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.Read);
+                    file.SetLength(0);
+                    JsonSerializer.Serialize(file, new Body(owner.instance, Spent));
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    // Left as it is: the lease runs out by itself.
+                }
             }
 
             held = false;
@@ -232,6 +325,10 @@ public sealed class InProcessScheduledMailClaims : IScheduledMailClaims
     }
 
     public Task<bool> IsClaimedAsync(string id, CancellationToken cancellationToken) => Task.FromResult(held.ContainsKey(id));
+
+    public Task ForgetAsync(string id, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task<int> SweepOrphansAsync(CancellationToken cancellationToken) => Task.FromResult(0);
 
     private sealed class Claim(InProcessScheduledMailClaims owner, string id, object token) : IScheduledMailClaim
     {

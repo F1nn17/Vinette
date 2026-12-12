@@ -142,4 +142,91 @@ public sealed class ScheduledMailClaimsTests : IDisposable
         await first.DisposeAsync(); // twice is harmless
         Assert.False(await claims.IsClaimedAsync(Id, Token));
     }
+
+    [Fact]
+    public async Task A_Claim_Given_Back_Leaves_A_Spent_File_So_The_Numbering_Only_Grows()
+    {
+        var first = Instance();
+        var held = await first.TryClaimAsync(Id, Token);
+        await held!.DisposeAsync();
+
+        Assert.Single(Directory.GetFiles(directory, Id + ".claim.*")); // spent, not deleted
+
+        await using var again = await Instance().TryClaimAsync(Id, Token);
+
+        Assert.NotNull(again);
+        Assert.Equal([Id + ".claim.2"], Directory.GetFiles(directory, Id + ".claim.*").Select(Path.GetFileName)); // 2, not 1 again
+    }
+
+    [Fact]
+    public async Task A_Stalled_Holder_That_Gives_Back_Late_Does_Not_Let_A_Third_Instance_In_Beside_The_One_That_Took_Over()
+    {
+        // The audit's scenario (VNT-11): A stalls past the lease, D takes over (n+1), A gives back, B tries: D is still the holder.
+        var a = Instance();
+        var d = Instance();
+        var b = Instance();
+        var stalled = await a.TryClaimAsync(Id, Token);
+        clock.Utc = Now + TimeSpan.FromMinutes(2) + TimeSpan.FromSeconds(1);
+        await using var taken = await d.TryClaimAsync(Id, Token);
+        Assert.NotNull(taken);
+
+        await stalled!.DisposeAsync();
+
+        Assert.Null(await b.TryClaimAsync(Id, Token));
+        Assert.True(taken.IsHeld);
+    }
+
+    [Fact]
+    public async Task A_Holder_Whose_Lease_Ran_Out_Without_Renewals_Is_No_Longer_Held_Even_If_Nobody_Took_Over()
+    {
+        var held = await Instance().TryClaimAsync(Id, Token);
+        Assert.True(held!.IsHeld);
+
+        clock.Utc = Now + TimeSpan.FromMinutes(3); // the process was stopped: its timer never ran
+
+        Assert.False(held.IsHeld);
+        await held.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task A_Holder_That_Was_Taken_Over_Finds_It_Out_When_It_Asks()
+    {
+        var stalled = await Instance().TryClaimAsync(Id, Token);
+        clock.Utc = Now + TimeSpan.FromMinutes(3);
+        await using var taken = await Instance().TryClaimAsync(Id, Token);
+
+        Assert.False(stalled!.IsHeld);
+        Assert.True(taken!.IsHeld);
+        await stalled.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task Forgetting_A_Message_Removes_Its_Claims_And_A_Held_One_Then_Writes_Nothing_Back()
+    {
+        var held = await Instance().TryClaimAsync(Id, Token);
+
+        await Instance().ForgetAsync(Id, Token);
+        await held!.DisposeAsync();
+
+        Assert.Empty(Directory.GetFiles(directory, Id + ".claim.*"));
+    }
+
+    [Fact]
+    public async Task The_Sweep_Removes_Old_Claims_Of_Messages_That_Are_Gone_And_Keeps_The_Others()
+    {
+        const string Other = "fedcba9876543210fedcba9876543210";
+        var instance = Instance();
+        await (await instance.TryClaimAsync(Id, Token))!.DisposeAsync();
+        await (await instance.TryClaimAsync(Other, Token))!.DisposeAsync();
+        File.WriteAllText(Path.Combine(directory, Other + ".json"), "{}"); // this message still exists
+
+        Assert.Equal(0, await instance.SweepOrphansAsync(Token)); // too fresh: its message may be about to be written
+
+        clock.Utc = Now + TimeSpan.FromMinutes(5);
+        File.SetLastWriteTimeUtc(Path.Combine(directory, Id + ".claim.1"), Now.UtcDateTime);
+
+        Assert.Equal(1, await instance.SweepOrphansAsync(Token));
+        Assert.Empty(Directory.GetFiles(directory, Id + ".claim.*"));
+        Assert.Single(Directory.GetFiles(directory, Other + ".claim.*"));
+    }
 }

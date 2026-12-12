@@ -137,7 +137,7 @@ public sealed partial class ScheduledMailService(
             await using var claim = await claims.TryClaimAsync(item.Id, cancellationToken).ConfigureAwait(false);
             if (claim is not null)
             {
-                rescued |= await RescueAsync(credentials, item, cancellationToken).ConfigureAwait(false);
+                rescued |= await RescueAsync(credentials, item, claim, cancellationToken).ConfigureAwait(false);
             }
         }
 
@@ -182,6 +182,11 @@ public sealed partial class ScheduledMailService(
         }
 
         item = current;
+        if (!claim.IsHeld)
+        {
+            return CancelOutcome.BeingSent; // the claim was lost while we looked: the one who has it now decides
+        }
+
         if (!await store.UpdateIfStateAsync(item with { State = ScheduledState.Cancelling }, item.State, CancellationToken.None).ConfigureAwait(false))
         {
             return await store.GetAsync(credentials.Address, id, cancellationToken).ConfigureAwait(false) is null ? CancelOutcome.NotFound : CancelOutcome.BeingSent;
@@ -189,6 +194,12 @@ public sealed partial class ScheduledMailService(
 
         if (!item.InDrafts && await store.ReadRawAsync(item.Id, cancellationToken).ConfigureAwait(false) is { } raw)
         {
+            if (!claim.IsHeld)
+            {
+                ClaimLost(logger); // stalled past the lease: the message stays "being cancelled" for whoever took over (it is set right as interrupted)
+                return CancelOutcome.BeingSent;
+            }
+
             try
             {
                 if (!await AppendDraftAsync(credentials, composer.AddHiddenRecipients(raw, item.Bcc), cancellationToken).ConfigureAwait(false))
@@ -204,7 +215,14 @@ public sealed partial class ScheduledMailService(
             }
         }
 
+        if (!claim.IsHeld)
+        {
+            ClaimLost(logger); // the draft is made: whoever took over finds "being cancelled" and keeps it as interrupted, the text is in the drafts either way
+            return CancelOutcome.Cancelled;
+        }
+
         _ = await store.RemoveAsync(credentials.Address, item.Id, CancellationToken.None).ConfigureAwait(false);
+        await claims.ForgetAsync(item.Id, CancellationToken.None).ConfigureAwait(false);
         return CancelOutcome.Cancelled;
     }
 
@@ -217,6 +235,15 @@ public sealed partial class ScheduledMailService(
     public async Task<int> RecoverInterruptedAsync(CancellationToken cancellationToken)
     {
         var dealt = 0;
+        try
+        {
+            _ = await claims.SweepOrphansAsync(cancellationToken).ConfigureAwait(false); // claims of messages that are long gone
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            MessageSkipped(logger, exception.GetType().Name);
+        }
+
         foreach (var item in await store.ClaimedAsync(cancellationToken).ConfigureAwait(false))
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -230,7 +257,7 @@ public sealed partial class ScheduledMailService(
                     continue;
                 }
 
-                await FailAsync(current, current.State == ScheduledState.Cancelling ? "cancel_interrupted" : "send_uncertain", credentials: null, cancellationToken).ConfigureAwait(false);
+                await FailAsync(current, current.State == ScheduledState.Cancelling ? "cancel_interrupted" : "send_uncertain", credentials: null, claim, cancellationToken).ConfigureAwait(false);
                 dealt++;
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
@@ -283,6 +310,7 @@ public sealed partial class ScheduledMailService(
         if (raw is null)
         {
             _ = await store.RemoveAsync(item.Mailbox, item.Id, cancellationToken).ConfigureAwait(false); // cancelled meanwhile, or damaged: nothing to send
+            await claims.ForgetAsync(item.Id, CancellationToken.None).ConfigureAwait(false);
             return;
         }
 
@@ -294,7 +322,7 @@ public sealed partial class ScheduledMailService(
         catch (Exception exception) when (exception is CryptographicException or FormatException)
         {
             // The keys are gone or the password outlived its time: nobody can log in for this message now.
-            await FailAsync(item, "session_revoked", credentials: null, cancellationToken).ConfigureAwait(false);
+            await FailAsync(item, "session_revoked", credentials: null, claim, cancellationToken).ConfigureAwait(false);
             return;
         }
 
@@ -303,36 +331,53 @@ public sealed partial class ScheduledMailService(
         // The claim: written to disk BEFORE the mail is handed to the server. If the process dies between the server taking the mail and the
         // queue forgetting it, the next start finds "Sending" and keeps the message as uncertain instead of sending it a second time. It is
         // written only if the message still waits: one that was cancelled (or is being cancelled) meanwhile is not sent.
+        if (!claim.IsHeld)
+        {
+            ClaimLost(logger); // stalled past the lease while the message was read: another instance may have it now
+            return;
+        }
+
         if (!await store.UpdateIfStateAsync(item with { State = ScheduledState.Sending }, ScheduledState.Pending, CancellationToken.None).ConfigureAwait(false))
         {
             return;
         }
 
-        await HandOverAsync(item, raw, credentials, cancellationToken).ConfigureAwait(false);
+        await HandOverAsync(item, raw, credentials, claim, cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task HandOverAsync(ScheduledMail item, byte[] raw, MailCredentials credentials, CancellationToken cancellationToken)
+    private async Task HandOverAsync(ScheduledMail item, byte[] raw, MailCredentials credentials, IScheduledMailClaim claim, CancellationToken cancellationToken)
     {
+        // The last look before the mail leaves for the server: "Sending" is written, and a holder that stalled since then (past the lease) must not send,
+        // for the one who took over finds "Sending" without a live claim and keeps the message as uncertain. Not sending is the safe side of that.
+        if (!claim.IsHeld)
+        {
+            ClaimLost(logger);
+            await gateway.ReleaseAsync(credentials.SessionId, CancellationToken.None).ConfigureAwait(false);
+            return;
+        }
+
         var everyone = item.To.Concat(item.Cc).Concat(item.Bcc).Select(a => a.Address).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         try
         {
             _ = await outgoing.SendComposedAsync(credentials, new ComposedMessage(raw, new OutgoingEnvelope(item.Mailbox, everyone), item.MessageId), cancellationToken).ConfigureAwait(false);
+            // The mail went: whoever holds the claim now, the truth is known to this call alone, so the message leaves the queue in any case.
             _ = await store.RemoveAsync(item.Mailbox, item.Id, CancellationToken.None).ConfigureAwait(false);
+            await claims.ForgetAsync(item.Id, CancellationToken.None).ConfigureAwait(false);
             suggestions.Remember(item.Mailbox, item.To.Concat(item.Cc).Concat(item.Bcc));
             AppMetrics.ScheduledSent();
             Sent(logger);
         }
         catch (MailUnavailableException unavailable) when (unavailable.MessageMayHaveBeenSent)
         {
-            await FailAsync(item, "send_uncertain", credentials, cancellationToken).ConfigureAwait(false); // it may have gone: never sent again by itself
+            await FailAsync(item, "send_uncertain", credentials, claim, cancellationToken).ConfigureAwait(false); // it may have gone: never sent again by itself
         }
         catch (Exception exception) when (exception is MailUnavailableException or MailBusyException)
         {
-            await RetryAsync(item, credentials, exception, cancellationToken).ConfigureAwait(false);
+            await RetryAsync(item, credentials, exception, claim, cancellationToken).ConfigureAwait(false);
         }
         catch (MailAccessRevokedException)
         {
-            await FailAsync(item, "session_revoked", credentials: null, cancellationToken).ConfigureAwait(false); // the mail takes the password no more: nothing can be done with it
+            await FailAsync(item, "session_revoked", credentials: null, claim, cancellationToken).ConfigureAwait(false); // the mail takes the password no more: nothing can be done with it
         }
         catch (MailRejectedException rejected)
         {
@@ -342,13 +387,13 @@ public sealed partial class ScheduledMailService(
                 SendRejection.TooLarge => "send_too_large",
                 _ => "send_refused",
             };
-            await FailAsync(item, code, credentials, cancellationToken).ConfigureAwait(false);
+            await FailAsync(item, code, credentials, claim, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             // Nobody expected this, so nobody knows whether the mail went: it is never sent again by itself, and the user finds it among the drafts.
             Unexpected(logger, exception.GetType().Name);
-            await FailAsync(item, "send_uncertain", credentials, cancellationToken).ConfigureAwait(false);
+            await FailAsync(item, "send_uncertain", credentials, claim, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -356,12 +401,18 @@ public sealed partial class ScheduledMailService(
         }
     }
 
-    private async Task RetryAsync(ScheduledMail item, MailCredentials credentials, Exception cause, CancellationToken cancellationToken)
+    private async Task RetryAsync(ScheduledMail item, MailCredentials credentials, Exception cause, IScheduledMailClaim claim, CancellationToken cancellationToken)
     {
         var now = time.GetUtcNow();
         if (now > item.SendAt + settings.RetryFor)
         {
-            await FailAsync(item, "mail_unavailable", credentials, cancellationToken).ConfigureAwait(false);
+            await FailAsync(item, "mail_unavailable", credentials, claim, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        if (!claim.IsHeld)
+        {
+            ClaimLost(logger); // not ours to write any more: the one who took over finds "Sending" and keeps it as uncertain
             return;
         }
 
@@ -373,8 +424,14 @@ public sealed partial class ScheduledMailService(
     /// The message could not be sent: it is put in the drafts folder if the session can reach it, and what remains is a note without the password
     /// (and, when the drafts folder could not be reached, with the mail, to be put there at the next sign-in).
     /// </summary>
-    private async Task FailAsync(ScheduledMail item, string problem, MailCredentials? credentials, CancellationToken cancellationToken)
+    private async Task FailAsync(ScheduledMail item, string problem, MailCredentials? credentials, IScheduledMailClaim claim, CancellationToken cancellationToken)
     {
+        if (!claim.IsHeld)
+        {
+            ClaimLost(logger); // a stalled holder writes nothing: the one who has the claim now records the outcome
+            return;
+        }
+
         AppMetrics.ScheduledFailed(problem);
         var inDrafts = false;
         if (credentials is not null && await store.ReadRawAsync(item.Id, cancellationToken).ConfigureAwait(false) is { } raw)
@@ -391,6 +448,12 @@ public sealed partial class ScheduledMailService(
             }
         }
 
+        if (!claim.IsHeld)
+        {
+            ClaimLost(logger); // lost while the draft was made: the draft stays, the record is the new holder's
+            return;
+        }
+
         var failed = item with { State = ScheduledState.Failed, Problem = problem, InDrafts = inDrafts, ProtectedPassword = null, NextAttempt = null };
         if (await store.UpdateAsync(failed, CancellationToken.None).ConfigureAwait(false) && inDrafts)
         {
@@ -401,10 +464,16 @@ public sealed partial class ScheduledMailService(
     }
 
     /// <summary>Puts a failed message that still waits in the drafts folder; true if it did.</summary>
-    private async Task<bool> RescueAsync(MailCredentials credentials, ScheduledMail item, CancellationToken cancellationToken)
+    private async Task<bool> RescueAsync(MailCredentials credentials, ScheduledMail item, IScheduledMailClaim claim, CancellationToken cancellationToken)
     {
         if (await store.ReadRawAsync(item.Id, cancellationToken).ConfigureAwait(false) is not { } raw)
         {
+            return false;
+        }
+
+        if (!claim.IsHeld)
+        {
+            ClaimLost(logger);
             return false;
         }
 
@@ -418,6 +487,12 @@ public sealed partial class ScheduledMailService(
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             return false; // the next time (a server that is away, busy, or says NO to the draft)
+        }
+
+        if (!claim.IsHeld)
+        {
+            ClaimLost(logger); // another instance has the message now: it records the draft (or not) itself
+            return false;
         }
 
         _ = await store.UpdateAsync(item with { InDrafts = true }, cancellationToken).ConfigureAwait(false);
@@ -464,6 +539,9 @@ public sealed partial class ScheduledMailService(
 
     [LoggerMessage(Level = LogLevel.Error, Message = "A scheduled message could not be dealt with ({Reason}); it stays in the queue")]
     private static partial void MessageSkipped(ILogger logger, string reason);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "A scheduled message's claim was lost (this instance stalled for longer than the lease); it leaves the message to the instance that took it over")]
+    private static partial void ClaimLost(ILogger logger);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "A failed scheduled message could not be put in the drafts folder ({Reason}); it waits for the next sign-in")]
     private static partial void DraftNotKept(ILogger logger, string reason);
