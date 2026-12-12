@@ -69,9 +69,11 @@ test: ## Run backend and frontend unit tests (no Docker needed)
 test-integration: ## Run backend integration tests against a real Dovecot in Docker (Testcontainers)
 	@# The two projects run side by side, each with its own Dovecot (one after the other they take more than half an hour). Each one fails when no
 	@# test ran (exit code 8), so an empty filter cannot pass; the exit code of the whole target is "any failed".
+	@# Built once first: two builds side by side race on the files of the projects they share (Vinette.Mail), and one of them fails.
+	$(DOTNET) build $(SLN) --no-restore
 	@status=0; \
-	$(DOTNET) test --project tests/Vinette.Mail.Tests --no-restore -- --filter-trait "Category=Integration" & mail=$$!; \
-	$(DOTNET) test --project tests/Vinette.Api.Tests --no-restore -- --filter-trait "Category=Integration" & api=$$!; \
+	$(DOTNET) test --project tests/Vinette.Mail.Tests --no-build -- --filter-trait "Category=Integration" & mail=$$!; \
+	$(DOTNET) test --project tests/Vinette.Api.Tests --no-build -- --filter-trait "Category=Integration" & api=$$!; \
 	wait $$mail || status=1; wait $$api || status=1; exit $$status
 
 load-test: ## Load test of a running Vinette (LOAD_ARGS="--users 50 --duration 120"; see docs/performance.md)
