@@ -14,7 +14,7 @@
 
   <!-- Single source of truth for the product version. -->
   <PropertyGroup>
-    <VersionPrefix>0.1.3</VersionPrefix>
+    <VersionPrefix>0.1.4</VersionPrefix>
     <Authors>The Vinette Authors</Authors>
     <Company>The Vinette Authors</Company>
     <Product>Vinette</Product>
