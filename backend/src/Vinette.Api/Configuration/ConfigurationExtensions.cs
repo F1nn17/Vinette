@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Options;
 using Vinette.Api.Security;
+using Vinette.Api.SharedState;
 
 namespace Vinette.Api.Configuration;
 
@@ -49,6 +50,7 @@ public static class ConfigurationExtensions
         AddValidated<SendRateLimitOptions>(services, configuration, SendRateLimitOptions.SectionName);
         services.AddSingleton<SendRateLimiter>();
         services.AddHostedService<SendRateLimitCleanupService>();
+        _ = services.AddVinetteSharedState(configuration);
         return services;
     }
 

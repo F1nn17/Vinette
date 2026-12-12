@@ -2,6 +2,7 @@ using Vinette.Api.Errors;
 using Vinette.Api.Mail;
 using Vinette.Api.Security;
 using Vinette.Api.Sessions;
+using Vinette.Api.SharedState;
 using Vinette.Core.Attachments;
 using Vinette.Core.Mail;
 using Vinette.Core.Scheduling;
@@ -112,7 +113,7 @@ public static class ScheduleEndpoints
         IDrafts drafts,
         IAttachmentStore store,
         IMessageHtmlSanitizer sanitizer,
-        SendRateLimiter limiter,
+        ISendLimiter limiter,
         MailboxGate gate,
         ILoggerFactory loggers,
         CancellationToken cancellationToken)
@@ -137,7 +138,7 @@ public static class ScheduleEndpoints
 
         // The same order as when sending now: one at a time per mailbox, the limit before the files are read.
         using var turn = await gate.EnterAsync(SendEndpoints.TurnKey(credentials.Address), cancellationToken);
-        if (limiter.Check(credentials.Address, SendEndpoints.RequestRecipients(request.To, request.Cc, request.Bcc)) is { } early)
+        if (await limiter.CheckAsync(credentials.Address, SendEndpoints.RequestRecipients(request.To, request.Cc, request.Bcc), cancellationToken) is { } early)
         {
             return SendRateLimiter.Refusal(early, http);
         }
@@ -160,7 +161,7 @@ public static class ScheduleEndpoints
             html);
 
         // A message put off counts when it is put off (the user is told at once), not when its time comes: the same limits as for sending now.
-        if (limiter.TryAcquire(credentials.Address, SendEndpoints.SendRecipients(message)) is { } wait)
+        if (await limiter.TryAcquireAsync(credentials.Address, SendEndpoints.SendRecipients(message), cancellationToken) is { } wait)
         {
             return SendRateLimiter.Refusal(wait, http);
         }

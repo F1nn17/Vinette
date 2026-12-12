@@ -40,6 +40,9 @@ public static class ErrorCodes
     public const string InternalError = "internal_error";
     public const string ServiceUnavailable = "service_unavailable";
 
+    /// <summary>The shared state of several instances (Redis) cannot be reached; what it guards is refused (503).</summary>
+    public const string SharedStateUnavailable = "shared_state_unavailable";
+
     /// <summary>Prefix of the ProblemDetails "type" URI.</summary>
     public const string TypePrefix = "urn:vinette:error:";
 

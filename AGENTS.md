@@ -70,6 +70,7 @@ GNU Make, .NET SDK (версия в [backend/global.json](backend/global.json)),
 | `make dev-mail-down` | остановить dev-почту и удалить её данные |
 | `make seed` | загрузить тестовые письма из `backend/tests/fixtures` в ящики alice и bob (идемпотентно; нужен Python 3) |
 | `make seed-reset` | удалить загруженные ранее письма и загрузить заново |
+| `make load-test` | нагрузочный прогон работающего Vinette (`LOAD_ARGS="--users 50 --duration 120"`; программа `backend/tests/Vinette.LoadTest`, без зависимостей; бюджеты и порядок — [docs/performance.md](docs/performance.md)); в `make check` не входит, в CI — ручное задание «Load test» |
 | `make e2e` | Playwright e2e: поднимает dev-почту и загружает в неё тестовые письма (`E2E_MAIL=0` — не трогать), запускает бэкенд и Vite, прогоняет `frontend/e2e` |
 | `make docker` | образ `vinette:dev` |
 | `make scan-image` | скан образа `vinette:dev` на уязвимости (Trivy в Docker; `SBOM=файл.json` — ещё и состав образа); уязвимость HIGH или CRITICAL с исправлением даёт ошибку; в CI и релизе то же ([docs/image-security.md](docs/image-security.md)) |

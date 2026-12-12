@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using Vinette.Api.Configuration;
 using Vinette.Api.Endpoints;
 using Vinette.Api.Mail;
+using Vinette.Api.SharedState;
 using Vinette.Core.Mail;
 using Vinette.Core.Scheduling;
 
@@ -59,7 +60,7 @@ public sealed partial class ScheduledMailService(
     IOptions<SchedulingOptions> options,
     ILogger<ScheduledMailService> logger,
     TimeProvider? timeProvider = null,
-    MailboxGate? mailboxGate = null,
+    IMailboxGate? mailboxGate = null,
     IScheduledMailClaims? scheduledClaims = null)
 {
     /// <summary>The purpose isolates these passwords from every other use of the key ring (and from the session's).</summary>
@@ -69,7 +70,7 @@ public sealed partial class ScheduledMailService(
 
     private readonly SchedulingOptions settings = options.Value;
     private readonly TimeProvider time = timeProvider ?? TimeProvider.System;
-    private readonly MailboxGate gate = mailboxGate ?? new MailboxGate();
+    private readonly IMailboxGate gate = mailboxGate ?? new MailboxGate();
     // Who is working on a message right now (sending, cancelling, retrying, rescuing), in any instance that shares the queue (ADR-0009): only the
     // holder of a message's claim touches it. What the store says is taken (sending, cancelling) but has no live claim was left by an interrupted step
     // (the process died, or the write of the result failed) and is set right by RecoverInterruptedAsync.
@@ -97,7 +98,7 @@ public sealed partial class ScheduledMailService(
         }
 
         // Counting and adding are one step per mailbox: two requests at the border would both see room and both add (this instance is the only writer).
-        using var turn = await gate.EnterAsync(credentials.Address, cancellationToken).ConfigureAwait(false);
+        await using var turn = await gate.EnterAsync(credentials.Address, cancellationToken).ConfigureAwait(false);
         var waiting = (await store.ListAsync(credentials.Address, cancellationToken).ConfigureAwait(false)).Count(m => m.State != ScheduledState.Failed);
         if (waiting >= settings.MaxPerMailbox)
         {

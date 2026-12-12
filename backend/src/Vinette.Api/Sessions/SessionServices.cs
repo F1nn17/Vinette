@@ -22,6 +22,7 @@ public static partial class SessionServices
         services.AddSingleton<IConnectionMultiplexer>(sp => ConnectRedis(sp.GetRequiredService<IOptions<RedisOptions>>().Value));
         services.AddSingleton<IReadinessCheck, DataDirectoriesReadinessCheck>();
         services.AddSingleton<IReadinessCheck>(sp => sp.GetRequiredService<IOptions<SessionLifetimeOptions>>().Value.Store == SessionStoreKind.Redis
+            || SharedState.SharedStateServices.InRedis(sp)
             ? ActivatorUtilities.CreateInstance<RedisReadinessCheck>(sp)
             : new AlwaysReady());
         services.AddSingleton<SessionService>();

@@ -1,6 +1,7 @@
 using Vinette.Api.Errors;
 using Vinette.Api.Security;
 using Vinette.Api.Sessions;
+using Vinette.Api.SharedState;
 using Vinette.Core.Attachments;
 using Vinette.Core.Mail;
 
@@ -89,7 +90,7 @@ public static partial class SendEndpoints
         IAttachmentStore store,
         IRecipientSuggestions suggestions,
         IMessageHtmlSanitizer sanitizer,
-        SendRateLimiter limiter,
+        ISendLimiter limiter,
         MailboxGate gate,
         ILoggerFactory loggers,
         CancellationToken cancellationToken)
@@ -110,7 +111,7 @@ public static partial class SendEndpoints
         // One send of a mailbox at a time, and the limit is asked BEFORE the uploaded files (up to 25 MB, copied again to build the MIME) are read into
         // memory: a hundred parallel requests with a stolen session, however they end, must not hold gigabytes.
         using var turn = await gate.EnterAsync(TurnKey(credentials.Address), cancellationToken);
-        if (limiter.Check(credentials.Address, RequestRecipients(request.To, request.Cc, request.Bcc)) is { } early)
+        if (await limiter.CheckAsync(credentials.Address, RequestRecipients(request.To, request.Cc, request.Bcc), cancellationToken) is { } early)
         {
             LogSendLimited(loggers.CreateLogger("Vinette.Api.Mail.Send"), credentials.Address, (int)Math.Ceiling(early.TotalSeconds));
             return SendRateLimiter.Refusal(early, http);
@@ -130,7 +131,7 @@ public static partial class SendEndpoints
         var message = ToMessage(request, credentials, files, html);
 
         // What one mailbox may send is limited (a stolen session must not become a spammer); a send that is refused here is not counted.
-        if (limiter.TryAcquire(credentials.Address, SendRecipients(message)) is { } wait)
+        if (await limiter.TryAcquireAsync(credentials.Address, SendRecipients(message), cancellationToken) is { } wait)
         {
             LogSendLimited(loggers.CreateLogger("Vinette.Api.Mail.Send"), credentials.Address, (int)Math.Ceiling(wait.TotalSeconds));
             return SendRateLimiter.Refusal(wait, http);

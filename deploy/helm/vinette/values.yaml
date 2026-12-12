@@ -19,7 +19,8 @@ fullnameOverride: ""
 # One instance. Sessions are kept in the memory of the instance and the data lives on a volume that one pod writes to, so a second
 # instance needs Redis for the sessions and a shared volume (docs/admin-guide.md, ADR-0007); do not raise this without both.
 replicaCount: 1
-# More than one pod is refused unless you accept what it means (VIN-156): the settings and the send and sign-in limits are kept per pod, and the
+# More than one pod is refused unless you accept what it means (VIN-156): the settings and the send and sign-in limits are kept per pod unless
+# you set `config: {Shared__Store: Redis}` with the Redis connection (ADR-0011), and the
 # volume must be shared (ReadWriteMany, atomic "create new") with the clocks of the nodes in step. Scheduled messages are safe: a message is claimed
 # with a lease, so every pod may send them (ADR-0009). Read ADR-0007 and ADR-0009 first.
 acceptMultipleReplicas: false

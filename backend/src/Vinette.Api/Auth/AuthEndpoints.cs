@@ -4,6 +4,7 @@ using Vinette.Api.Configuration;
 using Vinette.Api.Errors;
 using Vinette.Api.Security;
 using Vinette.Api.Sessions;
+using Vinette.Api.SharedState;
 using Vinette.Core.Authentication;
 using Vinette.Core.Mail;
 
@@ -50,7 +51,7 @@ public static partial class AuthEndpoints
         LoginRequestBody body,
         HttpContext http,
         IAuthenticator authenticator,
-        LoginAttemptTracker attempts,
+        ILoginAttempts attempts,
         SessionService sessions,
         IMailGateway mail,
         IOptions<SessionLifetimeOptions> sessionOptions,
@@ -65,7 +66,7 @@ public static partial class AuthEndpoints
         var client = new ClientInfo(clientIp, userAgent.Length > MaxUserAgentLength ? userAgent[..MaxUserAgentLength] : userAgent);
 
         // Locked mailboxes and addresses are turned away without bothering the mail server, even for a correct password.
-        if (attempts.GetRetryAfter(address, clientIp) is { } wait)
+        if (await attempts.GetRetryAfterAsync(address, clientIp, cancellationToken) is { } wait)
         {
             LogLoginThrottled(logger, address, clientIp, (int)Math.Ceiling(wait.TotalSeconds));
             await LoginRateLimiting.WriteTooManyRequestsAsync(http, wait, cancellationToken);
@@ -77,7 +78,7 @@ public static partial class AuthEndpoints
         switch (result.Outcome)
         {
             case AuthenticationOutcome.InvalidCredentials:
-                attempts.RegisterFailure(address, clientIp);
+                await attempts.RegisterFailureAsync(address, clientIp, cancellationToken);
                 LogLoginRejected(logger, address, clientIp);
                 return Results.Problem(
                     statusCode: StatusCodes.Status401Unauthorized,
@@ -99,7 +100,7 @@ public static partial class AuthEndpoints
             await sessions.EndAsync(previous, cancellationToken);
         }
 
-        attempts.RegisterSuccess(address, clientIp);
+        await attempts.RegisterSuccessAsync(address, clientIp, cancellationToken);
 
         // The mail server has just accepted this password. Another session of the mailbox that holds a different one holds a password that is no longer
         // the mailbox's (it was changed): it is ended now, and its mail connection let go, instead of waiting for the server to refuse it one day.

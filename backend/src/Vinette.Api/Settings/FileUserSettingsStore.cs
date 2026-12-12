@@ -37,10 +37,14 @@ public sealed partial class FileUserSettingsStore : IUserSettingsStore, IDisposa
 
     private readonly ILogger<FileUserSettingsStore> logger;
     private readonly TimeProvider time;
+    // Held across instances while a user's settings are read, changed and written (ADR-0011): two instances that change one user's settings in the same
+    // moment apply their changes one after the other instead of the last write winning.
+    private readonly SharedState.IDistributedLock sharedLock;
     private readonly SemaphoreSlim[] locks = [.. Enumerable.Range(0, LockStripes).Select(_ => new SemaphoreSlim(1, 1))];
 
-    public FileUserSettingsStore(IOptions<SettingsOptions> options, ILogger<FileUserSettingsStore> logger, TimeProvider time)
+    public FileUserSettingsStore(IOptions<SettingsOptions> options, ILogger<FileUserSettingsStore> logger, TimeProvider time, SharedState.IDistributedLock? sharedLock = null)
     {
+        this.sharedLock = sharedLock ?? new SharedState.NoDistributedLock();
         ArgumentNullException.ThrowIfNull(options);
         this.logger = logger;
         this.time = time;
@@ -79,6 +83,7 @@ public sealed partial class FileUserSettingsStore : IUserSettingsStore, IDisposa
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            await using var shared = await sharedLock.AcquireAsync("settings:" + mailbox.Trim(), cancellationToken).ConfigureAwait(false);
             var current = await ReadAsync(path, cancellationToken).ConfigureAwait(false);
             var changed = change(current) ?? throw new InvalidSettingsException("The change produced no settings.");
             if (!changed.IsValid(out var problem))

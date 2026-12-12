@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using Microsoft.Extensions.Options;
 using Vinette.Api.Endpoints;
 using Vinette.Api.Errors;
+using Vinette.Api.SharedState;
 
 namespace Vinette.Api.Security;
 
@@ -35,7 +36,7 @@ public sealed class SendRateLimitOptions
 /// stay within their limits, and is then written down; one that would exceed a limit is refused with the time after which it would fit. Counters live in
 /// memory: with several instances the limits are per instance, and a restart starts them anew (the mail server's own limits are the other line).
 /// </summary>
-public sealed class SendRateLimiter(IOptions<SendRateLimitOptions> options, TimeProvider time)
+public sealed class SendRateLimiter(IOptions<SendRateLimitOptions> options, TimeProvider time) : ISendLimiter
 {
     internal const int DefaultMaxTrackedMailboxes = 100_000;
 
@@ -73,6 +74,10 @@ public sealed class SendRateLimiter(IOptions<SendRateLimitOptions> options, Time
     /// work of a send (reading the uploaded files into memory) so that a mailbox over its limit costs the server next to nothing.
     /// </summary>
     public TimeSpan? Check(string mailbox, int recipients) => Evaluate(mailbox, recipients, record: false);
+
+    ValueTask<TimeSpan?> ISendLimiter.TryAcquireAsync(string mailbox, int recipients, CancellationToken cancellationToken) => ValueTask.FromResult(TryAcquire(mailbox, recipients));
+
+    ValueTask<TimeSpan?> ISendLimiter.CheckAsync(string mailbox, int recipients, CancellationToken cancellationToken) => ValueTask.FromResult(Check(mailbox, recipients));
 
     private TimeSpan? Evaluate(string mailbox, int recipients, bool record)
     {

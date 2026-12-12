@@ -1,3 +1,5 @@
+using Vinette.Api.SharedState;
+
 namespace Vinette.Api.Mail;
 
 /// <summary>
@@ -5,7 +7,7 @@ namespace Vinette.Api.Mail;
 /// script holding one valid session can start hundreds of such requests at once, each reading the same uploaded files into memory before any of them
 /// is counted against a limit; with it the others wait (cheaply, before anything is read) and meet the limit one by one. In memory, per instance.
 /// </summary>
-public sealed class MailboxGate
+public sealed class MailboxGate : IMailboxGate
 {
     private sealed class Entry
     {
@@ -56,6 +58,21 @@ public sealed class MailboxGate
         }
 
         return new Turn(this, mailbox, entry);
+    }
+
+    async Task<IAsyncDisposable> IMailboxGate.EnterAsync(string mailbox, CancellationToken cancellationToken)
+    {
+        var turn = await EnterAsync(mailbox, cancellationToken).ConfigureAwait(false);
+        return new AsyncTurn(turn);
+    }
+
+    private sealed class AsyncTurn(IDisposable turn) : IAsyncDisposable
+    {
+        public ValueTask DisposeAsync()
+        {
+            turn.Dispose();
+            return ValueTask.CompletedTask;
+        }
     }
 
     private void Leave(string mailbox, Entry entry)

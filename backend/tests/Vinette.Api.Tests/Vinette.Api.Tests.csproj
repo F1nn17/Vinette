@@ -12,5 +12,6 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Vinette.Api\Vinette.Api.csproj" />
     <ProjectReference Include="..\Vinette.TestSupport\Vinette.TestSupport.csproj" />
+    <ProjectReference Include="..\Vinette.LoadTest\Vinette.LoadTest.csproj" />
   </ItemGroup>
 </Project>

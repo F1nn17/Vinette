@@ -5,7 +5,7 @@ passwords from anywhere would lock sign-in for everybody. A chart that exposes t
 {{- end }}
 {{- /* More than one pod: the queue of scheduled messages and the limits are per pod, so two pods can send one message twice. Refuse unless it is accepted. */}}
 {{- if and (gt (int .Values.replicaCount) 1) (not .Values.acceptMultipleReplicas) }}
-{{- fail "replicaCount above 1 needs a decision: sessions must be in Redis, the volume must be shared (ReadWriteMany, with an atomic create-new: POSIX or NFS), the clocks must agree, and the settings and the limits of sign-in and sending are still per pod. Read docs/helm.md, ADR-0007 and ADR-0009, then set acceptMultipleReplicas=true to go on." }}
+{{- fail "replicaCount above 1 needs a decision: sessions must be in Redis, the volume must be shared (ReadWriteMany, with an atomic create-new: POSIX or NFS), the clocks must agree, and for the limits of sign-in and sending, the number of scheduled messages and the settings to be the same on every pod set config.Shared__Store=Redis (needs the Redis connection: Redis__ConnectionString). Read docs/helm.md, ADR-0007, ADR-0009 and ADR-0011, then set acceptMultipleReplicas=true to go on." }}
 {{- end }}
 {{- /* A network policy that lets nobody in would cut the site off. */}}
 {{- if and .Values.networkPolicy.enabled (not .Values.networkPolicy.from) }}
