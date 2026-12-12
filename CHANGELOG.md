@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `Shared:Store = Redis` (with the existing `Redis:ConnectionString`): the sign-in failure counters and locks, the send limits, the number of scheduled messages per mailbox (`Scheduling:MaxPerMailbox`) and the writing of user settings are now shared by all instances, so three instances no longer give three times the attempts and three times the send limit, and two instances can no longer both fit the last scheduled message in or overwrite each other's settings. When Redis cannot be reached, what it guards is refused with `503` and the code `shared_state_unavailable` instead of being let through. New keys `Shared:LockWait` and `Shared:LockLease`. The default (`InMemory`) changes nothing for one instance. The Helm chart explains the setting (`config: {Shared__Store: Redis}`).
+
 ### Fixed
 - Scheduled messages with several instances: a claim that is given back is now kept as a spent file instead of being deleted, so the claim numbers of a message only grow, and an instance that stalled for longer than the lease (a paused process, a frozen node) can no longer let a third instance in beside the one that took over. An instance asks whether it still holds the message right before every write and before it hands the mail to the mail server; one that lost it writes nothing and sends nothing (the instance that took over keeps the message as uncertain). The claim files of messages that were sent, cancelled or removed are cleaned up.
 

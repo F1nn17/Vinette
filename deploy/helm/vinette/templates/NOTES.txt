@@ -22,7 +22,7 @@ scheduled messages are lost. Use it for a trial only.
 {{- if gt (int .Values.replicaCount) 1 }}
 
 WARNING: replicaCount is above 1. Sessions are in the memory of each pod and the data volume is written by one pod at a time: set Session__Store=Redis
-(config / secret), give all pods a shared volume (ReadWriteMany; scheduled messages are claimed per message with a lease, so every pod may send them: ADR-0009) and keep the clocks of the nodes in step (NTP). Limits of sign-in and sending are still counted per pod (docs/admin-guide.md, ADR-0007).
+(config / secret), give all pods a shared volume (ReadWriteMany; scheduled messages are claimed per message with a lease, so every pod may send them: ADR-0009) and keep the clocks of the nodes in step (NTP). Limits of sign-in and sending, the number of scheduled messages and the settings are shared by the pods only with Shared__Store=Redis (config) and the Redis connection (secret); without it each pod counts on its own (docs/admin-guide.md, ADR-0007, ADR-0011).
 {{- end }}
 {{- if and .Values.persistence.enabled (not .Values.dataProtection.certificate.existingSecret) }}
 

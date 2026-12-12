@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Options;
 using Vinette.Api.Configuration;
 using Vinette.Api.Endpoints;
+using Vinette.Api.SharedState;
 
 namespace Vinette.Api.Security;
 
@@ -13,7 +14,7 @@ namespace Vinette.Api.Security;
 /// failures are forgotten after <see cref="LoginRateLimitOptions.Window"/> without a new failure or lock. Counters live in memory:
 /// they are per instance and reset on restart.
 /// </summary>
-public sealed class LoginAttemptTracker(IOptions<LoginRateLimitOptions> options, TimeProvider time)
+public sealed class LoginAttemptTracker(IOptions<LoginRateLimitOptions> options, TimeProvider time) : ILoginAttempts
 {
     internal const int DefaultMaxTrackedKeys = 100_000;
 
@@ -104,6 +105,20 @@ public sealed class LoginAttemptTracker(IOptions<LoginRateLimitOptions> options,
         }
     }
 
+    ValueTask<TimeSpan?> ILoginAttempts.GetRetryAfterAsync(string address, string? clientIp, CancellationToken cancellationToken) => ValueTask.FromResult(GetRetryAfter(address, clientIp));
+
+    ValueTask ILoginAttempts.RegisterFailureAsync(string address, string? clientIp, CancellationToken cancellationToken)
+    {
+        RegisterFailure(address, clientIp);
+        return ValueTask.CompletedTask;
+    }
+
+    ValueTask ILoginAttempts.RegisterSuccessAsync(string address, string? clientIp, CancellationToken cancellationToken)
+    {
+        RegisterSuccess(address, clientIp);
+        return ValueTask.CompletedTask;
+    }
+
     /// <summary>Drops entries that no longer matter (called periodically).</summary>
     public int RemoveExpired()
     {
@@ -184,7 +199,7 @@ public sealed class LoginAttemptTracker(IOptions<LoginRateLimitOptions> options,
 
     private static DateTimeOffset Latest(DateTimeOffset a, DateTimeOffset b) => a > b ? a : b;
 
-    private static IEnumerable<string> Keys(string address, string? clientIp)
+    internal static IEnumerable<string> Keys(string address, string? clientIp)
     {
         yield return AccountKey(address);
         if (clientIp is not null)
@@ -194,15 +209,15 @@ public sealed class LoginAttemptTracker(IOptions<LoginRateLimitOptions> options,
         }
     }
 
-    private static string PairKey(string address, string clientIp) => "p:" + address.Trim().ToLowerInvariant() + "|" + IpKey(clientIp);
+    internal static string PairKey(string address, string clientIp) => "p:" + address.Trim().ToLowerInvariant() + "|" + IpKey(clientIp);
 
-    private static string AccountKey(string address) => "a:" + address.Trim().ToLowerInvariant();
+    internal static string AccountKey(string address) => "a:" + address.Trim().ToLowerInvariant();
 
     /// <summary>
     /// The key of a client address. One IPv6 subscriber usually has a whole /64 and can take a new address in it for every try, so the key is the /64
     /// (the address as it is for IPv4, and for an IPv4 address written the IPv6 way).
     /// </summary>
-    private static string IpKey(string clientIp)
+    internal static string IpKey(string clientIp)
     {
         if (!System.Net.IPAddress.TryParse(clientIp, out var address))
         {
