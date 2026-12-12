@@ -4,7 +4,7 @@
 
 ## Контекст
 
-Сегодня пользователь вводит адрес и пароль, пароль хранится в сессии на сервере зашифрованным и используется для IMAP и SMTP submission ([ADR-0001](0001-gateway-architecture.md), [ADR-0008](0008-scheduled-send.md)). В крупной организации вход идёт через единый провайдер (Keycloak, Entra ID и т. д.), пароля у приложения нет. Dovecot и Postfix (через Dovecot SASL) умеют принимать токен: механизмы `OAUTHBEARER` и `XOAUTH2`, проверка токена — интроспекцией или по JWT/JWKS на стороне Dovecot. MailKit поддерживает `SaslMechanismOAuth2`/`OAuthBearer`.
+Сегодня пользователь вводит адрес и пароль, пароль хранится в сессии на сервере зашифрованным и используется для IMAP и SMTP submission ([docs/architecture.md](../architecture.md), [ADR-0008](0008-scheduled-send.md)). В крупной организации вход идёт через единый провайдер (Keycloak, Entra ID и т. д.), пароля у приложения нет. Dovecot и Postfix (через Dovecot SASL) умеют принимать токен: механизмы `OAUTHBEARER` и `XOAUTH2`, проверка токена — интроспекцией или по JWT/JWKS на стороне Dovecot. MailKit поддерживает `SaslMechanismOAuth2`/`OAuthBearer`.
 
 ## Решение (предложение)
 
