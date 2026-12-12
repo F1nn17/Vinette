@@ -1,3 +1,5 @@
+import type { components } from '@/shared/api/schema';
+
 export interface Branding {
   name: string;
   tagline?: string | null;
@@ -30,6 +32,23 @@ export function getBranding(): Branding {
     // fall through to defaults
   }
   return DEFAULT_BRANDING;
+}
+
+/** How people sign in (`GET /api/v1/auth/config`); the server also writes it into index.html. */
+export type AuthConfig = components['schemas']['AuthConfigResponse'];
+
+/** The sign-in mode injected by the server into index.html; null in dev, where the page does not come from the server. */
+export function getEmbeddedAuthConfig(): AuthConfig | null {
+  try {
+    const el = document.getElementById('vinette-config');
+    if (el?.textContent) {
+      const parsed = JSON.parse(el.textContent) as { auth?: AuthConfig };
+      if (parsed.auth && typeof parsed.auth.mode === 'string') return parsed.auth;
+    }
+  } catch {
+    // no usable block: ask the server
+  }
+  return null;
 }
 
 /** Darkens a #RRGGBB color; used to derive the hover shade of a custom accent. */

@@ -103,8 +103,16 @@ Components that are only used to build and test Vinette are not listed. The .NET
 | NuGet | AngleSharp.Css | 1.6.0 | MIT |
 | NuGet | HtmlSanitizer | 11.0.88 | MIT |
 | NuGet | MailKit | 5.1.0 | MIT |
+| NuGet | Microsoft.AspNetCore.Authentication.OpenIdConnect | 11.0.1 | MIT |
 | NuGet | Microsoft.AspNetCore.OpenApi | 11.0.1 | MIT |
+| NuGet | Microsoft.Bcl.Cryptography | 11.0.1 | MIT |
 | NuGet | Microsoft.Extensions.ApiDescription.Server | 11.0.1 | MIT |
+| NuGet | Microsoft.IdentityModel.Abstractions | 8.19.2 | MIT |
+| NuGet | Microsoft.IdentityModel.JsonWebTokens | 8.19.2 | MIT |
+| NuGet | Microsoft.IdentityModel.Logging | 8.19.2 | MIT |
+| NuGet | Microsoft.IdentityModel.Protocols | 8.19.2 | MIT |
+| NuGet | Microsoft.IdentityModel.Protocols.OpenIdConnect | 8.19.2 | MIT |
+| NuGet | Microsoft.IdentityModel.Tokens | 8.19.2 | MIT |
 | NuGet | Microsoft.OpenApi | 3.11.0 | MIT |
 | NuGet | MimeKit.Core | 5.1.0 | MIT |
 | NuGet | OpenTelemetry | 1.21.0 | Apache-2.0 |
@@ -115,4 +123,5 @@ Components that are only used to build and test Vinette are not listed. The .NET
 | NuGet | OpenTelemetry.Extensions.Hosting | 1.21.0 | Apache-2.0 |
 | NuGet | RESPite | 3.5.0 | MIT |
 | NuGet | StackExchange.Redis | 3.5.0 | MIT |
+| NuGet | System.IdentityModel.Tokens.Jwt | 8.19.2 | MIT |
 | NuGet | System.IO.Hashing | 10.0.13 | MIT |

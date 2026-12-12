@@ -1,10 +1,13 @@
 import { Eye, EyeOff } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useSearchParams } from 'react-router';
 import { ApiError } from '@/shared/api/client';
 import type { Translate } from '@/shared/api/describe-error';
-import { getBranding } from '@/shared/lib/branding';
+import { getBranding, getEmbeddedAuthConfig } from '@/shared/lib/branding';
 import { Button, Checkbox, IconButton, Logo, TextField } from '@/shared/ui';
+import { fetchAuthConfig, SSO_START_URL } from './api';
 import { useSession } from './session-context';
 import { useDocumentTitle } from '@/shared/lib/document-title';
 
@@ -131,18 +134,72 @@ function LoginForm() {
   );
 }
 
+const SSO_ERRORS = ['failed', 'denied', 'unavailable'] as const;
+
+/**
+ * Sign-in through the organization's identity provider (docs/design/DESIGN.md section 7): one button in place of the fields. The browser
+ * leaves for the provider and comes back to this screen with `?sso=` when it did not work.
+ */
+function SsoSignIn({ displayName }: { displayName: string | null | undefined }) {
+  const { t } = useTranslation();
+  const [params] = useSearchParams();
+  const [leaving, setLeaving] = useState(false);
+  const reason = SSO_ERRORS.find((known) => known === params.get('sso'));
+
+  return (
+    <div className="flex flex-col gap-5">
+      {reason && (
+        <p
+          role="alert"
+          className="rounded-sm bg-warning-bg px-3 py-2.5 text-secondary text-warning"
+        >
+          {t(`login.ssoErrors.${reason}`)}
+        </p>
+      )}
+      <Button
+        type="button"
+        size="xl"
+        fullWidth
+        disabled={leaving}
+        aria-busy={leaving}
+        onClick={() => {
+          setLeaving(true);
+          window.location.assign(SSO_START_URL);
+        }}
+      >
+        {leaving
+          ? t('login.ssoRedirecting')
+          : displayName
+            ? t('login.ssoNamed', { name: displayName })
+            : t('login.sso')}
+      </Button>
+      <p className="text-meta text-muted">{t('login.ssoNote')}</p>
+    </div>
+  );
+}
+
 /** Where "Powered by Vinette" leads: the project's page. */
 const POWERED_BY_URL = 'https://github.com/F1nn17/Vinette';
 
 /**
  * The sign-in screen (docs/design/DESIGN.md section 7): a dark brand panel and the form card. The panel is left out on
- * narrow screens, where the logo moves above the card. The "sign in with a work account" option is not shown: no
- * single sign-on is configured.
+ * narrow screens, where the logo moves above the card. Where people sign in through their organization the card holds
+ * one button instead of the fields.
  */
 export function LoginScreen() {
   const { t } = useTranslation();
   useDocumentTitle(t('login.title'));
   const { name, tagline, poweredBy } = getBranding();
+  // Which way to sign in. The server writes it into the page, so it is known at the first render; without that (the dev server) it is asked for,
+  // and until the answer comes nothing is shown (no flash of the wrong form). A failed answer falls back to the password form.
+  const authConfig = useQuery({
+    queryKey: ['auth-config'],
+    queryFn: ({ signal }) => fetchAuthConfig(signal),
+    initialData: getEmbeddedAuthConfig() ?? undefined,
+    staleTime: Infinity,
+    retry: false,
+  });
+  const sso = authConfig.data?.mode === 'oidc';
 
   return (
     <div className="grid min-h-screen bg-bg md:grid-cols-[560px_1fr]">
@@ -163,8 +220,14 @@ export function LoginScreen() {
         <Logo size={32} variant="light" className="md:hidden" />
         <div className="w-full max-w-[480px] rounded-2xl border border-line bg-surface p-10 max-sm:p-6">
           <h1 className="text-form font-bold text-ink">{t('login.title')}</h1>
-          <p className="mt-1.5 mb-6 text-secondary text-muted">{t('login.subtitle')}</p>
-          <LoginForm />
+          <p className="mt-1.5 mb-6 text-secondary text-muted">
+            {sso ? t('login.ssoSubtitle') : t('login.subtitle')}
+          </p>
+          {authConfig.isPending ? null : sso ? (
+            <SsoSignIn displayName={authConfig.data?.displayName} />
+          ) : (
+            <LoginForm />
+          )}
         </div>
         {poweredBy && (
           <p className="text-secondary text-muted">

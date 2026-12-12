@@ -29,6 +29,7 @@ public sealed class RedisSessionStore(
     private const string Seen = "seen";
     private const string Remember = "remember";
     private const string ClientIp = "ip";
+    private const string Kind = "kind";
 
     // Creates a session unless its id exists; KEYS: session, address set; ARGV: lifetime in seconds, session id, then field and value pairs.
     private const string AddScript = """
@@ -45,6 +46,13 @@ public sealed class RedisSessionStore(
         if redis.call('EXISTS', KEYS[1]) == 0 then return 0 end
         local current = tonumber(redis.call('HGET', KEYS[1], 'seen'))
         if current == nil or tonumber(ARGV[1]) > current then redis.call('HSET', KEYS[1], 'seen', ARGV[1]) end
+        return 1
+        """;
+
+    // Replaces the secret of a session that exists (a refreshed token set); it never creates one.
+    private const string ReplaceScript = """
+        if redis.call('EXISTS', KEYS[1]) == 0 then return 0 end
+        redis.call('HSET', KEYS[1], 'password', ARGV[1])
         return 1
         """;
 
@@ -122,6 +130,16 @@ public sealed class RedisSessionStore(
         cancellationToken.ThrowIfCancellationRequested();
         var result = await Database
             .ScriptEvaluateAsync(TouchScript, [(RedisKey)SessionKey(sessionId)], [(RedisValue)seenAt.ToUnixTimeMilliseconds()])
+            .WaitAsync(cancellationToken)
+            .ConfigureAwait(false);
+        return (long)result == 1;
+    }
+
+    public async Task<bool> ReplaceSecretAsync(string sessionId, ReadOnlyMemory<byte> protectedSecret, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var result = await Database
+            .ScriptEvaluateAsync(ReplaceScript, [(RedisKey)SessionKey(sessionId)], [(RedisValue)protectedSecret.ToArray()])
             .WaitAsync(cancellationToken)
             .ConfigureAwait(false);
         return (long)result == 1;
@@ -205,6 +223,11 @@ public sealed class RedisSessionStore(
             entries.Add(new HashEntry(ClientIp, session.ClientIp));
         }
 
+        if (session.Kind != SessionSecretKind.Password)
+        {
+            entries.Add(new HashEntry(Kind, (int)session.Kind)); // absent means a password: sessions written before the SSO mode stay valid
+        }
+
         return [.. entries];
     }
 
@@ -250,6 +273,7 @@ public sealed class RedisSessionStore(
             DateTimeOffset.FromUnixTimeMilliseconds((long)created),
             DateTimeOffset.FromUnixTimeMilliseconds((long)seen),
             fields.TryGetValue(Remember, out var remember) && (long)remember == 1,
-            fields.TryGetValue(ClientIp, out var ip) ? ip.ToString() : null);
+            fields.TryGetValue(ClientIp, out var ip) ? ip.ToString() : null,
+            fields.TryGetValue(Kind, out var kind) && Enum.IsDefined((SessionSecretKind)(int)kind) ? (SessionSecretKind)(int)kind : SessionSecretKind.Password);
     }
 }

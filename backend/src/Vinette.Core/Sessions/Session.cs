@@ -11,6 +11,7 @@ namespace Vinette.Core.Sessions;
 /// <param name="LastSeenAt">Idle timeout (Session:IdleTimeout) is counted from here.</param>
 /// <param name="RememberMe">The user chose to stay signed in.</param>
 /// <param name="ClientIp">Client address at login, for audit.</param>
+/// <param name="Kind">What <paramref name="ProtectedPassword"/> holds: the password, or the serialized <see cref="OAuthTokens"/> of the SSO mode.</param>
 public sealed record Session(
     string Id,
     string Address,
@@ -18,7 +19,8 @@ public sealed record Session(
     DateTimeOffset CreatedAt,
     DateTimeOffset LastSeenAt,
     bool RememberMe,
-    string? ClientIp)
+    string? ClientIp,
+    SessionSecretKind Kind = SessionSecretKind.Password)
 {
     /// <summary>Redacted: the session id is a bearer secret and the password blob must not reach logs.</summary>
     public override string ToString() =>

@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using Vinette.Api.Configuration;
 using Vinette.Api.Endpoints;
 using Vinette.Api.Mail;
+using Vinette.Api.Oidc;
 using Vinette.Api.SharedState;
 using Vinette.Core.Mail;
 using Vinette.Core.Scheduling;
@@ -61,7 +62,8 @@ public sealed partial class ScheduledMailService(
     ILogger<ScheduledMailService> logger,
     TimeProvider? timeProvider = null,
     IMailboxGate? mailboxGate = null,
-    IScheduledMailClaims? scheduledClaims = null)
+    IScheduledMailClaims? scheduledClaims = null,
+    IOidcTokenClient? oidcTokens = null)
 {
     /// <summary>The purpose isolates these passwords from every other use of the key ring (and from the session's).</summary>
     internal const string Purpose = "Vinette.ScheduledMail.Password.v1";
@@ -97,6 +99,13 @@ public sealed partial class ScheduledMailService(
             throw new ScheduleRefusedException(ScheduleRefusal.TooLate, "The time is too far ahead.");
         }
 
+        // SSO mode: the message waits with the refresh token, so it can go no later than that token lives (ADR-0012). Without one it cannot wait at all.
+        var oauth = credentials.Kind == MailAuthKind.OAuth;
+        if (oauth && (credentials.RefreshToken is null || sendAt > (credentials.RefreshValidUntil ?? now) - TimeSpan.FromMinutes(1)))
+        {
+            throw new ScheduleRefusedException(ScheduleRefusal.TooLate, "The time is later than the sign-in lasts.");
+        }
+
         // Counting and adding are one step per mailbox: two requests at the border would both see room and both add (this instance is the only writer).
         await using var turn = await gate.EnterAsync(credentials.Address, cancellationToken).ConfigureAwait(false);
         var waiting = (await store.ListAsync(credentials.Address, cancellationToken).ConfigureAwait(false)).Count(m => m.State != ScheduledState.Failed);
@@ -118,7 +127,8 @@ public sealed partial class ScheduledMailService(
             message.Cc,
             message.Bcc,
             composed.MessageId,
-            ProtectedPassword: protector.Protect(credentials.Password, lifetime));
+            ProtectedPassword: protector.Protect(oauth ? credentials.RefreshToken! : credentials.Password, lifetime),
+            OAuth: oauth);
         await store.AddAsync(item, composed.Raw, cancellationToken).ConfigureAwait(false);
         return item;
     }
@@ -328,6 +338,37 @@ public sealed partial class ScheduledMailService(
         }
 
         var credentials = new MailCredentials("scheduled-" + item.Id, item.Mailbox, password);
+        if (item.OAuth)
+        {
+            // What was kept is the refresh token: an access token is asked for now, and the mailbox is reached with that.
+            if (oidcTokens is null)
+            {
+                await FailAsync(item, "session_revoked", credentials: null, claim, cancellationToken).ConfigureAwait(false); // the installation no longer signs in through the provider
+                return;
+            }
+
+            try
+            {
+                var fresh = await oidcTokens.RefreshAsync(password, null, cancellationToken).ConfigureAwait(false);
+                credentials = credentials with { Password = fresh.AccessToken, Kind = MailAuthKind.OAuth };
+                if (fresh.RefreshToken is { } rotated && rotated != password)
+                {
+                    // The provider replaced the refresh token: a later try must use the new one.
+                    var keep = item.SendAt + settings.RetryFor + TimeSpan.FromDays(1) - time.GetUtcNow();
+                    item = item with { ProtectedPassword = protector.Protect(rotated, keep > TimeSpan.FromHours(1) ? keep : TimeSpan.FromHours(1)) };
+                }
+            }
+            catch (TokenRefreshRejectedException)
+            {
+                await FailAsync(item, "session_revoked", credentials: null, claim, cancellationToken).ConfigureAwait(false); // the sign-in is over: the mail goes to the drafts at the next one
+                return;
+            }
+            catch (IdentityProviderUnavailableException unavailable)
+            {
+                await RetryAsync(item, credentials: null, unavailable, claim, cancellationToken).ConfigureAwait(false);
+                return;
+            }
+        }
 
         // The claim: written to disk BEFORE the mail is handed to the server. If the process dies between the server taking the mail and the
         // queue forgetting it, the next start finds "Sending" and keeps the message as uncertain instead of sending it a second time. It is
@@ -402,7 +443,7 @@ public sealed partial class ScheduledMailService(
         }
     }
 
-    private async Task RetryAsync(ScheduledMail item, MailCredentials credentials, Exception cause, IScheduledMailClaim claim, CancellationToken cancellationToken)
+    private async Task RetryAsync(ScheduledMail item, MailCredentials? credentials, Exception cause, IScheduledMailClaim claim, CancellationToken cancellationToken)
     {
         var now = time.GetUtcNow();
         if (now > item.SendAt + settings.RetryFor)

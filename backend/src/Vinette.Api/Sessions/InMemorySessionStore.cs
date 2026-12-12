@@ -41,6 +41,19 @@ public sealed class InMemorySessionStore : ISessionStore
         return Task.FromResult(false);
     }
 
+    public Task<bool> ReplaceSecretAsync(string sessionId, ReadOnlyMemory<byte> protectedSecret, CancellationToken cancellationToken)
+    {
+        while (sessions.TryGetValue(sessionId, out var current))
+        {
+            if (sessions.TryUpdate(sessionId, current with { ProtectedPassword = protectedSecret }, current))
+            {
+                return Task.FromResult(true);
+            }
+        }
+
+        return Task.FromResult(false);
+    }
+
     public Task<bool> RemoveAsync(string sessionId, CancellationToken cancellationToken) =>
         Task.FromResult(sessions.TryRemove(sessionId, out _));
 

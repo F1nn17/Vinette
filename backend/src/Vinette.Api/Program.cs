@@ -53,7 +53,7 @@ builder.Services.AddVinetteSessions();
 builder.Services.AddVinetteSettings();
 builder.Services.AddVinetteAttachments();
 builder.Services.AddVinetteScheduling();
-builder.Services.AddVinetteAuthentication();
+builder.Services.AddVinetteAuthentication(builder.Configuration);
 builder.Services.AddVinetteForwardedHeaders();
 builder.Services.AddVinetteCsrf();
 builder.Services.AddVinetteLoginRateLimiting();

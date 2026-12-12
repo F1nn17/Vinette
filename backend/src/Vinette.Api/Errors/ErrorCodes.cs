@@ -43,6 +43,12 @@ public static class ErrorCodes
     /// <summary>The shared state of several instances (Redis) cannot be reached; what it guards is refused (503).</summary>
     public const string SharedStateUnavailable = "shared_state_unavailable";
 
+    /// <summary>The identity provider of the SSO mode cannot be reached and the access token has run out (503).</summary>
+    public const string IdentityProviderUnavailable = "identity_provider_unavailable";
+
+    /// <summary>The sign-in way asked for is not the one this installation uses (<c>Auth:Mode</c>): a password where only SSO is allowed, or the reverse (404).</summary>
+    public const string LoginMethodDisabled = "login_method_disabled";
+
     /// <summary>Prefix of the ProblemDetails "type" URI.</summary>
     public const string TypePrefix = "urn:vinette:error:";
 

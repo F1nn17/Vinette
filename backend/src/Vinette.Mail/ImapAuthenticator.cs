@@ -5,6 +5,7 @@ using MailKit.Net.Imap;
 using MailKit.Security;
 using Vinette.Core;
 using Vinette.Core.Authentication;
+using Vinette.Core.Mail;
 
 namespace Vinette.Mail;
 
@@ -44,7 +45,7 @@ public sealed class ImapAuthenticator(ImapConnectionSettings settings) : IAuthen
         {
             await imap.ConnectAsync(settings.Host, settings.Port, ToSocketOptions(settings.Security), timeout.Token);
             await IdentifyAsync(imap, client, timeout.Token);
-            await imap.AuthenticateAsync(request.Address, request.Password, timeout.Token);
+            await MailAuthentication.AuthenticateAsync(imap, new MailCredentials(string.Empty, request.Address, request.Password, client.IpAddress, request.Kind), timeout.Token);
             await imap.DisconnectAsync(quit: true, CancellationToken.None);
             return AuthenticationResult.Success;
         }
