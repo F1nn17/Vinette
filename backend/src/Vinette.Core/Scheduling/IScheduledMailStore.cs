@@ -110,11 +110,24 @@ public interface IScheduledMailClaims
 
     /// <summary>Whether somebody (this process or another) holds a live claim on the message.</summary>
     Task<bool> IsClaimedAsync(string id, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Forgets every claim of a message that has left the queue (sent, cancelled, removed). A claim given back is not deleted but kept as a spent one,
+    /// so that the numbering of the claims of a message only grows while the message lives (ADR-0009); this removes those once the message is gone.
+    /// </summary>
+    Task ForgetAsync(string id, CancellationToken cancellationToken);
+
+    /// <summary>Removes the claims of messages that are no longer in the queue and were left behind (a crash between the removal and <see cref="ForgetAsync"/>). Returns how many it removed.</summary>
+    Task<int> SweepOrphansAsync(CancellationToken cancellationToken);
 }
 
 /// <summary>A claim on one message. It is kept alive (renewed) while it is held; disposing gives it back, and only its holder can.</summary>
 public interface IScheduledMailClaim : IAsyncDisposable
 {
-    /// <summary>False once the lease could not be kept (another instance took the claim over): the holder is no longer the only one working on the message.</summary>
+    /// <summary>
+    /// Whether this holder is still the only one working on the message, checked against the shared place now: false once the lease could not be kept
+    /// (another instance took the claim over, or the renewals did not get through until the lease ran out). Ask it right before every step that changes
+    /// the message or reaches the outside (the mail server): a holder that stalled for longer than the lease must not go on as if nothing happened.
+    /// </summary>
     bool IsHeld { get; }
 }

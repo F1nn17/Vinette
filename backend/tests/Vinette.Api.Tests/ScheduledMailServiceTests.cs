@@ -228,14 +228,22 @@ public sealed class ScheduledMailServiceTests : IDisposable
             return inner.UpdateAsync(item, cancellationToken);
         }
 
-        public Task<bool> UpdateIfStateAsync(ScheduledMail item, ScheduledState expected, CancellationToken cancellationToken) => inner.UpdateIfStateAsync(item, expected, cancellationToken);
+        /// <summary>Runs right after a state change was written (the holder may stall at this very point).</summary>
+        public Action? AfterUpdateIfState { get; set; }
+
+        public async Task<bool> UpdateIfStateAsync(ScheduledMail item, ScheduledState expected, CancellationToken cancellationToken)
+        {
+            var done = await inner.UpdateIfStateAsync(item, expected, cancellationToken);
+            AfterUpdateIfState?.Invoke();
+            return done;
+        }
 
         public Task<bool> RemoveAsync(string mailbox, string id, CancellationToken cancellationToken) => inner.RemoveAsync(mailbox, id, cancellationToken);
 
         public Task DropRawAsync(string id, CancellationToken cancellationToken) => inner.DropRawAsync(id, cancellationToken);
     }
 
-    private ScheduledMailService ServiceOver(IScheduledMailStore store) =>
+    private ScheduledMailService ServiceOver(IScheduledMailStore store, IScheduledMailClaims? claims = null) =>
         new(
             store,
             new MimeMessageComposer(clock),
@@ -245,7 +253,8 @@ public sealed class ScheduledMailServiceTests : IDisposable
             protection,
             Microsoft.Extensions.Options.Options.Create(Options),
             NullLogger<ScheduledMailService>.Instance,
-            clock);
+            clock,
+            scheduledClaims: claims);
 
     private static OutgoingMessage Message(string subject = "Hello") => new(
         new MailAddressInfo("Me", "me@vinette.test"),
@@ -954,5 +963,135 @@ public sealed class ScheduledMailServiceTests : IDisposable
         Assert.Equal(1, dealt); // the other one was dealt with
         Assert.Equal(1, await service.RecoverInterruptedAsync(Token)); // and the one that failed, at the next round
         Assert.All(await store.ListAsync(Credentials.Address, Token), m => Assert.Equal(ScheduledState.Failed, m.State));
+    }
+
+    // The audit's VIN-11: a holder that stalled for longer than the lease (a pause of the process, a frozen node) and another instance that took over.
+    private async Task<IScheduledMailClaim?> TakeOverAsync(string id)
+    {
+        clock.Utc += TimeSpan.FromMinutes(3); // longer than the lease (two minutes)
+        return await FileClaims().TryClaimAsync(id, Token);
+    }
+
+    [Fact]
+    public async Task A_Holder_That_Stalled_Before_Writing_Sending_Writes_Nothing_And_Sends_Nothing()
+    {
+        var claims = FileClaims();
+        var hooked = new HookedStore(NewStore());
+        var service = ServiceOver(hooked, claims);
+        var item = await service.ScheduleAsync(Credentials, Message(), Now.AddMinutes(5), Token);
+        IScheduledMailClaim? other = null;
+        hooked.BeforeReadRaw = () =>
+        {
+            hooked.BeforeReadRaw = null;
+            other = TakeOverAsync(item.Id).GetAwaiter().GetResult();
+        };
+
+        clock.Utc = Now.AddMinutes(6);
+        _ = await service.SendDueAsync(Token);
+
+        Assert.NotNull(other); // somebody took over
+        Assert.Empty(outgoing.Sent);
+        Assert.Equal(ScheduledState.Pending, (await hooked.GetAsync(item.Mailbox, item.Id, Token))!.State); // and the stale holder did not touch the message
+        await other.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task A_Holder_That_Stalled_Right_After_Writing_Sending_Does_Not_Send()
+    {
+        var claims = FileClaims();
+        var hooked = new HookedStore(NewStore());
+        var service = ServiceOver(hooked, claims);
+        var item = await service.ScheduleAsync(Credentials, Message(), Now.AddMinutes(5), Token);
+        IScheduledMailClaim? other = null;
+        hooked.AfterUpdateIfState = () =>
+        {
+            hooked.AfterUpdateIfState = null;
+            other = TakeOverAsync(item.Id).GetAwaiter().GetResult();
+        };
+
+        clock.Utc = Now.AddMinutes(6);
+        _ = await service.SendDueAsync(Token);
+
+        Assert.NotNull(other);
+        Assert.Empty(outgoing.Sent); // the last look before the mail server found the claim gone
+        Assert.Equal(ScheduledState.Sending, (await hooked.GetAsync(item.Mailbox, item.Id, Token))!.State); // for the one who took over: it is kept as uncertain, never sent again
+        await other.DisposeAsync();
+        var recovering = ServiceOver(hooked, FileClaims());
+        Assert.Equal(1, await recovering.RecoverInterruptedAsync(Token));
+        Assert.Empty(outgoing.Sent);
+        Assert.Equal("send_uncertain", (await hooked.GetAsync(item.Mailbox, item.Id, Token))!.Problem);
+    }
+
+    [Fact]
+    public async Task A_Holder_That_Stalled_During_The_Hand_Over_Does_Not_Record_A_Retry_Over_The_New_Holder()
+    {
+        var claims = FileClaims();
+        var store = NewStore();
+        var service = Service(store, claims: claims);
+        var item = await service.ScheduleAsync(Credentials, Message(), Now.AddMinutes(5), Token);
+        IScheduledMailClaim? other = null;
+        outgoing.FailFor = (_, _) =>
+        {
+            outgoing.FailFor = null;
+            other = TakeOverAsync(item.Id).GetAwaiter().GetResult(); // stalled inside the call to the mail server, which then says "not now"
+            return new MailUnavailableException("away");
+        };
+
+        clock.Utc = Now.AddMinutes(6);
+        _ = await service.SendDueAsync(Token);
+
+        Assert.NotNull(other);
+        var kept = await store.GetAsync(item.Mailbox, item.Id, Token);
+        Assert.Equal(ScheduledState.Sending, kept!.State); // not turned into a retry by the stale holder
+        Assert.Equal(0, kept.Attempts);
+        await other.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task A_Holder_That_Stalled_During_The_Hand_Over_Does_Not_Mark_A_Failure_Over_The_New_Holder()
+    {
+        var claims = FileClaims();
+        var store = NewStore();
+        var service = Service(store, claims: claims);
+        var item = await service.ScheduleAsync(Credentials, Message(), Now.AddMinutes(5), Token);
+        IScheduledMailClaim? other = null;
+        outgoing.FailFor = (_, _) =>
+        {
+            outgoing.FailFor = null;
+            other = TakeOverAsync(item.Id).GetAwaiter().GetResult();
+            return new MailRejectedException(SendRejection.Recipient, "no");
+        };
+
+        clock.Utc = Now.AddMinutes(6);
+        _ = await service.SendDueAsync(Token);
+
+        Assert.Equal(ScheduledState.Sending, (await store.GetAsync(item.Mailbox, item.Id, Token))!.State);
+        Assert.Empty(gateway.Appended); // and no draft either: the new holder decides
+        await other!.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task A_Message_That_Left_The_Queue_Leaves_No_Claim_Files_Behind()
+    {
+        var claims = FileClaims();
+        var service = Service(claims: claims);
+        var item = await service.ScheduleAsync(Credentials, Message(), Now.AddMinutes(5), Token);
+
+        clock.Utc = Now.AddMinutes(6);
+        _ = await service.SendDueAsync(Token);
+
+        _ = Assert.Single(outgoing.Sent);
+        Assert.Empty(Directory.GetFiles(directory, item.Id + ".claim.*"));
+    }
+
+    [Fact]
+    public async Task A_Cancelled_Message_Leaves_No_Claim_Files_Behind()
+    {
+        var service = Service(claims: FileClaims());
+        var item = await service.ScheduleAsync(Credentials, Message(), Now.AddHours(1), Token);
+
+        Assert.Equal(CancelOutcome.Cancelled, await service.CancelAsync(Credentials, item.Id, Token));
+
+        Assert.Empty(Directory.GetFiles(directory, item.Id + ".claim.*"));
     }
 }
