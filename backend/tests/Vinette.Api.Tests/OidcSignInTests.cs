@@ -102,6 +102,8 @@ public sealed class OidcSignInTests : IDisposable
     private HttpClient CreateClient() =>
         factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false, AllowAutoRedirect = false });
 
+    private IRefreshChains Chains => factory.Services.GetRequiredService<IRefreshChains>();
+
     private SessionService Sessions => factory.Services.GetRequiredService<SessionService>();
 
     /// <summary>What the browser does: to the sign-in address, to the provider, and back with the code. Returns the answer of the callback.</summary>
@@ -206,7 +208,9 @@ public sealed class OidcSignInTests : IDisposable
         Assert.Equal((Address, SessionSecretKind.OAuth), (session!.Address, session.Kind));
         var tokens = Sessions.RevealTokens(session);
         Assert.Equal(provider.LastAccessToken, tokens.AccessToken);
-        Assert.NotNull(tokens.RefreshToken);
+        Assert.Null(tokens.RefreshToken); // it lives in the refresh chain, which the session refers to (ADR-0015)
+        Assert.NotNull(tokens.ChainId);
+        Assert.Equal(provider.LastRefreshToken, (await Chains.ReadAsync(tokens.ChainId!, Token))!.RefreshToken);
         Assert.InRange((tokens.AccessExpiresAt - time.GetUtcNow()).TotalSeconds, 250, 310);
         Assert.InRange((tokens.RefreshValidUntil!.Value - time.GetUtcNow()).TotalSeconds, 1700, 1900); // from refresh_expires_in
         // The mail server was shown the access token, as a token.
@@ -214,7 +218,7 @@ public sealed class OidcSignInTests : IDisposable
         Assert.Equal((Address, MailAuthKind.OAuth, provider.LastAccessToken), (call.Address, call.Kind, call.Password));
         // Encrypted at rest: neither token is in the stored bytes.
         Assert.False(session.ProtectedPassword.Span.IndexOf(Encoding.UTF8.GetBytes(tokens.AccessToken)) >= 0);
-        Assert.False(session.ProtectedPassword.Span.IndexOf(Encoding.UTF8.GetBytes(tokens.RefreshToken!)) >= 0);
+        Assert.False(session.ProtectedPassword.Span.IndexOf(Encoding.UTF8.GetBytes(provider.LastRefreshToken)) >= 0);
         // The cookie is the same hardened one as for a password; no token reaches the browser.
         var setCookie = string.Join("\n", callback.Headers.GetValues("Set-Cookie"));
         Assert.Contains("httponly", setCookie, StringComparison.OrdinalIgnoreCase);
@@ -550,6 +554,70 @@ public sealed class OidcSignInTests : IDisposable
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
         Assert.Equal("shared_state_unavailable", problem.GetProperty("code").GetString());
         Assert.Equal("at-old", Sessions.ToMailCredentials((await Sessions.PeekAsync(id, Token))!).Password); // nothing was stored
+    }
+
+    // ---- the refresh chain (VIN-183, ADR-0015) ----
+
+    [Fact]
+    public async Task A_Provider_That_Replaces_The_Refresh_Token_Every_Time_Keeps_The_Session_Alive_Through_Many_Renewals()
+    {
+        provider.RotateRefreshTokens = true; // a refresh token that is used twice is refused, and the refusal ends the session
+        var id = SessionIdOf(await SignInAsync(CreateClient()))!;
+
+        for (var i = 0; i < 3; i++)
+        {
+            time.Advance(TimeSpan.FromMinutes(6)); // past the access token's life
+            Assert.Equal(HttpStatusCode.OK, (await MeAsync(CreateClient(), id)).StatusCode);
+        }
+
+        Assert.Equal(3, provider.RefreshCalls);
+        var tokens = Sessions.RevealTokens((await Sessions.PeekAsync(id, Token))!);
+        Assert.Equal(provider.LastRefreshToken, (await Chains.ReadAsync(tokens.ChainId!, Token))!.RefreshToken);
+    }
+
+    [Fact]
+    public async Task Signing_Out_Ends_The_Chain_Of_The_Session()
+    {
+        var id = SessionIdOf(await SignInAsync(CreateClient()))!;
+        var chain = Sessions.RevealTokens((await Sessions.PeekAsync(id, Token))!).ChainId!;
+
+        _ = await LogoutAsync(id);
+
+        Assert.Null(await Chains.ReadAsync(chain, Token));
+    }
+
+    [Fact]
+    public async Task Signing_Out_Keeps_The_Chain_While_A_Scheduled_Message_Waits_On_It()
+    {
+        var id = SessionIdOf(await SignInAsync(CreateClient()))!;
+        var chain = Sessions.RevealTokens((await Sessions.PeekAsync(id, Token))!).ChainId!;
+        var store = factory.Services.GetRequiredService<Vinette.Core.Scheduling.IScheduledMailStore>();
+        var waiting = new Vinette.Core.Scheduling.ScheduledMail(Guid.NewGuid().ToString("N"), Address, time.GetUtcNow().AddHours(1), time.GetUtcNow(), "later", [], [], [], "<later@vinette.test>", OAuth: true, ChainId: chain);
+        await store.AddAsync(waiting, Encoding.ASCII.GetBytes("Subject: later\r\n\r\nx"), Token);
+        try
+        {
+            _ = await LogoutAsync(id);
+
+            Assert.NotNull(await Chains.ReadAsync(chain, Token)); // the message must still go out after the person has left
+        }
+        finally
+        {
+            _ = await store.RemoveAsync(Address, waiting.Id, Token);
+        }
+    }
+
+    [Fact]
+    public async Task A_Refusal_By_The_Provider_Ends_The_Chain_As_Well_As_The_Session()
+    {
+        var id = SessionIdOf(await SignInAsync(CreateClient()))!;
+        var chain = Sessions.RevealTokens((await Sessions.PeekAsync(id, Token))!).ChainId!;
+        provider.RejectRefresh = true;
+        time.Advance(TimeSpan.FromMinutes(6));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await MeAsync(CreateClient(), id)).StatusCode);
+
+        Assert.Null(await Chains.ReadAsync(chain, Token));
+        Assert.Null(await Sessions.PeekAsync(id, Token));
     }
 
     // ---- signing out at the provider (VIN-181) ----

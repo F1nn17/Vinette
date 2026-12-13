@@ -14,18 +14,14 @@ namespace Vinette.Api.Oidc;
 public sealed partial class OidcSessionRefresher(
     SessionService sessions,
     IOidcTokenClient client,
-    IDistributedLock locks,
+    IRefreshChains chains,
+    RefreshTurns turns,
     IMailGateway mail,
     TimeProvider time,
     ILogger<OidcSessionRefresher> logger)
 {
     /// <summary>A token with less than this left is replaced.</summary>
     internal static readonly TimeSpan Skew = TimeSpan.FromSeconds(60);
-
-    private const int Stripes = 64;
-
-    // Requests of one process for one session wait for each other here; the lock of the shared state does the same between processes.
-    private readonly SemaphoreSlim[] local = [.. Enumerable.Range(0, Stripes).Select(_ => new SemaphoreSlim(1, 1))];
 
     /// <returns>The session with fresh tokens; null when it cannot go on (the provider refused, or the data is gone) and has been ended.</returns>
     /// <exception cref="IdentityProviderUnavailableException">The provider cannot be reached and the access token has run out.</exception>
@@ -48,79 +44,91 @@ public sealed partial class OidcSessionRefresher(
             return session;
         }
 
-        var gate = local[(uint)session.Id.GetHashCode(StringComparison.Ordinal) % Stripes];
-        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        // Sessions of one sign-in, and the scheduled messages put in it, share one refresh chain (ADR-0015): they take turns on its id.
+        await using var turn = await turns.EnterAsync(tokens.ChainId ?? session.Id, cancellationToken).ConfigureAwait(false);
+
+        // Another request (or instance) may have refreshed while this one waited: look again at what is stored now.
+        var current = await sessions.PeekAsync(session.Id, cancellationToken).ConfigureAwait(false);
+        if (current is null || !TryReveal(current, out tokens))
+        {
+            return null;
+        }
+
+        var now = time.GetUtcNow();
+        if (tokens.AccessExpiresAt - now > Skew)
+        {
+            return current;
+        }
+
+        var refreshToken = tokens.RefreshToken;
+        RefreshGrant? grant = null;
+        if (tokens.ChainId is not null)
+        {
+            grant = await chains.ReadAsync(tokens.ChainId, cancellationToken).ConfigureAwait(false);
+            refreshToken = grant?.RefreshToken;
+        }
+
+        if (refreshToken is null)
+        {
+            // No refresh token (the provider was not asked for offline access, or the chain ran out): the session lasts as long as the access token.
+            if (tokens.AccessExpiresAt > now)
+            {
+                return current;
+            }
+
+            await EndAsync(current, cancellationToken).ConfigureAwait(false);
+            return null;
+        }
+
         try
         {
-            await using var turn = await locks.AcquireAsync("oidc-refresh:" + session.Id, cancellationToken).ConfigureAwait(false);
-
-            // Another request (or instance) may have refreshed while this one waited: look again at what is stored now.
-            var current = await sessions.PeekAsync(session.Id, cancellationToken).ConfigureAwait(false);
-            if (current is null || !TryReveal(current, out tokens))
-            {
-                return null;
-            }
-
-            var now = time.GetUtcNow();
-            if (tokens.AccessExpiresAt - now > Skew)
-            {
-                return current;
-            }
-
-            if (tokens.RefreshToken is null)
-            {
-                // No refresh token (the provider was not asked for offline access): the session lasts as long as the access token.
-                if (tokens.AccessExpiresAt > now)
-                {
-                    return current;
-                }
-
-                await EndAsync(current, cancellationToken).ConfigureAwait(false);
-                return null;
-            }
-
+            // The provider's answer is only worth keeping while the lock is ours: after a stall another holder may have refreshed too, and with a
+            // rotating refresh token the two would cancel each other (ADR-0014). So the call ends when the lock is lost, and nothing is stored without asking.
+            using var work = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, turn.Lost);
+            OAuthTokens fresh;
             try
             {
-                // The provider's answer is only worth keeping while the lock is ours: after a stall another holder may have refreshed too, and with a
-                // rotating refresh token the two would cancel each other (ADR-0014). So the call ends when the lock is lost, and nothing is stored without asking.
-                using var work = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, turn.Lost);
-                OAuthTokens fresh;
-                try
-                {
-                    fresh = await client.RefreshAsync(tokens.RefreshToken, tokens.RefreshValidUntil, work.Token).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException) when (turn.Lost.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
-                {
-                    throw new SharedState.SharedStateUnavailableException("The refresh lock was lost.");
-                }
-
-                fresh = fresh with { IdToken = fresh.IdToken ?? tokens.IdToken }; // the hint for signing out outlives the access token
-                await turn.EnsureHeldAsync(cancellationToken).ConfigureAwait(false);
-                var stored = await sessions.ReplaceTokensAsync(current, fresh, cancellationToken).ConfigureAwait(false);
-                if (stored is null)
-                {
-                    return null; // signed out meanwhile
-                }
-
-                Refreshed(logger, current.Address);
-                return stored;
+                fresh = await client.RefreshAsync(refreshToken, grant?.ValidUntil ?? tokens.RefreshValidUntil, work.Token).ConfigureAwait(false);
             }
-            catch (TokenRefreshRejectedException)
+            catch (OperationCanceledException) when (turn.Lost.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
             {
-                RefreshRefused(logger, current.Address);
-                await EndAsync(current, cancellationToken).ConfigureAwait(false);
-                return null;
+                throw new SharedState.SharedStateUnavailableException("The refresh lock was lost.");
             }
-            catch (IdentityProviderUnavailableException exception) when (tokens.AccessExpiresAt > now)
+
+            await turn.EnsureHeldAsync(cancellationToken).ConfigureAwait(false);
+            if (tokens.ChainId is not null)
             {
-                // The token still works: the provider's trouble is not the user's.
-                ProviderUnavailable(logger, current.Address, exception.Message);
-                return current;
+                // The chain keeps the new refresh token (the provider may have replaced it); the session keeps only the access token.
+                await chains.WriteAsync(tokens.ChainId, new RefreshGrant(fresh.RefreshToken ?? refreshToken, fresh.RefreshValidUntil ?? grant!.ValidUntil), cancellationToken).ConfigureAwait(false);
+                fresh = fresh with { RefreshToken = null, ChainId = tokens.ChainId };
             }
+
+            fresh = fresh with { IdToken = fresh.IdToken ?? tokens.IdToken }; // the hint for signing out outlives the access token
+            var stored = await sessions.ReplaceTokensAsync(current, fresh, cancellationToken).ConfigureAwait(false);
+            if (stored is null)
+            {
+                return null; // signed out meanwhile
+            }
+
+            Refreshed(logger, current.Address);
+            return stored;
         }
-        finally
+        catch (TokenRefreshRejectedException)
         {
-            _ = gate.Release();
+            RefreshRefused(logger, current.Address);
+            if (tokens.ChainId is not null)
+            {
+                await chains.DeleteAsync(tokens.ChainId, cancellationToken).ConfigureAwait(false);
+            }
+
+            await EndAsync(current, cancellationToken).ConfigureAwait(false);
+            return null;
+        }
+        catch (IdentityProviderUnavailableException exception) when (tokens.AccessExpiresAt > now)
+        {
+            // The token still works: the provider's trouble is not the user's.
+            ProviderUnavailable(logger, current.Address, exception.Message);
+            return current;
         }
     }
 

@@ -168,9 +168,17 @@ public static partial class AuthEndpoints
         string? providerLogout = null;
         if (sessionId is not null)
         {
-            if (auth.Value.Mode == AuthMode.Oidc && auth.Value.Oidc.EndProviderSession && await sessions.PeekAsync(sessionId, cancellationToken) is { } session)
+            if (auth.Value.Mode == AuthMode.Oidc && await sessions.PeekAsync(sessionId, cancellationToken) is { } session)
             {
-                providerLogout = await OidcLogout.BuildUrlAsync(http, sessions, session, cancellationToken);
+                if (auth.Value.Oidc.EndProviderSession)
+                {
+                    providerLogout = await OidcLogout.BuildUrlAsync(http, sessions, session, cancellationToken);
+                }
+
+                if (OidcLogout.ChainOf(sessions, session) is { } chain)
+                {
+                    await OidcLogout.ReleaseChainsAsync(http, session.Address, [chain], cancellationToken);
+                }
             }
 
             await sessions.EndAsync(sessionId, cancellationToken);
@@ -186,7 +194,25 @@ public static partial class AuthEndpoints
     {
         var current = http.GetSession() ?? throw new InvalidOperationException("The route requires a session.");
         var logger = loggerFactory.CreateLogger("Vinette.Api.Auth");
-        var ended = await sessions.EndSessionsAsync(current.Address, _ => true, cancellationToken);
+        var chains = new List<string>();
+        if (OidcLogout.ChainOf(sessions, current) is { } own)
+        {
+            chains.Add(own);
+        }
+
+        var ended = await sessions.EndSessionsAsync(
+            current.Address,
+            s =>
+            {
+                if (OidcLogout.ChainOf(sessions, s) is { } chain)
+                {
+                    chains.Add(chain);
+                }
+
+                return true;
+            },
+            cancellationToken);
+        await OidcLogout.ReleaseChainsAsync(http, current.Address, chains, cancellationToken);
         await sessions.EndAsync(current.Id, cancellationToken);
         foreach (var id in ended.Append(current.Id).Distinct(StringComparer.Ordinal))
         {

@@ -181,7 +181,7 @@ public sealed class ScheduledMailServiceTests : IDisposable
 
     private FileScheduledMailStore NewStore() => new(Microsoft.Extensions.Options.Options.Create(new SchedulingOptions { Path = directory }));
 
-    private ScheduledMailService Service(FileScheduledMailStore? store = null, IDataProtectionProvider? provider = null, SchedulingOptions? options = null, IScheduledMailClaims? claims = null, IOidcTokenClient? oidc = null) =>
+    private ScheduledMailService Service(FileScheduledMailStore? store = null, IDataProtectionProvider? provider = null, SchedulingOptions? options = null, IScheduledMailClaims? claims = null, IOidcTokenClient? oidc = null, IRefreshChains? chains = null) =>
         new(
             store ?? NewStore(),
             new MimeMessageComposer(clock),
@@ -193,7 +193,9 @@ public sealed class ScheduledMailServiceTests : IDisposable
             NullLogger<ScheduledMailService>.Instance,
             clock,
             scheduledClaims: claims,
-            oidcTokens: oidc);
+            oidcTokens: oidc,
+            refreshChains: chains,
+            refreshTurns: chains is null ? null : new RefreshTurns(new Vinette.Api.SharedState.NoDistributedLock()));
 
     /// <summary>Claims kept in files of the queue's directory, as two instances that share the volume would have them.</summary>
     private FileScheduledMailClaims FileClaims() => new(Microsoft.Extensions.Options.Options.Create(new SchedulingOptions { Path = directory }), clock);
@@ -1219,6 +1221,64 @@ public sealed class ScheduledMailServiceTests : IDisposable
         _ = Assert.Single(outgoing.Sent);
         Assert.DoesNotContain("refresh-2", AllFiles(), StringComparison.Ordinal);
         Assert.Null(await NewStore().GetAsync(Credentials.Address, item.Id, Token));
+    }
+
+    // ---- the refresh chain (VIN-183, ADR-0015): the queue refers to the token, it does not copy it ----
+
+    private FileRefreshChains NewChains() => new(Microsoft.Extensions.Options.Options.Create(new SchedulingOptions { Path = directory }), protection, clock);
+
+    private static MailCredentials SsoChain(string chainId) =>
+        new("session-sso", "me@vinette.test", "access-now-secret", null, MailAuthKind.OAuth, null, Now.AddHours(8), chainId);
+
+    [Fact]
+    public async Task With_A_Refresh_Chain_The_Message_Asks_The_Chain_And_The_Replaced_Token_Goes_Back_To_It()
+    {
+        var chains = NewChains();
+        var chain = await chains.CreateAsync(new RefreshGrant("chain-refresh", Now.AddHours(8)), Token);
+        var oidc = new FakeOidc { Rotated = "chain-refresh-2" };
+        var service = Service(oidc: oidc, chains: chains);
+        var item = await service.ScheduleAsync(SsoChain(chain), Message(), Now.AddHours(2), Token);
+
+        Assert.Equal(chain, item.ChainId);
+        Assert.DoesNotContain("chain-refresh", AllFiles(), StringComparison.Ordinal); // no copy of the token in the queue (the chain file is encrypted)
+
+        clock.Utc = Now.AddHours(2).AddMinutes(1);
+        _ = await service.SendDueAsync(Token);
+
+        Assert.Equal(["chain-refresh"], oidc.Asked);
+        _ = Assert.Single(outgoing.Sent);
+        // The line of uses goes on: whoever asks the chain next (the session, another message) gets the new token, not the one just used up.
+        Assert.Equal("chain-refresh-2", (await chains.ReadAsync(chain, Token))!.RefreshToken);
+    }
+
+    [Fact]
+    public async Task With_A_Refresh_Chain_That_Is_Gone_The_Message_Fails_As_A_Sign_In_That_Ended()
+    {
+        var chains = NewChains();
+        var chain = await chains.CreateAsync(new RefreshGrant("chain-refresh", Now.AddHours(8)), Token);
+        var service = Service(oidc: new FakeOidc(), chains: chains);
+        var item = await service.ScheduleAsync(SsoChain(chain), Message(), Now.AddHours(1), Token);
+        await chains.DeleteAsync(chain, Token);
+
+        clock.Utc = Now.AddHours(1).AddMinutes(1);
+        _ = await service.SendDueAsync(Token);
+
+        Assert.Empty(outgoing.Sent);
+        Assert.Equal("session_revoked", (await NewStore().GetAsync(Credentials.Address, item.Id, Token))!.Problem);
+    }
+
+    [Fact]
+    public async Task A_Refresh_Chain_Runs_Out_With_Its_Token_And_Is_Swept()
+    {
+        var chains = NewChains();
+        var chain = await chains.CreateAsync(new RefreshGrant("chain-refresh", Now.AddHours(1)), Token);
+        Assert.NotNull(await chains.ReadAsync(chain, Token));
+
+        clock.Utc = Now.AddHours(2);
+        Assert.Null(await chains.ReadAsync(chain, Token));
+        await chains.SweepAsync(Token);
+
+        Assert.Empty(Directory.EnumerateFiles(Path.Combine(directory, "chains"), "*.chain"));
     }
 
     [Fact]

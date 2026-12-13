@@ -70,7 +70,7 @@ internal static partial class OidcSignIn
             && long.TryParse(given, NumberStyles.None, CultureInfo.InvariantCulture, out var seconds) && seconds > 0
             ? TimeSpan.FromSeconds(Math.Min(seconds, 10L * 365 * 24 * 3600))
             : options.RefreshTokenLifetime;
-        var tokens = new OAuthTokens(access, string.IsNullOrEmpty(refresh) ? null : refresh, expiresAt, string.IsNullOrEmpty(refresh) ? null : now + refreshLifetime, properties.GetTokenValue("id_token"));
+        var validUntil = now + refreshLifetime;
 
         var clientIp = http.Connection.RemoteIpAddress?.ToString();
         var userAgent = http.Request.Headers.UserAgent.ToString();
@@ -96,6 +96,9 @@ internal static partial class OidcSignIn
             await sessions.EndAsync(previous, http.RequestAborted); // a new id on every sign-in: no session fixation
         }
 
+        // The refresh token goes to a chain of its own, and the session refers to it (ADR-0015): the sessions and the scheduled messages of this sign-in share one line of uses.
+        var chainId = string.IsNullOrEmpty(refresh) ? null : await services.GetRequiredService<IRefreshChains>().CreateAsync(new RefreshGrant(refresh, validUntil), http.RequestAborted);
+        var tokens = new OAuthTokens(access, null, expiresAt, chainId is null ? null : validUntil, properties.GetTokenValue("id_token"), chainId);
         var session = await sessions.CreateAsync(address, tokens, rememberMe: false, clientIp, http.RequestAborted);
         SessionCookie.Write(http.Response, session.Id, rememberMe: false, services.GetRequiredService<IOptions<SessionLifetimeOptions>>().Value, time);
         SignedIn(logger, address, clientIp);

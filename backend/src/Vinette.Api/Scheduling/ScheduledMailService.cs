@@ -8,6 +8,7 @@ using Vinette.Api.Oidc;
 using Vinette.Api.SharedState;
 using Vinette.Core.Mail;
 using Vinette.Core.Scheduling;
+using Vinette.Core.Sessions;
 
 namespace Vinette.Api.Scheduling;
 
@@ -63,7 +64,9 @@ public sealed partial class ScheduledMailService(
     TimeProvider? timeProvider = null,
     IMailboxGate? mailboxGate = null,
     IScheduledMailClaims? scheduledClaims = null,
-    IOidcTokenClient? oidcTokens = null)
+    IOidcTokenClient? oidcTokens = null,
+    IRefreshChains? refreshChains = null,
+    RefreshTurns? refreshTurns = null)
 {
     /// <summary>The purpose isolates these passwords from every other use of the key ring (and from the session's).</summary>
     internal const string Purpose = "Vinette.ScheduledMail.Password.v1";
@@ -101,7 +104,7 @@ public sealed partial class ScheduledMailService(
 
         // SSO mode: the message waits with the refresh token, so it can go no later than that token lives (ADR-0012). Without one it cannot wait at all.
         var oauth = credentials.Kind == MailAuthKind.OAuth;
-        if (oauth && (credentials.RefreshToken is null || sendAt > (credentials.RefreshValidUntil ?? now) - TimeSpan.FromMinutes(1)))
+        if (oauth && ((credentials.RefreshToken is null && credentials.RefreshChainId is null) || sendAt > (credentials.RefreshValidUntil ?? now) - TimeSpan.FromMinutes(1)))
         {
             throw new ScheduleRefusedException(ScheduleRefusal.TooLate, "The time is later than the sign-in lasts.");
         }
@@ -127,8 +130,9 @@ public sealed partial class ScheduledMailService(
             message.Cc,
             message.Bcc,
             composed.MessageId,
-            ProtectedPassword: protector.Protect(oauth ? credentials.RefreshToken! : credentials.Password, lifetime),
-            OAuth: oauth);
+            ProtectedPassword: protector.Protect(oauth ? credentials.RefreshChainId ?? credentials.RefreshToken! : credentials.Password, lifetime),
+            OAuth: oauth,
+            ChainId: oauth ? credentials.RefreshChainId : null);
         await turn.EnsureHeldAsync(cancellationToken).ConfigureAwait(false); // the count above holds only while the turn does (ADR-0014)
         await store.AddAsync(item, composed.Raw, cancellationToken).ConfigureAwait(false);
         return item;
@@ -350,17 +354,57 @@ public sealed partial class ScheduledMailService(
 
             try
             {
-                var fresh = await oidcTokens.RefreshAsync(password, null, cancellationToken).ConfigureAwait(false);
-                credentials = credentials with { Password = fresh.AccessToken, Kind = MailAuthKind.OAuth };
-                if (fresh.RefreshToken is { } rotated && rotated != password)
+                if (item.ChainId is not null)
                 {
-                    // The provider replaced the refresh token: a later try must use the new one.
-                    var keep = item.SendAt + settings.RetryFor + TimeSpan.FromDays(1) - time.GetUtcNow();
-                    item = item with { ProtectedPassword = protector.Protect(rotated, keep > TimeSpan.FromHours(1) ? keep : TimeSpan.FromHours(1)) };
+                    // The refresh token lives in the chain of the sign-in (ADR-0015): this send takes its turn on the chain, with the session that shares it.
+                    if (refreshChains is null || refreshTurns is null)
+                    {
+                        await FailAsync(item, "session_revoked", credentials: null, claim, cancellationToken).ConfigureAwait(false);
+                        return;
+                    }
+
+                    await using var turn = await refreshTurns.EnterAsync(item.ChainId, cancellationToken).ConfigureAwait(false);
+                    var grant = await refreshChains.ReadAsync(item.ChainId, cancellationToken).ConfigureAwait(false);
+                    if (grant is null)
+                    {
+                        await FailAsync(item, "session_revoked", credentials: null, claim, cancellationToken).ConfigureAwait(false); // the chain ran out or ended
+                        return;
+                    }
+
+                    using var work = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, turn.Lost);
+                    OAuthTokens fresh;
+                    try
+                    {
+                        fresh = await oidcTokens.RefreshAsync(grant.RefreshToken, grant.ValidUntil, work.Token).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (turn.Lost.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+                    {
+                        throw new SharedStateUnavailableException("The refresh lock was lost.");
+                    }
+
+                    await turn.EnsureHeldAsync(cancellationToken).ConfigureAwait(false);
+                    await refreshChains.WriteAsync(item.ChainId, new RefreshGrant(fresh.RefreshToken ?? grant.RefreshToken, fresh.RefreshValidUntil ?? grant.ValidUntil), cancellationToken).ConfigureAwait(false);
+                    credentials = credentials with { Password = fresh.AccessToken, Kind = MailAuthKind.OAuth };
+                }
+                else
+                {
+                    var fresh = await oidcTokens.RefreshAsync(password, null, cancellationToken).ConfigureAwait(false);
+                    credentials = credentials with { Password = fresh.AccessToken, Kind = MailAuthKind.OAuth };
+                    if (fresh.RefreshToken is { } rotated && rotated != password)
+                    {
+                        // The provider replaced the refresh token: a later try must use the new one.
+                        var keep = item.SendAt + settings.RetryFor + TimeSpan.FromDays(1) - time.GetUtcNow();
+                        item = item with { ProtectedPassword = protector.Protect(rotated, keep > TimeSpan.FromHours(1) ? keep : TimeSpan.FromHours(1)) };
+                    }
                 }
             }
             catch (TokenRefreshRejectedException)
             {
+                if (item.ChainId is not null && refreshChains is not null)
+                {
+                    await refreshChains.DeleteAsync(item.ChainId, cancellationToken).ConfigureAwait(false); // the provider ended the sign-in: nothing to refresh with
+                }
+
                 await FailAsync(item, "session_revoked", credentials: null, claim, cancellationToken).ConfigureAwait(false); // the sign-in is over: the mail goes to the drafts at the next one
                 return;
             }
