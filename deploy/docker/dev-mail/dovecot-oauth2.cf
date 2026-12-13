@@ -1,0 +1,18 @@
+# Sign-in with an access token (SSO, ADR-0012) for the Vinette test mail server; appended to dovecot.cf by the test fixture (Dovecot 2.4 syntax).
+# Dovecot asks oauth2-introspect.py (a stand-in for the identity provider) whether the token is good and whose it is; the mailbox it names must be the
+# one the client asked for. In production this is the provider's introspection or userinfo address, or a local JWT check (docs/admin-guide.md).
+auth_mechanisms {
+  oauthbearer = yes
+  xoauth2 = yes
+}
+
+oauth2 {
+  introspection_mode = auth
+  introspection_url = http://127.0.0.1:8089/introspect
+  username_attribute = email
+}
+
+passdb oauth2-tokens {
+  driver = oauth2
+  mechanisms_filter = xoauth2 oauthbearer
+}

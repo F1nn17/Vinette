@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Shared state with several instances: the lock of an instance is now renewed while it works, so one that takes longer than `Shared:LockLease` (a slow identity provider, a stalled process) no longer finds another instance inside the same lock. An instance that lost its lock is told, stops waiting for the provider, and checks that it still holds the lock right before it writes the settings, adds a scheduled message or stores renewed tokens; if it cannot show that, the request ends with `503 shared_state_unavailable` and nothing is written.
 
+### Added
+- An integration test of sign-in with an access token against a real Dovecot 2.4 with the `oauth2` passdb (`deploy/docker/dev-mail/dovecot-oauth2.cf`): the token of a mailbox opens it over IMAP and sends through submission; the token of another mailbox, an expired or forged one, and a password used as a token are refused.
+
 ### Security
 - Sign-in through the organization (`Auth:Mode = Oidc`) now refuses a user whose identity provider has not confirmed the email address (`email_verified`), so nobody can open a mailbox by typing someone else's address into their own profile. The check is on by default (`Auth:Oidc:RequireVerifiedEmail`) and applies when the mailbox comes from the `email` claim; the sign-in screen explains the refusal. Turn it off only for a provider that does not send `email_verified` (for example Microsoft Entra ID with `preferred_username`).
 
