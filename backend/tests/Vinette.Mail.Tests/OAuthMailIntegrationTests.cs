@@ -64,9 +64,10 @@ public sealed class OAuthMailIntegrationTests(DovecotFixture dovecot)
     {
         var credentials = new MailCredentials("s", DovecotFixture.Alice.Address, DovecotFixture.AccessTokenFor(DovecotFixture.Alice), Kind: MailAuthKind.OAuth);
         var sender = new SmtpMailSender(new SmtpConnectionSettings(dovecot.Host, dovecot.SubmissionPort, ConnectionSecurity.StartTls, TimeSpan.FromSeconds(30), AllowInvalidCertificate: true));
-        var raw = "From: alice@vinette.test\r\nTo: bob@vinette.test\r\nSubject: sent with a token\r\nMessage-ID: <oauth-" + Guid.NewGuid().ToString("N") + "@vinette.test>\r\nDate: Sat, 12 Dec 2026 10:00:00 +0000\r\n\r\nHello\r\n";
+        var recipient = await dovecot.CreateAccountAsync("oauth-recipient", Token); // a mailbox of its own: the INBOX of alice and bob are counted by other tests
+        var raw = "From: alice@vinette.test\r\nTo: " + recipient.Address + "\r\nSubject: sent with a token\r\nMessage-ID: <oauth-" + Guid.NewGuid().ToString("N") + "@vinette.test>\r\nDate: Sat, 12 Dec 2026 10:00:00 +0000\r\n\r\nHello\r\n";
 
-        await sender.SendAsync(credentials, new OutgoingEnvelope(DovecotFixture.Alice.Address, [DovecotFixture.Bob.Address]), System.Text.Encoding.ASCII.GetBytes(raw), Token);
+        await sender.SendAsync(credentials, new OutgoingEnvelope(DovecotFixture.Alice.Address, [recipient.Address]), System.Text.Encoding.ASCII.GetBytes(raw), Token);
     }
 
     [Fact]
