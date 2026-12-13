@@ -203,7 +203,8 @@ public sealed partial class ScheduledMailService(
             return CancelOutcome.BeingSent; // the claim was lost while we looked: the one who has it now decides
         }
 
-        if (!await store.UpdateIfStateAsync(item with { State = ScheduledState.Cancelling }, item.State, CancellationToken.None).ConfigureAwait(false))
+        var cancelling = await store.TryWriteAsync(item with { State = ScheduledState.Cancelling }, item.State, CancellationToken.None).ConfigureAwait(false);
+        if (cancelling is null)
         {
             return await store.GetAsync(credentials.Address, id, cancellationToken).ConfigureAwait(false) is null ? CancelOutcome.NotFound : CancelOutcome.BeingSent;
         }
@@ -220,13 +221,13 @@ public sealed partial class ScheduledMailService(
             {
                 if (!await AppendDraftAsync(credentials, composer.AddHiddenRecipients(raw, item.Bcc), cancellationToken).ConfigureAwait(false))
                 {
-                    _ = await store.UpdateIfStateAsync(item, ScheduledState.Cancelling, CancellationToken.None).ConfigureAwait(false); // it stays as it was
+                    _ = await store.TryWriteAsync(item with { Revision = cancelling.Revision }, ScheduledState.Cancelling, CancellationToken.None).ConfigureAwait(false); // it stays as it was
                     return CancelOutcome.NoDraftsFolder;
                 }
             }
             catch
             {
-                _ = await store.UpdateIfStateAsync(item, ScheduledState.Cancelling, CancellationToken.None).ConfigureAwait(false);
+                _ = await store.TryWriteAsync(item with { Revision = cancelling.Revision }, ScheduledState.Cancelling, CancellationToken.None).ConfigureAwait(false);
                 throw;
             }
         }
@@ -424,10 +425,13 @@ public sealed partial class ScheduledMailService(
             return;
         }
 
-        if (!await store.UpdateIfStateAsync(item with { State = ScheduledState.Sending }, ScheduledState.Pending, CancellationToken.None).ConfigureAwait(false))
+        // Written against the revision this holder read (ADR-0016): if another has written the message since (the claim was taken over while this one stalled), this fails.
+        if (await store.TryWriteAsync(item with { State = ScheduledState.Sending }, ScheduledState.Pending, CancellationToken.None).ConfigureAwait(false) is not { } sending)
         {
             return;
         }
+
+        item = item with { Revision = sending.Revision };
 
         await HandOverAsync(item, raw, credentials, claim, cancellationToken).ConfigureAwait(false);
     }
@@ -503,7 +507,12 @@ public sealed partial class ScheduledMailService(
             return;
         }
 
-        _ = await store.UpdateAsync(item with { Attempts = item.Attempts + 1, NextAttempt = now + settings.RetryEvery }, CancellationToken.None).ConfigureAwait(false);
+        if (await store.TryWriteAsync(item with { Attempts = item.Attempts + 1, NextAttempt = now + settings.RetryEvery }, null, CancellationToken.None).ConfigureAwait(false) is null)
+        {
+            ClaimLost(logger); // the message was written by another since this holder read it
+            return;
+        }
+
         WillRetry(logger, cause.GetType().Name, item.Attempts + 1);
     }
 
@@ -542,7 +551,7 @@ public sealed partial class ScheduledMailService(
         }
 
         var failed = item with { State = ScheduledState.Failed, Problem = problem, InDrafts = inDrafts, ProtectedPassword = null, NextAttempt = null };
-        if (await store.UpdateAsync(failed, CancellationToken.None).ConfigureAwait(false) && inDrafts)
+        if (await store.TryWriteAsync(failed, null, CancellationToken.None).ConfigureAwait(false) is not null && inDrafts)
         {
             await store.DropRawAsync(item.Id, CancellationToken.None).ConfigureAwait(false);
         }
@@ -582,7 +591,12 @@ public sealed partial class ScheduledMailService(
             return false;
         }
 
-        _ = await store.UpdateAsync(item with { InDrafts = true }, cancellationToken).ConfigureAwait(false);
+        if (await store.TryWriteAsync(item with { InDrafts = true }, null, cancellationToken).ConfigureAwait(false) is null)
+        {
+            ClaimLost(logger); // written by another since it was read: the mail stays for whoever records the draft
+            return false;
+        }
+
         await store.DropRawAsync(item.Id, cancellationToken).ConfigureAwait(false);
         return true;
     }

@@ -44,6 +44,8 @@ public sealed partial class FileScheduledMailStore : IScheduledMailStore
 
     private string Description(string id) => System.IO.Path.Combine(root, id + ".json");
 
+    private string Fence(string id, int revision) => System.IO.Path.Combine(root, id + ".rev." + revision.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
     private string Mail(string id) => System.IO.Path.Combine(root, id + ".eml");
 
     private SemaphoreSlim Lock(string id) => locks.GetOrAdd(id, _ => new SemaphoreSlim(1, 1));
@@ -82,7 +84,7 @@ public sealed partial class FileScheduledMailStore : IScheduledMailStore
             return null;
         }
 
-        var item = await ReadAsync(Description(id), cancellationToken).ConfigureAwait(false);
+        var item = await CurrentAsync(id, cancellationToken).ConfigureAwait(false);
         return item is not null && Same(item.Mailbox, mailbox) ? item : null;
     }
 
@@ -115,21 +117,42 @@ public sealed partial class FileScheduledMailStore : IScheduledMailStore
         }
     }
 
+    /// <summary>Replaces the description whatever the revision (nobody guards it): the message must exist. Kept for callers that have no fence to hold.</summary>
     public async Task<bool> UpdateAsync(ScheduledMail item, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(item);
         RequireId(item.Id);
+        return await WriteUnfencedAsync(item, expected: null, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<bool> UpdateIfStateAsync(ScheduledMail item, ScheduledState expected, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        RequireId(item.Id);
+        return await WriteUnfencedAsync(item, expected, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<bool> WriteUnfencedAsync(ScheduledMail item, ScheduledState? expected, CancellationToken cancellationToken)
+    {
         var gate = Lock(item.Id);
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (!File.Exists(Description(item.Id)))
+            for (var attempt = 0; attempt < 5; attempt++)
             {
-                return false; // cancelled meanwhile: it must not come back
+                var current = await CurrentAsync(item.Id, cancellationToken, repair: true).ConfigureAwait(false);
+                if (current is null || (expected is { } state && current.State != state))
+                {
+                    return false;
+                }
+
+                if (await WriteCoreAsync(item with { Revision = current.Revision }, current, cancellationToken).ConfigureAwait(false) is not null)
+                {
+                    return true;
+                }
             }
 
-            await WriteAtomicAsync(Description(item.Id), JsonSerializer.SerializeToUtf8Bytes(item, Json), cancellationToken).ConfigureAwait(false);
-            return true;
+            return false;
         }
         finally
         {
@@ -137,7 +160,7 @@ public sealed partial class FileScheduledMailStore : IScheduledMailStore
         }
     }
 
-    public async Task<bool> UpdateIfStateAsync(ScheduledMail item, ScheduledState expected, CancellationToken cancellationToken)
+    public async Task<ScheduledMail?> TryWriteAsync(ScheduledMail item, ScheduledState? expected, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(item);
         RequireId(item.Id);
@@ -145,20 +168,145 @@ public sealed partial class FileScheduledMailStore : IScheduledMailStore
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            // Read under the same lock that every change of this message takes, so that nobody changes the state between the look and the write.
-            var current = await ReadAsync(Description(item.Id), cancellationToken).ConfigureAwait(false);
-            if (current is null || current.State != expected)
+            var current = await CurrentAsync(item.Id, cancellationToken, repair: true).ConfigureAwait(false);
+            if (current is null || current.Revision != item.Revision || (expected is { } state && current.State != state))
             {
-                return false;
+                return null; // gone, written by someone else since it was read, or in another state
             }
 
-            await WriteAtomicAsync(Description(item.Id), JsonSerializer.SerializeToUtf8Bytes(item, Json), cancellationToken).ConfigureAwait(false);
-            return true;
+            return await WriteCoreAsync(item, current, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
             _ = gate.Release();
         }
+    }
+
+    /// <summary>
+    /// The next revision is published whole under its own name, without replacing: of two processes that both read this revision, only one can create the
+    /// file (ADR-0016). The description is the highest revision; the file {id}.json is only its copy for quick reading. Called under the lock of the message.
+    /// </summary>
+    private async Task<ScheduledMail?> WriteCoreAsync(ScheduledMail item, ScheduledMail current, CancellationToken cancellationToken)
+    {
+        var next = item with { Revision = current.Revision + 1 };
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(next, Json);
+        var fence = Fence(item.Id, next.Revision);
+        if (!await PublishAsync(fence, bytes, cancellationToken).ConfigureAwait(false)
+            && !(await RemoveDeadRevisionAsync(fence, cancellationToken).ConfigureAwait(false) && await PublishAsync(fence, bytes, cancellationToken).ConfigureAwait(false)))
+        {
+            return null;
+        }
+
+        await WriteAtomicAsync(Description(item.Id), bytes, cancellationToken).ConfigureAwait(false);
+        return next;
+    }
+
+    /// <summary>The description as it stands: the highest published revision, which is the file's own unless a writer died before it was copied.</summary>
+    private async Task<ScheduledMail?> CurrentAsync(string id, CancellationToken cancellationToken, bool repair = false)
+    {
+        var shown = await ReadAsync(Description(id), cancellationToken).ConfigureAwait(false);
+        if (shown is null)
+        {
+            return null; // removed (or damaged): not a message
+        }
+
+        var highest = HighestFence(id);
+        if (highest <= shown.Revision)
+        {
+            return shown;
+        }
+
+        var published = await ReadAsync(Fence(id, highest), cancellationToken, id).ConfigureAwait(false);
+        if (published is null)
+        {
+            return shown;
+        }
+
+        if (repair)
+        {
+            try
+            {
+                await WriteAtomicAsync(Description(id), JsonSerializer.SerializeToUtf8Bytes(published, Json), cancellationToken).ConfigureAwait(false); // finish the copy
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                // the next writer does
+            }
+        }
+
+        return published;
+    }
+
+    private int HighestFence(string id)
+    {
+        var highest = 0;
+        if (!Directory.Exists(root))
+        {
+            return highest;
+        }
+
+        foreach (var file in Directory.EnumerateFiles(root, id + ".rev.*"))
+        {
+            if (int.TryParse(System.IO.Path.GetExtension(file).AsSpan(1), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) && n > highest)
+            {
+                highest = n;
+            }
+        }
+
+        return highest;
+    }
+
+    /// <summary>
+    /// Creates <paramref name="path"/> with <paramref name="content"/> if it does not exist; false if someone created it first. The file is created with
+    /// "create new" (one winner, the operating system decides), so its content shows up while it is written: a reader that cannot parse it yet sees
+    /// "being written" (<see cref="ReadAsync"/> gives null) and the revision counts as taken all the same. (A rename that must not replace is not atomic
+    /// on every system, so it is not used for this.)
+    /// </summary>
+    private static async Task<bool> PublishAsync(string path, ReadOnlyMemory<byte> content, CancellationToken cancellationToken)
+    {
+        FileStream stream;
+        try
+        {
+            stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read, 81920, useAsync: true);
+        }
+        catch (IOException) when (File.Exists(path))
+        {
+            return false;
+        }
+
+        try
+        {
+            await using (stream.ConfigureAwait(false))
+            {
+                if (!OperatingSystem.IsWindows())
+                {
+                    File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                }
+
+                await stream.WriteAsync(content, cancellationToken).ConfigureAwait(false);
+                await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            return true;
+        }
+        catch
+        {
+            TryDelete(path); // a half-written revision would block the next writer until it is found dead
+            throw;
+        }
+    }
+
+    /// <summary>A revision file that nobody finished writing for a minute (its writer died): it holds nothing and is removed, so that the message can go on.</summary>
+    private static async Task<bool> RemoveDeadRevisionAsync(string path, CancellationToken cancellationToken)
+    {
+        if (!File.Exists(path) || DateTime.UtcNow - File.GetLastWriteTimeUtc(path) < TimeSpan.FromMinutes(1)
+            || await ReadAsync(path, cancellationToken, System.IO.Path.GetFileNameWithoutExtension(System.IO.Path.GetFileNameWithoutExtension(path))).ConfigureAwait(false) is not null)
+        {
+            return false;
+        }
+
+        TryDelete(path);
+        return !File.Exists(path);
     }
 
     public async Task<bool> RemoveAsync(string mailbox, string id, CancellationToken cancellationToken)
@@ -173,13 +321,18 @@ public sealed partial class FileScheduledMailStore : IScheduledMailStore
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var item = await ReadAsync(Description(id), cancellationToken).ConfigureAwait(false);
+            var item = await CurrentAsync(id, cancellationToken).ConfigureAwait(false);
             if (item is null || !Same(item.Mailbox, mailbox))
             {
                 return false;
             }
 
             TryDelete(Mail(id));
+            foreach (var fence in Directory.EnumerateFiles(root, id + ".rev.*"))
+            {
+                TryDelete(fence); // each revision is a whole description, password included
+            }
+
             TryDelete(Description(id)); // the description last: it holds the password, and a mail without it can never be sent
             return true;
         }
@@ -228,18 +381,33 @@ public sealed partial class FileScheduledMailStore : IScheduledMailStore
             return found;
         }
 
+        var published = new Dictionary<string, int>(StringComparer.Ordinal); // the highest revision published for each message
+        foreach (var file in Directory.EnumerateFiles(root, "*.rev.*"))
+        {
+            var name = System.IO.Path.GetFileNameWithoutExtension(file); // {id}.rev
+            if (name.EndsWith(".rev", StringComparison.Ordinal)
+                && int.TryParse(System.IO.Path.GetExtension(file).AsSpan(1), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n)
+                && published.GetValueOrDefault(name[..^4]) < n)
+            {
+                published[name[..^4]] = n;
+            }
+        }
+
         foreach (var file in Directory.EnumerateFiles(root, "*.json"))
         {
-            if (await ReadAsync(file, cancellationToken).ConfigureAwait(false) is { } item)
+            if (await ReadAsync(file, cancellationToken).ConfigureAwait(false) is not { } item)
             {
-                found.Add(item);
+                continue;
             }
+
+            // A writer that died before it copied its revision to the file: the published one is the description.
+            found.Add(published.GetValueOrDefault(item.Id) > item.Revision && await CurrentAsync(item.Id, cancellationToken).ConfigureAwait(false) is { } newer ? newer : item);
         }
 
         return found;
     }
 
-    private static async Task<ScheduledMail?> ReadAsync(string file, CancellationToken cancellationToken)
+    private static async Task<ScheduledMail?> ReadAsync(string file, CancellationToken cancellationToken, string? idOfFile = null)
     {
         try
         {
@@ -252,7 +420,7 @@ public sealed partial class FileScheduledMailStore : IScheduledMailStore
             var bytes = await File.ReadAllBytesAsync(file, cancellationToken).ConfigureAwait(false);
             var item = JsonSerializer.Deserialize<ScheduledMail>(bytes, Json);
             // A file whose name and id differ was not written by this store.
-            return item is not null && System.IO.Path.GetFileNameWithoutExtension(file) == item.Id && WellFormedId().IsMatch(item.Id) ? item : null;
+            return item is not null && (idOfFile ?? System.IO.Path.GetFileNameWithoutExtension(file)) == item.Id && WellFormedId().IsMatch(item.Id) ? item : null;
         }
         catch (Exception exception) when (exception is JsonException or IOException)
         {

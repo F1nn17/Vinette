@@ -42,6 +42,7 @@ public enum ScheduledState
 /// <param name="ProtectedPassword">The mailbox password, encrypted with a limited life (ADR-0008); absent once it is no longer needed. Never leaves the server. In the SSO mode (<paramref name="OAuth"/>) it is the refresh token.</param>
 /// <param name="OAuth">The mailbox is reached with a token of the identity provider (ADR-0012): <paramref name="ProtectedPassword"/> is the refresh token, and a fresh access token is asked for when the message is sent.</param>
 /// <param name="ChainId">SSO mode with a refresh chain (ADR-0015): the chain the message asks for a fresh access token; <paramref name="ProtectedPassword"/> then holds nothing of use. Null for messages that carry the token (0.1.4).</param>
+/// <param name="Revision">How many times the description has been replaced (ADR-0016). A write names the revision it read; if another has written since, it is refused, so a holder that stalled cannot overwrite what the one who took over has done.</param>
 public sealed record ScheduledMail(
     string Id,
     string Mailbox,
@@ -59,7 +60,8 @@ public sealed record ScheduledMail(
     bool InDrafts = false,
     string? ProtectedPassword = null,
     bool OAuth = false,
-    string? ChainId = null)
+    string? ChainId = null,
+    int Revision = 0)
 {
     /// <summary>When the message is next due: the next try, or the time it was scheduled for.</summary>
     public DateTimeOffset DueAt => NextAttempt ?? SendAt;
@@ -94,6 +96,13 @@ public interface IScheduledMailStore
     /// who want the same message, one wins. False if the message is gone or is in another state.
     /// </summary>
     Task<bool> UpdateIfStateAsync(ScheduledMail item, ScheduledState expected, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Replaces the description only if it is still the one <paramref name="item"/> was read as (its <see cref="ScheduledMail.Revision"/>), and, when
+    /// <paramref name="expected"/> is given, still in that state (ADR-0016). Of two writers that read the same revision, one wins, in whatever process.
+    /// </summary>
+    /// <returns>The description as written (the next revision); null when the message is gone, changed since it was read, or is in another state.</returns>
+    Task<ScheduledMail?> TryWriteAsync(ScheduledMail item, ScheduledState? expected, CancellationToken cancellationToken);
 
     /// <summary>Removes the message, its mail and its password; false if there was none.</summary>
     Task<bool> RemoveAsync(string mailbox, string id, CancellationToken cancellationToken);
