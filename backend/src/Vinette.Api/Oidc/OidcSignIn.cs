@@ -22,6 +22,7 @@ internal static partial class OidcSignIn
     internal const string FailedLocation = "/login?sso=failed";
     internal const string DeniedLocation = "/login?sso=denied";
     internal const string UnavailableLocation = "/login?sso=unavailable";
+    internal const string UnverifiedLocation = "/login?sso=unverified";
 
     internal const string RefreshExpiresInKey = "vinette.refresh_expires_in";
 
@@ -41,6 +42,22 @@ internal static partial class OidcSignIn
         {
             NoMailbox(logger, options.MailboxClaim);
             http.Response.Redirect(FailedLocation);
+            return;
+        }
+
+        // The address names the mailbox, and the mail server trusts the same claim: it must be one the person cannot have written themselves (VIN-178).
+        var subject = context.Principal?.FindFirst("sub")?.Value ?? "unknown";
+        if (VerifiedEmailRequired(options) && !IsTrue(context.Principal?.FindFirst("email_verified")?.Value))
+        {
+            EmailNotVerified(logger, subject);
+            http.Response.Redirect(UnverifiedLocation);
+            return;
+        }
+
+        if (!DomainAllowed(address, options))
+        {
+            DomainNotAllowed(logger, subject);
+            http.Response.Redirect(DeniedLocation);
             return;
         }
 
@@ -139,12 +156,39 @@ internal static partial class OidcSignIn
         return Task.CompletedTask;
     }
 
+    /// <summary>The check of <c>email_verified</c> applies when the mailbox comes from the <c>email</c> claim.</summary>
+    internal static bool VerifiedEmailRequired(OidcOptions options) =>
+        options.RequireVerifiedEmail && string.Equals(options.MailboxClaim, "email", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>A provider writes the claim as a JSON boolean or as the text "true"; anything else, and no claim, is not verified.</summary>
+    internal static bool IsTrue(string? value) => string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The domain after the last @ is among <c>Auth:Oidc:AllowedDomains</c> (any, when none are listed).</summary>
+    internal static bool DomainAllowed(string address, OidcOptions options)
+    {
+        var allowed = options.AllowedDomainList();
+        if (allowed.Length == 0)
+        {
+            return true;
+        }
+
+        var at = address.LastIndexOf('@');
+        return at >= 0 && allowed.Contains(address[(at + 1)..].ToLowerInvariant(), StringComparer.Ordinal);
+    }
+
     /// <summary>The mailbox address from the identity token: present, one line, a plausible length. Null otherwise.</summary>
     internal static string? MailboxOf(System.Security.Claims.ClaimsPrincipal? principal, string claim)
     {
         var value = principal?.FindFirst(claim)?.Value?.Trim();
         return string.IsNullOrEmpty(value) || value.Length > 254 || value.Any(c => char.IsControl(c) || char.IsWhiteSpace(c)) ? null : value;
     }
+
+    // The subject is the provider's own opaque id of the person; the address is what the person may have written themselves, so it is not the evidence.
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Sign-in refused: the identity provider does not say the address is verified (email_verified), subject {Subject}")]
+    private static partial void EmailNotVerified(ILogger logger, string subject);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Sign-in refused: the domain of the address is not in Auth:Oidc:AllowedDomains, subject {Subject}")]
+    private static partial void DomainNotAllowed(ILogger logger, string subject);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Sign-in through the identity provider has no mailbox address (claim {Claim}) or no access token")]
     private static partial void NoMailbox(ILogger logger, string claim);

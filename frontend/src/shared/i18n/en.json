@@ -22,7 +22,8 @@
     "ssoErrors": {
       "failed": "Could not sign in. Try again.",
       "denied": "Your account was accepted, but the mailbox did not open. Contact your administrator.",
-      "unavailable": "Mail is temporarily unavailable. Try again in a few minutes."
+      "unavailable": "Mail is temporarily unavailable. Try again in a few minutes.",
+      "unverified": "Your organization has not confirmed your email address. Contact your administrator."
     },
     "errors": {
       "addressRequired": "Enter your email address.",

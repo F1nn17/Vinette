@@ -26,6 +26,7 @@ public static class OidcServices
         ArgumentNullException.ThrowIfNull(auth);
         _ = builder.Services.AddSingleton<IOidcTokenClient, OidcTokenClient>();
         _ = builder.Services.AddSingleton<OidcSessionRefresher>();
+        _ = builder.Services.AddHostedService<OidcStartupNotes>();
         var oidc = auth.Oidc;
         return builder.AddOpenIdConnect(Scheme, options =>
         {

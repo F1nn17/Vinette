@@ -418,6 +418,7 @@ describe('login screen of an installation that signs in through the organization
     ['failed', 'Не удалось войти. Попробуйте ещё раз.'],
     ['denied', 'Ваш аккаунт принят, но почтовый ящик не открылся. Обратитесь к администратору.'],
     ['unavailable', 'Почта временно недоступна. Попробуйте через несколько минут.'],
+    ['unverified', 'Организация не подтвердила адрес вашей почты. Обратитесь к администратору.'],
   ])('explains why the person is back (%s)', async (reason, text) => {
     organizationSignIn(null, true);
 
