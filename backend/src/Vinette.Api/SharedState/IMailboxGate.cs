@@ -6,7 +6,7 @@ namespace Vinette.Api.SharedState;
 public interface IMailboxGate
 {
     /// <summary>Waits until the mailbox's turn; dispose the result to hand the turn on.</summary>
-    Task<IAsyncDisposable> EnterAsync(string mailbox, CancellationToken cancellationToken);
+    Task<ILockLease> EnterAsync(string mailbox, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -15,7 +15,7 @@ public interface IMailboxGate
 /// </summary>
 public sealed class DistributedMailboxGate(MailboxGate local, IDistributedLock shared) : IMailboxGate
 {
-    public async Task<IAsyncDisposable> EnterAsync(string mailbox, CancellationToken cancellationToken)
+    public async Task<ILockLease> EnterAsync(string mailbox, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrEmpty(mailbox);
         var turn = await local.EnterAsync(mailbox, cancellationToken).ConfigureAwait(false);
@@ -31,8 +31,12 @@ public sealed class DistributedMailboxGate(MailboxGate local, IDistributedLock s
         }
     }
 
-    private sealed class Both(IDisposable turn, IAsyncDisposable lease) : IAsyncDisposable
+    private sealed class Both(IDisposable turn, ILockLease lease) : ILockLease
     {
+        public CancellationToken Lost => lease.Lost;
+
+        public Task EnsureHeldAsync(CancellationToken cancellationToken) => lease.EnsureHeldAsync(cancellationToken);
+
         public async ValueTask DisposeAsync()
         {
             try

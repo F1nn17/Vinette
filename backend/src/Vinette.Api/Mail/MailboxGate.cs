@@ -60,14 +60,18 @@ public sealed class MailboxGate : IMailboxGate
         return new Turn(this, mailbox, entry);
     }
 
-    async Task<IAsyncDisposable> IMailboxGate.EnterAsync(string mailbox, CancellationToken cancellationToken)
+    async Task<SharedState.ILockLease> IMailboxGate.EnterAsync(string mailbox, CancellationToken cancellationToken)
     {
         var turn = await EnterAsync(mailbox, cancellationToken).ConfigureAwait(false);
         return new AsyncTurn(turn);
     }
 
-    private sealed class AsyncTurn(IDisposable turn) : IAsyncDisposable
+    private sealed class AsyncTurn(IDisposable turn) : SharedState.ILockLease
     {
+        public CancellationToken Lost => CancellationToken.None;
+
+        public Task EnsureHeldAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
         public ValueTask DisposeAsync()
         {
             turn.Dispose();

@@ -81,7 +81,20 @@ public sealed partial class OidcSessionRefresher(
 
             try
             {
-                var fresh = await client.RefreshAsync(tokens.RefreshToken, tokens.RefreshValidUntil, cancellationToken).ConfigureAwait(false);
+                // The provider's answer is only worth keeping while the lock is ours: after a stall another holder may have refreshed too, and with a
+                // rotating refresh token the two would cancel each other (ADR-0014). So the call ends when the lock is lost, and nothing is stored without asking.
+                using var work = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, turn.Lost);
+                OAuthTokens fresh;
+                try
+                {
+                    fresh = await client.RefreshAsync(tokens.RefreshToken, tokens.RefreshValidUntil, work.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (turn.Lost.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+                {
+                    throw new SharedState.SharedStateUnavailableException("The refresh lock was lost.");
+                }
+
+                await turn.EnsureHeldAsync(cancellationToken).ConfigureAwait(false);
                 var stored = await sessions.ReplaceTokensAsync(current, fresh, cancellationToken).ConfigureAwait(false);
                 if (stored is null)
                 {

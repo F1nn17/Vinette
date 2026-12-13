@@ -129,6 +129,7 @@ public sealed partial class ScheduledMailService(
             composed.MessageId,
             ProtectedPassword: protector.Protect(oauth ? credentials.RefreshToken! : credentials.Password, lifetime),
             OAuth: oauth);
+        await turn.EnsureHeldAsync(cancellationToken).ConfigureAwait(false); // the count above holds only while the turn does (ADR-0014)
         await store.AddAsync(item, composed.Raw, cancellationToken).ConfigureAwait(false);
         return item;
     }

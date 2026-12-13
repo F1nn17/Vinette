@@ -49,6 +49,8 @@ public sealed class OidcSignInTests : IDisposable
     private readonly ManualTime time = new();
     private WebApplicationFactory<Program> factory;
 
+    private Vinette.Api.SharedState.IDistributedLock? sharedLock;
+
     public OidcSignInTests() => factory = Build();
 
     /// <summary>The application with the sign-in through the provider; <paramref name="more"/> adds or overrides settings.</summary>
@@ -71,6 +73,11 @@ public sealed class OidcSignInTests : IDisposable
                 services.AddSingleton<IAuthenticator>(authenticator);
                 services.RemoveAll<TimeProvider>();
                 services.AddSingleton<TimeProvider>(time);
+                if (sharedLock is not null)
+                {
+                    services.RemoveAll<Vinette.Api.SharedState.IDistributedLock>();
+                    services.AddSingleton(sharedLock);
+                }
 
                 // Configure, not PostConfigure: the back channel is built from this handler by the handler's own post-configuration.
                 services.Configure<OpenIdConnectOptions>(OidcServices.Scheme, options => options.BackchannelHttpHandler = provider);
@@ -512,6 +519,36 @@ public sealed class OidcSignInTests : IDisposable
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
         Assert.Equal("identity_provider_unavailable", problem.GetProperty("code").GetString());
         Assert.NotNull(await Sessions.PeekAsync(id, Token)); // it is back as soon as the provider is
+    }
+
+    /// <summary>A lock that was lost while the holder worked (ADR-0014): it says so when asked.</summary>
+    private sealed class LostLock : Vinette.Api.SharedState.IDistributedLock
+    {
+        public Task<Vinette.Api.SharedState.ILockLease> AcquireAsync(string name, CancellationToken cancellationToken) => Task.FromResult<Vinette.Api.SharedState.ILockLease>(new Lease());
+
+        private sealed class Lease : Vinette.Api.SharedState.ILockLease
+        {
+            public CancellationToken Lost => CancellationToken.None;
+
+            public Task EnsureHeldAsync(CancellationToken cancellationToken) => throw new Vinette.Api.SharedState.SharedStateUnavailableException("lost");
+
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
+    }
+
+    [Fact]
+    public async Task A_Renewal_Whose_Lock_Was_Lost_Is_Not_Stored_And_The_Request_Is_Refused()
+    {
+        sharedLock = new LostLock();
+        Rebuild();
+        var id = await SessionWithTokensAsync(accessLeft: TimeSpan.FromSeconds(30));
+
+        var response = await MeAsync(CreateClient(), id);
+        var problem = JsonElement.Parse(await response.Content.ReadAsStringAsync(Token));
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Equal("shared_state_unavailable", problem.GetProperty("code").GetString());
+        Assert.Equal("at-old", Sessions.ToMailCredentials((await Sessions.PeekAsync(id, Token))!).Password); // nothing was stored
     }
 
     [Fact]
