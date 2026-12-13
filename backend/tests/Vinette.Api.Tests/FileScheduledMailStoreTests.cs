@@ -179,6 +179,23 @@ public sealed class FileScheduledMailStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task A_Revision_That_Is_Still_Being_Written_Holds_The_Place_And_One_Nobody_Finished_Is_Cleared_After_A_Minute()
+    {
+        var store = Store();
+        var item = Item();
+        await store.AddAsync(item, Mail, Token);
+        var half = Path.Combine(directory, item.Id + ".rev.1");
+        await File.WriteAllTextAsync(half, "{\"id\":", Token); // the writer is in the middle of it
+
+        Assert.Null(await store.TryWriteAsync(item with { Attempts = 1 }, null, Token)); // the place is taken
+
+        File.SetLastWriteTimeUtc(half, DateTime.UtcNow.AddMinutes(-5)); // and the writer is long dead
+        var written = await store.TryWriteAsync(item with { Attempts = 2 }, null, Token);
+
+        Assert.Equal((1, 2), (written!.Revision, written.Attempts));
+    }
+
+    [Fact]
     public async Task Removing_A_Message_Removes_Every_Revision_Of_It()
     {
         var store = Store();

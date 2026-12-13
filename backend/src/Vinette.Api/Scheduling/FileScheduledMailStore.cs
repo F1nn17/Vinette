@@ -190,7 +190,9 @@ public sealed partial class FileScheduledMailStore : IScheduledMailStore
     {
         var next = item with { Revision = current.Revision + 1 };
         var bytes = JsonSerializer.SerializeToUtf8Bytes(next, Json);
-        if (!await PublishAsync(Fence(item.Id, next.Revision), bytes, cancellationToken).ConfigureAwait(false))
+        var fence = Fence(item.Id, next.Revision);
+        if (!await PublishAsync(fence, bytes, cancellationToken).ConfigureAwait(false)
+            && !(await RemoveDeadRevisionAsync(fence, cancellationToken).ConfigureAwait(false) && await PublishAsync(fence, bytes, cancellationToken).ConfigureAwait(false)))
         {
             return null;
         }
@@ -254,33 +256,57 @@ public sealed partial class FileScheduledMailStore : IScheduledMailStore
         return highest;
     }
 
-    /// <summary>Creates <paramref name="path"/> with <paramref name="content"/> in one step if it does not exist; false if someone created it first.</summary>
+    /// <summary>
+    /// Creates <paramref name="path"/> with <paramref name="content"/> if it does not exist; false if someone created it first. The file is created with
+    /// "create new" (one winner, the operating system decides), so its content shows up while it is written: a reader that cannot parse it yet sees
+    /// "being written" (<see cref="ReadAsync"/> gives null) and the revision counts as taken all the same. (A rename that must not replace is not atomic
+    /// on every system, so it is not used for this.)
+    /// </summary>
     private static async Task<bool> PublishAsync(string path, ReadOnlyMemory<byte> content, CancellationToken cancellationToken)
     {
-        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        FileStream stream;
         try
         {
-            await using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true))
-            {
-                if (!OperatingSystem.IsWindows())
-                {
-                    File.SetUnixFileMode(temporary, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-                }
-
-                await stream.WriteAsync(content, cancellationToken).ConfigureAwait(false);
-            }
-
-            File.Move(temporary, path, overwrite: false);
-            return true;
+            stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read, 81920, useAsync: true);
         }
         catch (IOException) when (File.Exists(path))
         {
             return false;
         }
-        finally
+
+        try
         {
-            TryDelete(temporary);
+            await using (stream.ConfigureAwait(false))
+            {
+                if (!OperatingSystem.IsWindows())
+                {
+                    File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                }
+
+                await stream.WriteAsync(content, cancellationToken).ConfigureAwait(false);
+                await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            return true;
         }
+        catch
+        {
+            TryDelete(path); // a half-written revision would block the next writer until it is found dead
+            throw;
+        }
+    }
+
+    /// <summary>A revision file that nobody finished writing for a minute (its writer died): it holds nothing and is removed, so that the message can go on.</summary>
+    private static async Task<bool> RemoveDeadRevisionAsync(string path, CancellationToken cancellationToken)
+    {
+        if (!File.Exists(path) || DateTime.UtcNow - File.GetLastWriteTimeUtc(path) < TimeSpan.FromMinutes(1)
+            || await ReadAsync(path, cancellationToken, System.IO.Path.GetFileNameWithoutExtension(System.IO.Path.GetFileNameWithoutExtension(path))).ConfigureAwait(false) is not null)
+        {
+            return false;
+        }
+
+        TryDelete(path);
+        return !File.Exists(path);
     }
 
     public async Task<bool> RemoveAsync(string mailbox, string id, CancellationToken cancellationToken)
