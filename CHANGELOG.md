@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ## [0.1.5] - 2026-12-13
+
 ### Fixed
 - Scheduled messages with several instances: every change to a queued message is now made against the version that instance read, and of two instances that read the same version only one can write (a new version is created under its own file name, never replacing). An instance that stalled and finds the message already changed by the one that took over can no longer overwrite it, send it, or put a second copy in the drafts; the changes made before a crash are never lost. Old messages are read as they were. See `docs/adr/0016-fenced-description-writes.md`.
 - Sign-in through the organization with a provider that replaces the refresh token on every use (Keycloak "Revoke Refresh Token" and the like): scheduled messages no longer end up in the drafts. The refresh token of a sign-in now lives in one encrypted file (`chains` inside `Scheduling:Path`) that the session and the messages scheduled from it share, so each renewal uses the token the last one left. The file goes away when the person signs out (unless a scheduled message still waits on it), when the provider refuses it, and when it runs out. Sessions started before the update keep working as they did.
