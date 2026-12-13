@@ -495,7 +495,7 @@
 - [x] **VIN-178 · Подтверждённый адрес при входе через SSO** (2026-12-13, 05307d9) — `Auth:Oidc:RequireVerifiedEmail` (по умолчанию да), `Auth:Oidc:AllowedDomains`, отказ `/login?sso=unverified|denied`, предупреждение при запуске для другого утверждения, раздел админ-руководства о неизменяемом атрибуте (Keycloak, Entra ID). VNT-12.
 - [x] **VIN-179 · Замок Redis с продлением и проверкой владения** (2026-12-13, f3165bb) — [ADR-0014](docs/adr/0014-lock-renewal-fencing.md): продление аренды по токену, `ILockLease.Lost` и `EnsureHeldAsync` перед записью настроек, добавлением отложенного письма и сохранением токенов; 503, если владение не доказано. VIN-12.
   Готово, когда: тесты на настоящем Redis (продление дольше аренды, перехват, потеря замечена без вопроса) и отказ обновления токенов при потерянном замке.
-- [x] **VIN-180 · Проверка Dovecot с `oauth2` в Testcontainers** (2026-12-13, HASH) — `OAuthMailIntegrationTests`, `dovecot-oauth2.cf`, `oauth2-introspect.py`: токен своего ящика (IMAP и submission), чужой, просроченный, подложный, пароль вместо токена. VNT-13.
+- [x] **VIN-180 · Проверка Dovecot с `oauth2` в Testcontainers** (2026-12-13, f062e77) — `OAuthMailIntegrationTests`, `dovecot-oauth2.cf`, `oauth2-introspect.py`: токен своего ящика (IMAP и submission), чужой, просроченный, подложный, пароль вместо токена. VNT-13.
 - [ ] **VIN-181 · Выход через `end_session_endpoint` провайдера.**
 - [ ] **VIN-182 · Релиз v0.1.5** — тег ставит владелец.
 
