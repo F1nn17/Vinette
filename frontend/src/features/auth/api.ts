@@ -24,7 +24,10 @@ export async function fetchMe(signal?: AbortSignal): Promise<Me | null> {
 
 export const login = (body: LoginBody) => apiPost<Me>('/api/v1/auth/login', body);
 
-export const logout = () => apiPost<void>('/api/v1/auth/logout');
+export type LogoutResult = components['schemas']['LogoutResponse'] | undefined;
+
+/** Ends the session; when the organization's sign-in ends too, the answer says where to send the browser next. */
+export const logout = () => apiPost<LogoutResult>('/api/v1/auth/logout');
 
 /** Ends every session of the mailbox, on all devices (VIN-147). */
 export const logoutEverywhere = () => apiPost<void>('/api/v1/auth/logout-all');

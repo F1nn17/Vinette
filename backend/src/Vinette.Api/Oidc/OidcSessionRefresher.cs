@@ -94,6 +94,7 @@ public sealed partial class OidcSessionRefresher(
                     throw new SharedState.SharedStateUnavailableException("The refresh lock was lost.");
                 }
 
+                fresh = fresh with { IdToken = fresh.IdToken ?? tokens.IdToken }; // the hint for signing out outlives the access token
                 await turn.EnsureHeldAsync(cancellationToken).ConfigureAwait(false);
                 var stored = await sessions.ReplaceTokensAsync(current, fresh, cancellationToken).ConfigureAwait(false);
                 if (stored is null)

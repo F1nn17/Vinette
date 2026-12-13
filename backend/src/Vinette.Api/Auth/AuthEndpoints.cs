@@ -52,7 +52,8 @@ public static partial class AuthEndpoints
         auth.MapPost("/logout", LogoutAsync)
             .AllowAnonymous()
             .WithName("Logout")
-            .Produces(StatusCodes.Status204NoContent);
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces<LogoutResponse>();
 
         auth.MapPost("/logout-all", LogoutEverywhereAsync)
             .WithName("LogoutEverywhere")
@@ -161,17 +162,23 @@ public static partial class AuthEndpoints
         return Results.Ok(new LoginResponse(session.Address));
     }
 
-    private static async Task<IResult> LogoutAsync(HttpContext http, SessionService sessions, IMailGateway mail, CancellationToken cancellationToken)
+    private static async Task<IResult> LogoutAsync(HttpContext http, SessionService sessions, IMailGateway mail, IOptions<AuthOptions> auth, CancellationToken cancellationToken)
     {
         var sessionId = SessionCookie.Read(http.Request);
+        string? providerLogout = null;
         if (sessionId is not null)
         {
+            if (auth.Value.Mode == AuthMode.Oidc && auth.Value.Oidc.EndProviderSession && await sessions.PeekAsync(sessionId, cancellationToken) is { } session)
+            {
+                providerLogout = await OidcLogout.BuildUrlAsync(http, sessions, session, cancellationToken);
+            }
+
             await sessions.EndAsync(sessionId, cancellationToken);
             await mail.ReleaseAsync(sessionId, cancellationToken);
         }
 
         SessionCookie.Clear(http.Response);
-        return Results.NoContent();
+        return providerLogout is null ? Results.NoContent() : Results.Ok(new LogoutResponse(providerLogout));
     }
 
     /// <summary>Signs the mailbox out on every device: all its sessions end and their mail connections are closed (for a lost device or a stolen cookie).</summary>

@@ -769,6 +769,9 @@ export interface components {
         LoginResponse: {
             address: string;
         };
+        LogoutResponse: {
+            providerLogoutUrl: string;
+        };
         MarksEventDto: {
             id: string;
             seen: boolean;
@@ -3293,6 +3296,15 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogoutResponse"];
+                };
+            };
             /** @description No Content */
             204: {
                 headers: {

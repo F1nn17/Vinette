@@ -136,14 +136,15 @@ public sealed class OidcSignInTests : IDisposable
         return await client.SendAsync(request, Token);
     }
 
-    private async Task<string> SessionWithTokensAsync(TimeSpan accessLeft, TimeSpan? refreshLeft = null, bool withRefresh = true)
+    private async Task<string> SessionWithTokensAsync(TimeSpan accessLeft, TimeSpan? refreshLeft = null, bool withRefresh = true, string? idToken = null)
     {
         var now = time.GetUtcNow();
         var tokens = new OAuthTokens(
             "at-old",
             withRefresh ? provider.NewRefreshToken() : null,
             now + accessLeft,
-            withRefresh ? now + (refreshLeft ?? TimeSpan.FromMinutes(30)) : null);
+            withRefresh ? now + (refreshLeft ?? TimeSpan.FromMinutes(30)) : null,
+            idToken);
         return (await Sessions.CreateAsync(Address, tokens, rememberMe: false, null, Token)).Id;
     }
 
@@ -549,6 +550,66 @@ public sealed class OidcSignInTests : IDisposable
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
         Assert.Equal("shared_state_unavailable", problem.GetProperty("code").GetString());
         Assert.Equal("at-old", Sessions.ToMailCredentials((await Sessions.PeekAsync(id, Token))!).Password); // nothing was stored
+    }
+
+    // ---- signing out at the provider (VIN-181) ----
+
+    private Task<HttpResponseMessage> LogoutAsync(string id) =>
+        CsrfClient.SendAsync(CreateClient(), HttpMethod.Post, "/api/v1/auth/logout", Token, sessionId: id);
+
+    [Fact]
+    public async Task Signing_Out_Sends_The_Browser_To_The_Provider_When_That_Is_Asked_For()
+    {
+        Rebuild(("Auth:Oidc:EndProviderSession", "true"));
+        var id = await SessionWithTokensAsync(accessLeft: TimeSpan.FromMinutes(10), idToken: "the-id-token");
+
+        var response = await LogoutAsync(id);
+        var body = JsonElement.Parse(await response.Content.ReadAsStringAsync(Token));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var address = new Uri(body.GetProperty("providerLogoutUrl").GetString()!);
+        var query = System.Web.HttpUtility.ParseQueryString(address.Query);
+        Assert.Equal(FakeIdentityProvider.Authority + "/logout", address.GetLeftPart(UriPartial.Path));
+        Assert.Equal("the-id-token", query["id_token_hint"]);
+        Assert.Equal(FakeIdentityProvider.ClientId, query["client_id"]);
+        Assert.EndsWith("/login", query["post_logout_redirect_uri"], StringComparison.Ordinal);
+        Assert.Null(await Sessions.PeekAsync(id, Token)); // and the session here ended all the same
+    }
+
+    [Fact]
+    public async Task Signing_Out_Stays_Here_By_Default()
+    {
+        var id = await SessionWithTokensAsync(accessLeft: TimeSpan.FromMinutes(10), idToken: "the-id-token");
+
+        var response = await LogoutAsync(id);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Null(await Sessions.PeekAsync(id, Token));
+    }
+
+    [Fact]
+    public async Task A_Session_Without_An_Identity_Token_Signs_Out_Here_Only()
+    {
+        Rebuild(("Auth:Oidc:EndProviderSession", "true"));
+        var id = await SessionWithTokensAsync(accessLeft: TimeSpan.FromMinutes(10));
+
+        var response = await LogoutAsync(id);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Null(await Sessions.PeekAsync(id, Token));
+    }
+
+    [Fact]
+    public async Task The_Identity_Token_Of_The_Sign_In_Is_Kept_And_Survives_A_Renewal()
+    {
+        var id = SessionIdOf(await SignInAsync(CreateClient()))!;
+        var kept = Sessions.RevealTokens((await Sessions.PeekAsync(id, Token))!);
+        Assert.False(string.IsNullOrEmpty(kept.IdToken));
+
+        time.Advance(TimeSpan.FromMinutes(10)); // the access token is about to run out: renewed
+        _ = await MeAsync(CreateClient(), id);
+
+        Assert.Equal(kept.IdToken, Sessions.RevealTokens((await Sessions.PeekAsync(id, Token))!).IdToken);
     }
 
     [Fact]
