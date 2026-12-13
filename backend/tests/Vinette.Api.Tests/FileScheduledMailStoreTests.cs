@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using Microsoft.Extensions.Options;
 using Vinette.Api.Configuration;
 using Vinette.Api.Scheduling;
@@ -23,6 +24,8 @@ public sealed class FileScheduledMailStoreTests : IDisposable
             Directory.Delete(directory, recursive: true);
         }
     }
+
+    private static readonly JsonSerializerOptions StoreJson = new(JsonSerializerDefaults.Web) { Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() } };
 
     private FileScheduledMailStore Store() => new(Options.Create(new SchedulingOptions { Path = directory }));
 
@@ -114,6 +117,79 @@ public sealed class FileScheduledMailStoreTests : IDisposable
         Assert.Equal(ScheduledState.Sending, (await store.GetAsync(item.Mailbox, item.Id, Token))!.State);
         _ = await store.RemoveAsync(item.Mailbox, item.Id, Token);
         Assert.False(await store.UpdateIfStateAsync(item with { State = ScheduledState.Sending }, ScheduledState.Sending, Token)); // gone: it does not come back
+    }
+
+    // ---- fenced writes (VIN-11, ADR-0016) ----
+
+    [Fact]
+    public async Task A_Write_Made_From_A_Description_That_Was_Replaced_Since_Is_Refused()
+    {
+        var store = Store();
+        var item = Item();
+        await store.AddAsync(item, Mail, Token);
+        var read = (await store.GetAsync(item.Mailbox, item.Id, Token))!; // what a holder read before it stalled
+
+        var taken = await store.TryWriteAsync(read with { State = ScheduledState.Sending }, ScheduledState.Pending, Token); // whoever took over
+        var late = await store.TryWriteAsync(read with { Attempts = 7 }, null, Token); // the stalled one wakes up
+
+        Assert.Equal(1, taken!.Revision);
+        Assert.Null(late);
+        var now = (await store.GetAsync(item.Mailbox, item.Id, Token))!;
+        Assert.Equal((ScheduledState.Sending, 0, 1), (now.State, now.Attempts, now.Revision));
+        Assert.Equal(2, (await store.TryWriteAsync(taken with { Attempts = 1 }, null, Token))!.Revision); // the one who holds it goes on from its own revision
+    }
+
+    [Fact]
+    public async Task Of_Two_Processes_That_Read_The_Same_Revision_Exactly_One_Writes()
+    {
+        var item = Item();
+        await Store().AddAsync(item, Mail, Token);
+        for (var round = 0; round < 25; round++)
+        {
+            var one = Store();
+            var other = Store(); // each with locks of its own, as two processes have
+            var read = (await one.GetAsync(item.Mailbox, item.Id, Token))!;
+
+            var results = await Task.WhenAll(
+                Task.Run(() => one.TryWriteAsync(read with { Attempts = 1 }, null, Token), Token),
+                Task.Run(() => other.TryWriteAsync(read with { Attempts = 2 }, null, Token), Token));
+
+            Assert.Equal(1, results.Count(r => r is not null));
+            Assert.Equal(read.Revision + 1, (await one.GetAsync(item.Mailbox, item.Id, Token))!.Revision);
+        }
+    }
+
+    [Fact]
+    public async Task A_Revision_Published_By_A_Writer_That_Died_Before_Copying_It_Is_The_Description()
+    {
+        var store = Store();
+        var item = Item();
+        await store.AddAsync(item, Mail, Token);
+        // The writer published revision 1 and stopped before it replaced the copy in {id}.json.
+        var published = JsonSerializer.SerializeToUtf8Bytes(item with { State = ScheduledState.Sending, Revision = 1 }, StoreJson);
+        await File.WriteAllBytesAsync(Path.Combine(directory, item.Id + ".rev.1"), published, Token);
+
+        var other = Store();
+
+        Assert.Equal(ScheduledState.Sending, (await other.GetAsync(item.Mailbox, item.Id, Token))!.State);
+        Assert.Equal(ScheduledState.Sending, Assert.Single(await other.ListAsync(item.Mailbox, Token)).State);
+        Assert.Empty(await other.DueAsync(Now.AddDays(1), Token)); // not offered to anyone as waiting
+        Assert.Null(await other.TryWriteAsync(item with { Attempts = 3 }, null, Token)); // a holder that read revision 0 is behind
+        Assert.NotNull(await other.TryWriteAsync(item with { State = ScheduledState.Sending, Revision = 1, Attempts = 3 }, null, Token));
+    }
+
+    [Fact]
+    public async Task Removing_A_Message_Removes_Every_Revision_Of_It()
+    {
+        var store = Store();
+        var item = Item();
+        await store.AddAsync(item, Mail, Token);
+        var next = await store.TryWriteAsync(item with { Attempts = 1 }, null, Token);
+        _ = await store.TryWriteAsync(next! with { Attempts = 2 }, null, Token);
+
+        _ = await store.RemoveAsync(item.Mailbox, item.Id, Token);
+
+        Assert.Empty(Directory.EnumerateFiles(directory, item.Id + "*"));
     }
 
     [Fact]

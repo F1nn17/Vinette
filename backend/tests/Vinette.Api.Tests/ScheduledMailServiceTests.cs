@@ -262,6 +262,24 @@ public sealed class ScheduledMailServiceTests : IDisposable
             return done;
         }
 
+        // The service writes through this one (ADR-0016): a write that names no state is what UpdateAsync was, one that names a state is UpdateIfStateAsync.
+        public async Task<ScheduledMail?> TryWriteAsync(ScheduledMail item, ScheduledState? expected, CancellationToken cancellationToken)
+        {
+            if (expected is null && FailUpdates > 0)
+            {
+                FailUpdates--;
+                throw new IOException("the disk is full");
+            }
+
+            var written = await inner.TryWriteAsync(item, expected, cancellationToken);
+            if (expected is not null)
+            {
+                AfterUpdateIfState?.Invoke();
+            }
+
+            return written;
+        }
+
         public Task<bool> RemoveAsync(string mailbox, string id, CancellationToken cancellationToken) => inner.RemoveAsync(mailbox, id, cancellationToken);
 
         public Task DropRawAsync(string id, CancellationToken cancellationToken) => inner.DropRawAsync(id, cancellationToken);
@@ -738,6 +756,28 @@ public sealed class ScheduledMailServiceTests : IDisposable
 
         Assert.Empty(await store.ListAsync(Credentials.Address, Token));
         Assert.Empty(gateway.Appended);
+    }
+
+    [Fact]
+    public async Task A_Holder_Whose_Message_Was_Written_By_Another_Since_It_Read_It_Sends_Nothing()
+    {
+        var real = NewStore();
+        var hooked = new HookedStore(real);
+        var service = ServiceOver(hooked);
+        var item = await service.ScheduleAsync(Credentials, Message(), Now.AddMinutes(5), Token);
+        // The holder has read the message and stalls; another (who took the claim over) writes it. The holder wakes: its write of "Sending" must fail.
+        hooked.BeforeReadRaw = () =>
+        {
+            hooked.BeforeReadRaw = null;
+            _ = real.UpdateAsync(item with { Attempts = 4 }, Token).GetAwaiter().GetResult();
+        };
+
+        clock.Utc = Now.AddMinutes(6);
+        _ = await service.SendDueAsync(Token);
+
+        Assert.Empty(outgoing.Sent);
+        var kept = (await real.GetAsync(Credentials.Address, item.Id, Token))!;
+        Assert.Equal((ScheduledState.Pending, 4), (kept.State, kept.Attempts)); // what the other wrote stands
     }
 
     [Fact]
