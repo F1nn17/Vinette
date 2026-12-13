@@ -98,6 +98,8 @@ public sealed partial class FileUserSettingsStore : IUserSettingsStore, IDisposa
                 throw new InvalidSettingsException("The settings are too large to be kept.");
             }
 
+            // Right before the write: a holder whose lock ran out meanwhile (a stall) must not overwrite what the new holder wrote (ADR-0014).
+            await shared.EnsureHeldAsync(cancellationToken).ConfigureAwait(false);
             await WriteAsync(path, document, cancellationToken).ConfigureAwait(false);
             return changed;
         }

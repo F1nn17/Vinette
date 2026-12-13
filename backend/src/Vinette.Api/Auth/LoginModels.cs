@@ -24,5 +24,9 @@ public sealed record LoginResponse(string Address);
 /// <param name="DisplayName">The name of the organization's sign-in (<c>oidc</c> only); null when none is set.</param>
 public sealed record AuthConfigResponse(string Mode, string? DisplayName);
 
+/// <summary>The answer to signing out when the provider's session ends too (<c>Auth:Oidc:EndProviderSession</c>); otherwise signing out has no body.</summary>
+/// <param name="ProviderLogoutUrl">Where to send the browser next: the provider's sign-out address; it returns to the sign-in screen.</param>
+public sealed record LogoutResponse(string ProviderLogoutUrl);
+
 /// <summary>The current user, as returned by <c>GET /api/v1/me</c>.</summary>
 public sealed record MeResponse(string Address);

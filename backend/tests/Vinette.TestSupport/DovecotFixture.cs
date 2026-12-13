@@ -38,6 +38,12 @@ public sealed class DovecotFixture : IAsyncLifetime
 
     public static MailAccount Bob { get; } = new($"bob@{Domain}", "bob-pass");
 
+    /// <summary>An access token the test server takes as the account's own (what an identity provider would have issued; see oauth2-introspect.py).</summary>
+    public static string AccessTokenFor(MailAccount account) => "ok:" + account.Address;
+
+    /// <summary>A token the test server refuses, as an expired or forged one is.</summary>
+    public static string ExpiredAccessTokenFor(MailAccount account) => "expired:" + account.Address;
+
     /// <summary>Load tests/fixtures/*.eml into the INBOX of alice and bob on start (default: yes).</summary>
     public bool SeedFixtures { get; init; } = true;
 
@@ -94,8 +100,11 @@ public sealed class DovecotFixture : IAsyncLifetime
                 File.ReadAllBytes(Path.Combine(devMail, "postfix-accounts.cf")),
                 FilePath.Of("/tmp/docker-mailserver/postfix-accounts.cf"))
             .WithResourceMapping(
-                File.ReadAllBytes(Path.Combine(devMail, "dovecot.cf")),
+                [.. File.ReadAllBytes(Path.Combine(devMail, "dovecot.cf")), .. "\n"u8.ToArray(), .. File.ReadAllBytes(Path.Combine(devMail, "dovecot-oauth2.cf"))],
                 FilePath.Of("/tmp/docker-mailserver/dovecot.cf"))
+            .WithResourceMapping(
+                File.ReadAllBytes(Path.Combine(devMail, "oauth2-introspect.py")),
+                FilePath.Of("/vinette-oauth/oauth2-introspect.py"))
             .WithResourceMapping(Encoding.ASCII.GetBytes(certificatePem), FilePath.Of("/etc/dev-mail-ssl/cert.pem"))
             .WithResourceMapping(Encoding.ASCII.GetBytes(keyPem), FilePath.Of("/etc/dev-mail-ssl/key.pem"))
             .WithResourceMapping(DirectoryPath.Of(fixtures), DirectoryPath.Of(FixturesInContainer))
@@ -104,6 +113,13 @@ public sealed class DovecotFixture : IAsyncLifetime
             .Build();
 
         await container.StartAsync(TestContext.Current.CancellationToken);
+
+        // The stand-in for the identity provider that Dovecot asks about access tokens (dovecot-oauth2.cf); it lives as long as the container.
+        var introspection = await container.ExecAsync(["sh", "-c", "setsid python3 /vinette-oauth/oauth2-introspect.py >/dev/null 2>&1 &"], TestContext.Current.CancellationToken);
+        if (introspection.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"Starting the token check failed (exit {introspection.ExitCode}): {introspection.Stderr}");
+        }
 
         if (SeedFixtures)
         {

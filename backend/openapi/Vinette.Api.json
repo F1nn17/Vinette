@@ -2742,6 +2742,16 @@
         ],
         "operationId": "Logout",
         "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogoutResponse"
+                }
+              }
+            }
+          },
           "204": {
             "description": "No Content"
           }
@@ -3472,6 +3482,17 @@
         "type": "object",
         "properties": {
           "address": {
+            "type": "string"
+          }
+        }
+      },
+      "LogoutResponse": {
+        "required": [
+          "providerLogoutUrl"
+        ],
+        "type": "object",
+        "properties": {
+          "providerLogoutUrl": {
             "type": "string"
           }
         }

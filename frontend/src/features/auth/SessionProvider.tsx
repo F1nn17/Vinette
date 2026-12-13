@@ -54,10 +54,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(
     async (everywhere = false) => {
+      let providerLogoutUrl: string | undefined;
       try {
-        await (everywhere ? logoutEverywhere() : logout());
+        if (everywhere) await logoutEverywhere();
+        else providerLogoutUrl = (await logout())?.providerLogoutUrl;
       } finally {
         endSession(); // even if the request failed, this browser must not keep acting as the user
+      }
+      // The organization's own sign-in ends too: its page takes over and brings the person back to the sign-in screen.
+      if (providerLogoutUrl && /^https?:\/\//i.test(providerLogoutUrl)) {
+        window.location.assign(providerLogoutUrl);
       }
     },
     [endSession],

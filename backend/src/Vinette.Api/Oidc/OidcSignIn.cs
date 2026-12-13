@@ -70,7 +70,7 @@ internal static partial class OidcSignIn
             && long.TryParse(given, NumberStyles.None, CultureInfo.InvariantCulture, out var seconds) && seconds > 0
             ? TimeSpan.FromSeconds(Math.Min(seconds, 10L * 365 * 24 * 3600))
             : options.RefreshTokenLifetime;
-        var tokens = new OAuthTokens(access, string.IsNullOrEmpty(refresh) ? null : refresh, expiresAt, string.IsNullOrEmpty(refresh) ? null : now + refreshLifetime);
+        var tokens = new OAuthTokens(access, string.IsNullOrEmpty(refresh) ? null : refresh, expiresAt, string.IsNullOrEmpty(refresh) ? null : now + refreshLifetime, properties.GetTokenValue("id_token"));
 
         var clientIp = http.Connection.RemoteIpAddress?.ToString();
         var userAgent = http.Request.Headers.UserAgent.ToString();

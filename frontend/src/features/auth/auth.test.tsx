@@ -16,6 +16,8 @@ interface Server {
   calls: { method: string; url: string; body?: unknown }[];
   /** When set, /api/v1/me never answers (loading state). */
   hang?: boolean;
+  /** When set, signing out answers with where to go next (the organization's sign-out). */
+  providerLogoutUrl?: string;
 }
 
 function mockServer(initial: Partial<Server> = {}): Server {
@@ -49,6 +51,10 @@ function mockServer(initial: Partial<Server> = {}): Server {
         }
         server.signedIn = true;
         return Promise.resolve(json({ address: 'alice@vinette.test' }));
+      }
+      if (url === '/api/v1/auth/logout' && server.providerLogoutUrl) {
+        server.signedIn = false;
+        return Promise.resolve(json({ providerLogoutUrl: server.providerLogoutUrl }));
       }
       if (url === '/api/v1/auth/logout' || url === '/api/v1/auth/logout-all') {
         server.signedIn = false;
@@ -264,6 +270,33 @@ describe('authentication', () => {
       true,
     );
     expect(queryClient.getQueryData(['mail', 'inbox'])).toBeUndefined();
+  });
+
+  it('goes on to the organization to end its sign-in too when the server says so', async () => {
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, assign });
+    mockServer({ signedIn: true, providerLogoutUrl: 'https://idp.example/logout?id_token_hint=t' });
+    renderRoutes(testRoutes, { initialEntries: ['/mail/inbox'] });
+    await screen.findByRole('heading', { name: 'Mail of alice@vinette.test' });
+
+    await userEvent.click(screen.getByRole('button', { name: 'sign out' }));
+
+    await waitFor(() =>
+      expect(assign).toHaveBeenCalledWith('https://idp.example/logout?id_token_hint=t'),
+    );
+  });
+
+  it('does not follow an address that is not a web address', async () => {
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, assign });
+    mockServer({ signedIn: true, providerLogoutUrl: 'javascript:alert(1)' });
+    const { router } = renderRoutes(testRoutes, { initialEntries: ['/mail/inbox'] });
+    await screen.findByRole('heading', { name: 'Mail of alice@vinette.test' });
+
+    await userEvent.click(screen.getByRole('button', { name: 'sign out' }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
+    expect(assign).not.toHaveBeenCalled();
   });
 
   it('signs out everywhere: asks the server to end every session and returns to the login screen', async () => {

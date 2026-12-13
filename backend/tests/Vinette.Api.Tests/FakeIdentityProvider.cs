@@ -106,6 +106,7 @@ internal sealed class FakeIdentityProvider : HttpMessageHandler
                 ["issuer"] = Authority,
                 ["authorization_endpoint"] = Authority + "/auth",
                 ["token_endpoint"] = Authority + "/token",
+                ["end_session_endpoint"] = Authority + "/logout",
                 ["jwks_uri"] = Authority + "/certs",
                 ["response_types_supported"] = CodeOnly,
                 ["subject_types_supported"] = PublicOnly,

@@ -57,7 +57,8 @@ public sealed class SharedStateRedisTests(RedisFixture redis) : IAsyncLifetime
         string? connectionString = null,
         LoginRateLimitOptions? login = null,
         SendRateLimitOptions? send = null,
-        TimeSpan? lockWait = null)
+        TimeSpan? lockWait = null,
+        TimeSpan? lockLease = null)
     {
         var configuration = ConfigurationOptions.Parse(connectionString ?? redis.ConnectionString);
         configuration.AbortOnConnectFail = false;
@@ -67,7 +68,7 @@ public sealed class SharedStateRedisTests(RedisFixture redis) : IAsyncLifetime
         var connection = await ConnectionMultiplexer.ConnectAsync(configuration);
         connections.Add(connection);
         var redisOptions = Options.Create(new RedisOptions { KeyPrefix = prefix });
-        var shared = Options.Create(new SharedStateOptions { Store = SharedStoreKind.Redis, LockWait = lockWait ?? TimeSpan.FromSeconds(10), LockLease = TimeSpan.FromSeconds(30) });
+        var shared = Options.Create(new SharedStateOptions { Store = SharedStoreKind.Redis, LockWait = lockWait ?? TimeSpan.FromSeconds(10), LockLease = lockLease ?? TimeSpan.FromSeconds(30) });
         var distributed = new RedisDistributedLock(connection, redisOptions, shared, TimeProvider.System);
         return new Instance
         {
@@ -194,6 +195,53 @@ public sealed class SharedStateRedisTests(RedisFixture redis) : IAsyncLifetime
         }
 
         await using var later = await b.Lock.AcquireAsync("thing", Token); // let go: the other gets it
+    }
+
+    private IDatabase Database => connections[0].GetDatabase();
+
+    private RedisKey LockKey(string name) => prefix + "lock:" + Vinette.Api.Sessions.RedisSessionStore.Digest(name.ToLowerInvariant());
+
+    [Fact]
+    public async Task A_Lock_Is_Renewed_While_It_Is_Held_Longer_Than_The_Lease()
+    {
+        var a = await StartAsync(lockWait: TimeSpan.FromMilliseconds(300), lockLease: TimeSpan.FromSeconds(1));
+        var b = await StartAsync(lockWait: TimeSpan.FromMilliseconds(300), lockLease: TimeSpan.FromSeconds(1));
+
+        await using var held = await a.Lock.AcquireAsync("long", Token);
+        await Task.Delay(TimeSpan.FromSeconds(2.5), Token); // two leases and more
+
+        _ = await Assert.ThrowsAsync<SharedStateUnavailableException>(() => b.Lock.AcquireAsync("long", Token));
+        Assert.False(held.Lost.IsCancellationRequested);
+        await held.EnsureHeldAsync(Token);
+    }
+
+    [Fact]
+    public async Task A_Holder_Whose_Lock_Was_Taken_Over_Is_Told_And_May_Not_Write()
+    {
+        var a = await StartAsync(lockLease: TimeSpan.FromSeconds(30));
+
+        await using var held = await a.Lock.AcquireAsync("taken", Token);
+        _ = await Database.StringSetAsync(LockKey("taken"), "another-holder"); // what a takeover after a stall looks like
+
+        // Asked right before a write, long before the next renewal: no.
+        _ = await Assert.ThrowsAsync<SharedStateUnavailableException>(() => held.EnsureHeldAsync(Token));
+        Assert.True(held.Lost.IsCancellationRequested);
+        Assert.Equal("another-holder", (string?)await Database.StringGetAsync(LockKey("taken"))); // and what it lets go of is not the other's
+        await held.DisposeAsync();
+        Assert.Equal("another-holder", (string?)await Database.StringGetAsync(LockKey("taken")));
+    }
+
+    [Fact]
+    public async Task The_Renewal_Notices_A_Lost_Lock_Without_Being_Asked()
+    {
+        var a = await StartAsync(lockLease: TimeSpan.FromMilliseconds(600));
+
+        await using var held = await a.Lock.AcquireAsync("quiet", Token);
+        _ = await Database.KeyDeleteAsync(LockKey("quiet")); // the lease ran out, nobody has it yet
+
+        await Task.Delay(TimeSpan.FromSeconds(1), Token);
+
+        Assert.True(held.Lost.IsCancellationRequested);
     }
 
     [Fact]

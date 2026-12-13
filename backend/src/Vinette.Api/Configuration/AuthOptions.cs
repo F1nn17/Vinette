@@ -74,6 +74,13 @@ public sealed class OidcOptions
     [Range(typeof(TimeSpan), "00:05:00", "30.00:00:00")]
     public TimeSpan RefreshTokenLifetime { get; set; } = TimeSpan.FromHours(8);
 
+    /// <summary>
+    /// Signing out of Vinette also ends the person's session at the provider (its <c>end_session_endpoint</c>): the browser is sent there with the identity token
+    /// as a hint and comes back to the sign-in screen. Off by default, because the provider must have the return address (<c>https://&lt;host&gt;/login</c>)
+    /// registered, or it shows its own error page.
+    /// </summary>
+    public bool EndProviderSession { get; set; }
+
     /// <summary>Plain HTTP for the provider's metadata. Off: only for a test provider on a developer's machine.</summary>
     public bool AllowInsecureMetadata { get; set; }
 }
