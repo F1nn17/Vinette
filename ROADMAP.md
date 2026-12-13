@@ -498,6 +498,7 @@
 - [x] **VIN-180 · Проверка Dovecot с `oauth2` в Testcontainers** (2026-12-13, f062e77) — `OAuthMailIntegrationTests`, `dovecot-oauth2.cf`, `oauth2-introspect.py`: токен своего ящика (IMAP и submission), чужой, просроченный, подложный, пароль вместо токена. VNT-13.
 - [x] **VIN-181 · Выход через `end_session_endpoint` провайдера** (2026-12-13, 2b58eb8) — `Auth:Oidc:EndProviderSession` (выключено по умолчанию), токен личности в сессии, `POST /auth/logout` → `200 { providerLogoutUrl }`, переход браузера на выход провайдера и возврат на `/login`.
 - [ ] **VIN-182 · Релиз v0.1.5** — тег ставит владелец.
+- [~] **VIN-183 · Цепочка refresh-токена: ротация у провайдера и отложенные письма** — [ADR-0015](docs/adr/0015-refresh-chain.md) (предложение, ждёт согласия владельца). VIN-13.
 
 ---
 
