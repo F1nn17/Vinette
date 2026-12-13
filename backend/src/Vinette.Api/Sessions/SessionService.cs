@@ -125,7 +125,7 @@ public sealed class SessionService(
         }
 
         var tokens = RevealTokens(session);
-        return new MailCredentials(session.Id, session.Address, tokens.AccessToken, session.ClientIp, MailAuthKind.OAuth, tokens.RefreshToken, tokens.RefreshValidUntil);
+        return new MailCredentials(session.Id, session.Address, tokens.AccessToken, session.ClientIp, MailAuthKind.OAuth, tokens.RefreshToken, tokens.RefreshValidUntil, tokens.ChainId);
     }
 
     /// <summary>Keeps refreshed tokens in the session; false when the session is gone.</summary>

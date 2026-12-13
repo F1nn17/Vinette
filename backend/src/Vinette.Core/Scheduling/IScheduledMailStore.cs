@@ -41,6 +41,7 @@ public enum ScheduledState
 /// <param name="InDrafts">For a failed message: it was put in the drafts folder (otherwise it still waits here, without a password).</param>
 /// <param name="ProtectedPassword">The mailbox password, encrypted with a limited life (ADR-0008); absent once it is no longer needed. Never leaves the server. In the SSO mode (<paramref name="OAuth"/>) it is the refresh token.</param>
 /// <param name="OAuth">The mailbox is reached with a token of the identity provider (ADR-0012): <paramref name="ProtectedPassword"/> is the refresh token, and a fresh access token is asked for when the message is sent.</param>
+/// <param name="ChainId">SSO mode with a refresh chain (ADR-0015): the chain the message asks for a fresh access token; <paramref name="ProtectedPassword"/> then holds nothing of use. Null for messages that carry the token (0.1.4).</param>
 public sealed record ScheduledMail(
     string Id,
     string Mailbox,
@@ -57,7 +58,8 @@ public sealed record ScheduledMail(
     string? Problem = null,
     bool InDrafts = false,
     string? ProtectedPassword = null,
-    bool OAuth = false)
+    bool OAuth = false,
+    string? ChainId = null)
 {
     /// <summary>When the message is next due: the next try, or the time it was scheduled for.</summary>
     public DateTimeOffset DueAt => NextAttempt ?? SendAt;

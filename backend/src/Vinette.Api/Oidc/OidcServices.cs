@@ -25,6 +25,9 @@ public static class OidcServices
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(auth);
         _ = builder.Services.AddSingleton<IOidcTokenClient, OidcTokenClient>();
+        _ = builder.Services.AddSingleton<IRefreshChains, FileRefreshChains>();
+        _ = builder.Services.AddSingleton<RefreshTurns>();
+        _ = builder.Services.AddHostedService<RefreshChainSweeper>();
         _ = builder.Services.AddSingleton<OidcSessionRefresher>();
         _ = builder.Services.AddHostedService<OidcStartupNotes>();
         var oidc = auth.Oidc;

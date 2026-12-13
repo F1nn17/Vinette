@@ -18,6 +18,7 @@ public enum MailAuthKind
 /// </summary>
 /// <param name="RefreshToken">SSO mode: what a new access token is asked with, for work that outlives the access token (a scheduled message).</param>
 /// <param name="RefreshValidUntil">SSO mode: when the refresh token is known to stop working; null when unknown.</param>
+/// <param name="RefreshChainId">SSO mode: the refresh chain that holds the refresh token (ADR-0015); work that outlives the access token refers to it instead of copying the token.</param>
 public sealed record MailCredentials(
     string SessionId,
     string Address,
@@ -25,7 +26,8 @@ public sealed record MailCredentials(
     string? ClientIp = null,
     MailAuthKind Kind = MailAuthKind.Password,
     string? RefreshToken = null,
-    DateTimeOffset? RefreshValidUntil = null)
+    DateTimeOffset? RefreshValidUntil = null,
+    string? RefreshChainId = null)
 {
     /// <summary>Redacted: the session id is a bearer secret and the generated ToString of a record would print the password.</summary>
     public override string ToString() => $"MailCredentials {{ Address = {Address}, SessionId = ***, Password = *** }}";

@@ -50,6 +50,43 @@ internal static partial class OidcLogout
         }
     }
 
+    /// <summary>
+    /// The refresh chain of the sessions that end ends with them, unless a scheduled message of the mailbox still waits on it (ADR-0015): that message must
+    /// go out after the person has left, and it needs the chain for that.
+    /// </summary>
+    internal static async Task ReleaseChainsAsync(HttpContext http, string mailbox, IEnumerable<string> chainIds, CancellationToken cancellationToken)
+    {
+        var chains = http.RequestServices.GetService<IRefreshChains>();
+        var ids = chainIds.Distinct(StringComparer.Ordinal).ToList();
+        if (chains is null || ids.Count == 0)
+        {
+            return;
+        }
+
+        var waiting = http.RequestServices.GetRequiredService<Vinette.Core.Scheduling.IScheduledMailStore>();
+        var used = (await waiting.ListAsync(mailbox, cancellationToken).ConfigureAwait(false))
+            .Where(m => m.ChainId is not null && m.State != Vinette.Core.Scheduling.ScheduledState.Failed)
+            .Select(m => m.ChainId!)
+            .ToHashSet(StringComparer.Ordinal);
+        foreach (var id in ids.Where(id => !used.Contains(id)))
+        {
+            await chains.DeleteAsync(id, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>The chain of a session, if it has one and the keys can still read it.</summary>
+    internal static string? ChainOf(SessionService sessions, Session session)
+    {
+        try
+        {
+            return session.Kind == SessionSecretKind.OAuth ? sessions.RevealTokens(session).ChainId : null;
+        }
+        catch (Exception exception) when (exception is CryptographicException or FormatException)
+        {
+            return null;
+        }
+    }
+
     [LoggerMessage(Level = LogLevel.Warning, Message = "Auth:Oidc:EndProviderSession is on, but the provider publishes no usable end_session_endpoint")]
     private static partial void NoEndSessionEndpoint(ILogger logger);
 
