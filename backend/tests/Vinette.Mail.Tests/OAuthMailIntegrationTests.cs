@@ -19,7 +19,7 @@ public sealed class OAuthMailIntegrationTests(DovecotFixture dovecot)
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     private ImapAuthenticator Authenticator() =>
-        new(new ImapConnectionSettings(dovecot.Host, dovecot.ImapPort, ConnectionSecurity.None, TimeSpan.FromSeconds(20)));
+        new(new ImapConnectionSettings(dovecot.Host, dovecot.ImapPort, ConnectionSecurity.None, TimeSpan.FromSeconds(60))) // Dovecot slows down refused logins (up to ~15 s each), more on a busy CI machine;
 
     private static LoginRequest Bearer(string address, string token) => new(address, token, MailAuthKind.OAuth);
 
