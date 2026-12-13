@@ -40,6 +40,24 @@ public sealed class OidcOptions
     public string MailboxClaim { get; set; } = "email";
 
     /// <summary>
+    /// With <see cref="MailboxClaim"/> = <c>email</c>, sign-in needs the identity token to say <c>email_verified: true</c> (VIN-178). The address names the mailbox
+    /// and the mail server trusts it too: a provider that lets people write their own address without proving it would let anybody into any mailbox. Turn it off
+    /// only where the address cannot be edited by the user and the provider does not send the claim (use a claim that the user cannot change).
+    /// </summary>
+    public bool RequireVerifiedEmail { get; set; } = true;
+
+    /// <summary>Domains whose addresses may sign in, separated by spaces or commas (<c>example.org mail.example.org</c>); empty: any domain.</summary>
+    [StringLength(1000)]
+    public string? AllowedDomains { get; set; }
+
+    /// <summary>The domains of <see cref="AllowedDomains"/>, lower case, one by one.</summary>
+    public string[] AllowedDomainList() =>
+        (AllowedDomains ?? string.Empty)
+            .Split([' ', ',', ';', '\t', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(d => d.TrimStart('@').ToLowerInvariant())
+            .ToArray();
+
+    /// <summary>
     /// What is asked of the provider, separated by spaces. <c>offline_access</c> is what gives the refresh token; without it the session ends with the
     /// access token. A string, not a list: a list from the environment would be added to the default one instead of replacing it.
     /// </summary>
@@ -97,6 +115,15 @@ public sealed class AuthOptionsValidator : IValidateOptions<AuthOptions>
         if (oidc.RefreshTokenLifetime < TimeSpan.FromMinutes(5) || oidc.RefreshTokenLifetime > TimeSpan.FromDays(30))
         {
             failures.Add("Auth:Oidc:RefreshTokenLifetime must be between 5 minutes and 30 days.");
+        }
+
+        foreach (var domain in oidc.AllowedDomainList())
+        {
+            if (domain.Length == 0 || domain.Any(c => !(char.IsAsciiLetterOrDigit(c) || c is '.' or '-')))
+            {
+                failures.Add("Auth:Oidc:AllowedDomains must list domain names (example.org), separated by spaces or commas.");
+                break;
+            }
         }
 
         if (string.IsNullOrWhiteSpace(oidc.MailboxClaim))

@@ -33,6 +33,12 @@ internal sealed class FakeIdentityProvider : HttpMessageHandler
     /// <summary>The mailbox address the identity token carries (the <c>email</c> claim); null leaves the claim out.</summary>
     public string? Email { get; set; } = "alice@vinette.test";
 
+    /// <summary>The <c>email_verified</c> claim of the identity token: a boolean, the text "true", or null to leave it out.</summary>
+    public object? EmailVerified { get; set; } = true;
+
+    /// <summary>Another claim that carries the mailbox (<c>preferred_username</c>); null leaves it out.</summary>
+    public string? PreferredUsername { get; set; }
+
     public string Audience { get; set; } = ClientId;
 
     public string IssuerInToken { get; set; } = Authority;
@@ -208,6 +214,16 @@ internal sealed class FakeIdentityProvider : HttpMessageHandler
         if (email.Length > 0)
         {
             claims["email"] = email;
+        }
+
+        if (EmailVerified is not null)
+        {
+            claims["email_verified"] = EmailVerified;
+        }
+
+        if (PreferredUsername is not null)
+        {
+            claims["preferred_username"] = PreferredUsername;
         }
 
         if (Unsigned)

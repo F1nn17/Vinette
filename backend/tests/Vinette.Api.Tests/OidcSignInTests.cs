@@ -47,17 +47,24 @@ public sealed class OidcSignInTests : IDisposable
     private readonly FakeIdentityProvider provider = new();
     private readonly ScriptedAuthenticator authenticator = new();
     private readonly ManualTime time = new();
-    private readonly WebApplicationFactory<Program> factory;
+    private WebApplicationFactory<Program> factory;
 
-    public OidcSignInTests()
-    {
-        factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
+    public OidcSignInTests() => factory = Build();
+
+    /// <summary>The application with the sign-in through the provider; <paramref name="more"/> adds or overrides settings.</summary>
+    private WebApplicationFactory<Program> Build(params (string Key, string Value)[] more) =>
+        new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
             b.UseSetting("Auth:Mode", "Oidc");
             b.UseSetting("Auth:Oidc:Authority", FakeIdentityProvider.Authority);
             b.UseSetting("Auth:Oidc:ClientId", FakeIdentityProvider.ClientId);
             b.UseSetting("Auth:Oidc:ClientSecret", FakeIdentityProvider.ClientSecret);
             b.UseSetting("Auth:Oidc:DisplayName", "Example Org");
+            foreach (var (key, value) in more)
+            {
+                b.UseSetting(key, value);
+            }
+
             b.ConfigureTestServices(services =>
             {
                 services.RemoveAll<IAuthenticator>();
@@ -69,6 +76,12 @@ public sealed class OidcSignInTests : IDisposable
                 services.Configure<OpenIdConnectOptions>(OidcServices.Scheme, options => options.BackchannelHttpHandler = provider);
             });
         });
+
+    /// <summary>Starts the application again with other settings (the test's own settings are read when it starts).</summary>
+    private void Rebuild(params (string Key, string Value)[] more)
+    {
+        factory.Dispose();
+        factory = Build(more);
     }
 
     public void Dispose()
@@ -330,6 +343,110 @@ public sealed class OidcSignInTests : IDisposable
         Assert.Null(await Sessions.PeekAsync(old, Token));
     }
 
+    // ---- whose mailbox it is (VIN-178): the address must be one the person cannot have written themselves ----
+
+    [Fact]
+    public async Task An_Address_The_Provider_Does_Not_Call_Verified_Is_Refused_Before_The_Mail_Server_Is_Asked()
+    {
+        provider.EmailVerified = false;
+
+        var callback = await SignInAsync(CreateClient());
+
+        Assert.Equal("/login?sso=unverified", callback.Headers.Location?.OriginalString);
+        Assert.Null(SessionIdOf(callback));
+        Assert.Empty(authenticator.Calls);
+    }
+
+    [Fact]
+    public async Task An_Identity_Token_Without_The_Verified_Claim_Is_Refused()
+    {
+        provider.EmailVerified = null;
+
+        var callback = await SignInAsync(CreateClient());
+
+        Assert.Equal("/login?sso=unverified", callback.Headers.Location?.OriginalString);
+        Assert.Null(SessionIdOf(callback));
+        Assert.Empty(authenticator.Calls);
+    }
+
+    [Theory]
+    [InlineData("true")]
+    [InlineData("True")]
+    public async Task A_Verified_Claim_Written_As_Text_Is_Accepted(string text)
+    {
+        provider.EmailVerified = text;
+
+        Assert.NotNull(SessionIdOf(await SignInAsync(CreateClient())));
+    }
+
+    [Theory]
+    [InlineData("false")]
+    [InlineData("yes")]
+    [InlineData("1")]
+    [InlineData("")]
+    public async Task Anything_But_True_Is_Not_Verified(string text)
+    {
+        provider.EmailVerified = text;
+
+        Assert.Null(SessionIdOf(await SignInAsync(CreateClient())));
+        Assert.Empty(authenticator.Calls);
+    }
+
+    [Fact]
+    public async Task The_Check_Can_Be_Turned_Off_For_A_Provider_That_Never_Sends_The_Claim()
+    {
+        Rebuild(("Auth:Oidc:RequireVerifiedEmail", "false"));
+        provider.EmailVerified = null;
+
+        Assert.NotNull(SessionIdOf(await SignInAsync(CreateClient())));
+    }
+
+    [Fact]
+    public async Task The_Check_Is_About_The_Email_Claim_Only_Another_Claim_Is_The_Providers_To_Vouch_For()
+    {
+        Rebuild(("Auth:Oidc:MailboxClaim", "preferred_username"));
+        provider.EmailVerified = false;
+        provider.PreferredUsername = "dora@vinette.test";
+
+        var id = SessionIdOf(await SignInAsync(CreateClient()));
+
+        Assert.Equal("dora@vinette.test", (await Sessions.PeekAsync(id!, Token))!.Address);
+    }
+
+    [Fact]
+    public async Task An_Address_Outside_The_Allowed_Domains_Is_Refused()
+    {
+        Rebuild(("Auth:Oidc:AllowedDomains", "corp.example other.example"));
+
+        var callback = await SignInAsync(CreateClient()); // alice@vinette.test
+
+        Assert.Equal("/login?sso=denied", callback.Headers.Location?.OriginalString);
+        Assert.Null(SessionIdOf(callback));
+        Assert.Empty(authenticator.Calls);
+    }
+
+    [Theory]
+    [InlineData("alice@VINETTE.test")]
+    [InlineData("alice@vinette.test")]
+    public async Task An_Address_In_The_Allowed_Domains_Gets_In_Whatever_The_Case(string address)
+    {
+        Rebuild(("Auth:Oidc:AllowedDomains", "other.example, @Vinette.Test"));
+        provider.Email = address;
+
+        Assert.NotNull(SessionIdOf(await SignInAsync(CreateClient())));
+    }
+
+    [Fact]
+    public async Task A_Domain_Is_Matched_Whole_Not_As_An_Ending()
+    {
+        Rebuild(("Auth:Oidc:AllowedDomains", "vinette.test"));
+        provider.Email = "mallory@evil-vinette.test";
+
+        Assert.Null(SessionIdOf(await SignInAsync(CreateClient())));
+        provider.Email = "mallory@vinette.test.evil.example";
+        Assert.Null(SessionIdOf(await SignInAsync(CreateClient())));
+    }
+
     // ---- keeping the access token fresh ----
 
     [Fact]
@@ -518,6 +635,8 @@ public sealed class PasswordModeTests : IDisposable
     [InlineData("Auth:Oidc:ClientSecret", "")]
     [InlineData("Auth:Oidc:Authority", "http://idp.test/realms/mail")]
     [InlineData("Auth:Oidc:Scope", "email")]
+    [InlineData("Auth:Oidc:AllowedDomains", "not a domain@x")]
+    [InlineData("Auth:Oidc:AllowedDomains", "exa_mple.org")]
     [InlineData("Auth:Oidc:RefreshTokenLifetime", "00:00:10")]
     public void The_Sso_Mode_Does_Not_Start_Without_Its_Provider_Fully_Named(string key, string value)
     {

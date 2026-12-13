@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- Sign-in through the organization (`Auth:Mode = Oidc`) now refuses a user whose identity provider has not confirmed the email address (`email_verified`), so nobody can open a mailbox by typing someone else's address into their own profile. The check is on by default (`Auth:Oidc:RequireVerifiedEmail`) and applies when the mailbox comes from the `email` claim; the sign-in screen explains the refusal. Turn it off only for a provider that does not send `email_verified` (for example Microsoft Entra ID with `preferred_username`).
+
+### Added
+- `Auth:Oidc:AllowedDomains`: limits sign-in through the organization to mailboxes of the listed domains; anyone else is refused before the mail server is asked. The administrator guide now says the mailbox attribute must be unchangeable by users and read by Dovecot too, with Keycloak and Entra ID examples.
+
 ## [0.1.4] - 2026-12-12
 
 ### Added
