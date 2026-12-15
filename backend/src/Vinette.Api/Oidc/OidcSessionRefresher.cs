@@ -99,7 +99,13 @@ public sealed partial class OidcSessionRefresher(
             if (tokens.ChainId is not null)
             {
                 // The chain keeps the new refresh token (the provider may have replaced it); the session keeps only the access token.
-                await chains.WriteAsync(tokens.ChainId, new RefreshGrant(fresh.RefreshToken ?? refreshToken, fresh.RefreshValidUntil ?? grant!.ValidUntil), cancellationToken).ConfigureAwait(false);
+                if (!await chains.WriteAsync(tokens.ChainId, new RefreshGrant(fresh.RefreshToken ?? refreshToken, fresh.RefreshValidUntil ?? grant!.ValidUntil), cancellationToken).ConfigureAwait(false))
+                {
+                    // The chain was ended while the provider was asked (signed out, signed out everywhere): it is not brought back (ADR-0017).
+                    await EndAsync(current, cancellationToken).ConfigureAwait(false);
+                    return null;
+                }
+
                 fresh = fresh with { RefreshToken = null, ChainId = tokens.ChainId };
             }
 
@@ -118,7 +124,12 @@ public sealed partial class OidcSessionRefresher(
             RefreshRefused(logger, current.Address);
             if (tokens.ChainId is not null)
             {
-                await chains.DeleteAsync(tokens.ChainId, cancellationToken).ConfigureAwait(false);
+                // Still under the turn; only the grant that was refused is removed, and only while the turn is ours (ADR-0017).
+                await turn.EnsureHeldAsync(cancellationToken).ConfigureAwait(false);
+                if ((await chains.ReadAsync(tokens.ChainId, cancellationToken).ConfigureAwait(false))?.RefreshToken == refreshToken)
+                {
+                    await chains.DeleteAsync(tokens.ChainId, cancellationToken).ConfigureAwait(false);
+                }
             }
 
             await EndAsync(current, cancellationToken).ConfigureAwait(false);

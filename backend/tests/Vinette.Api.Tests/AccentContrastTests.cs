@@ -74,7 +74,7 @@ public sealed class AccentContrastTests
 
         Assert.NotEqual("#FFFF00", accent);
         Assert.True(AccentContrast.WithWhite(accent) >= AccentContrast.Minimum);
-        var warning = Assert.Single(logs, l => l.Contains("too light", StringComparison.Ordinal));
+        var warning = Assert.Single(Snapshot(logs), l => l.Contains("too light", StringComparison.Ordinal));
         Assert.Contains("#FFFF00", warning, StringComparison.Ordinal);
         Assert.Contains(accent, warning, StringComparison.Ordinal);
     }
@@ -92,7 +92,16 @@ public sealed class AccentContrastTests
         var accent = factory.Services.GetRequiredService<IOptions<BrandingOptions>>().Value.Accent;
 
         Assert.Equal("#0A5C36", accent);
-        Assert.DoesNotContain(logs, l => l.Contains("too light", StringComparison.Ordinal));
+        Assert.DoesNotContain(Snapshot(logs), l => l.Contains("too light", StringComparison.Ordinal));
+    }
+
+    // The host logs from other threads while the test reads: a copy taken under the writers' lock.
+    private static string[] Snapshot(List<string> lines)
+    {
+        lock (lines)
+        {
+            return [.. lines];
+        }
     }
 
     private sealed class ListLoggerProvider(List<string> lines) : ILoggerProvider

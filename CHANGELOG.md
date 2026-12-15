@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Sign-in through the organization with several instances: signing out, signing out everywhere, scheduling a message, refreshing, the provider refusing a token and the hourly clean-up now all take the same lock of the refresh chain, in the same order. A refresh that was under way while the person signed out no longer brings the chain back, a message cannot be scheduled against a chain that is just being removed (it is refused with "the sign-in is over"), the clean-up no longer cuts a chain that is being renewed, and a refusal about an old token no longer deletes the new one. See `docs/adr/0017-chain-lifecycle-one-turn.md`.
+
 ### Security
 - Sign-in through the organization: the application now warns at start when the encryption keys are stored unencrypted (the refresh token of every sign-in is on the volume) and when `Auth:Oidc:RequireVerifiedEmail` is off while the mailbox comes from the `email` claim. New `DataProtection:RequireKeyProtection` (Helm `dataProtection.requireKeyProtection`, off by default): the application does not start, and the chart does not install, without a certificate for the keys.
 
