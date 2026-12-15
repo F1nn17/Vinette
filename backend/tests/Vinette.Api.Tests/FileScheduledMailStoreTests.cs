@@ -192,7 +192,33 @@ public sealed class FileScheduledMailStoreTests : IDisposable
         File.SetLastWriteTimeUtc(half, DateTime.UtcNow.AddMinutes(-5)); // and the writer is long dead
         var written = await store.TryWriteAsync(item with { Attempts = 2 }, null, Token);
 
-        Assert.Equal((1, 2), (written!.Revision, written.Attempts));
+        Assert.Equal((2, 2), (written!.Revision, written.Attempts)); // the unfinished place is skipped, not cleared and not reused
+        Assert.True(File.Exists(half));
+    }
+
+    [Fact]
+    public async Task A_Writer_That_Stalls_After_Creating_Its_Revision_Cannot_Win_After_Another_Took_Over()
+    {
+        var slow = Store();
+        var quick = Store();
+        var item = Item();
+        await slow.AddAsync(item, Mail, Token);
+        var place = Path.Combine(directory, item.Id + ".rev.1");
+        ScheduledMail? takenOver = null;
+        slow.WhileFileIsEmpty = async () =>
+        {
+            Assert.True(File.Exists(place));
+            File.SetLastWriteTimeUtc(place, DateTime.UtcNow.AddMinutes(-5)); // it has stood still for long enough to be given up on
+            takenOver = await quick.TryWriteAsync(item with { Attempts = 7 }, null, Token);
+        };
+
+        var late = await slow.TryWriteAsync(item with { Attempts = 3 }, null, Token); // wakes up, fills its file, looks again
+
+        Assert.NotNull(takenOver);
+        Assert.Null(late); // it knows it lost
+        var now = (await quick.GetAsync(item.Mailbox, item.Id, Token))!;
+        Assert.Equal((2, 7), (now.Revision, now.Attempts)); // the other's change stands, in the store and in the copy
+        Assert.Equal(7, JsonSerializer.Deserialize<ScheduledMail>(await File.ReadAllBytesAsync(Path.Combine(directory, item.Id + ".json"), Token), StoreJson)!.Attempts);
     }
 
     [Fact]
@@ -206,7 +232,13 @@ public sealed class FileScheduledMailStoreTests : IDisposable
 
         _ = await store.RemoveAsync(item.Mailbox, item.Id, Token);
 
-        Assert.Empty(Directory.EnumerateFiles(directory, item.Id + "*"));
+        Assert.Equal([item.Id + ".gone"], Directory.EnumerateFiles(directory, item.Id + "*").Select(Path.GetFileName)); // only the mark of the removal is left
+
+        // A late copy of a revision, by a reader that was half-way when the message was removed, does not bring it back.
+        await File.WriteAllBytesAsync(Path.Combine(directory, item.Id + ".json"), JsonSerializer.SerializeToUtf8Bytes(item, StoreJson), Token);
+        Assert.Null(await store.GetAsync(item.Mailbox, item.Id, Token));
+        Assert.Empty(await store.ListAsync(item.Mailbox, Token));
+        Assert.Null(await store.TryWriteAsync(item with { Attempts = 9 }, null, Token));
     }
 
     [Fact]
@@ -236,7 +268,7 @@ public sealed class FileScheduledMailStoreTests : IDisposable
         Assert.False(await store.RemoveAsync("bob@vinette.test", item.Id, Token)); // not his
         Assert.True(await store.RemoveAsync("Alice@Vinette.test", item.Id, Token));
 
-        Assert.Empty(Directory.EnumerateFiles(directory));
+        Assert.Equal([item.Id + ".gone"], Directory.EnumerateFiles(directory).Select(Path.GetFileName)); // only the mark of the removal (no password, no mail)
         Assert.False(await store.RemoveAsync(item.Mailbox, item.Id, Token));
         Assert.Null(await store.ReadRawAsync(item.Id, Token));
     }

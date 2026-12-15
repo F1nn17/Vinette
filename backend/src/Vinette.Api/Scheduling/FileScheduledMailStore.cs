@@ -46,6 +46,9 @@ public sealed partial class FileScheduledMailStore : IScheduledMailStore
 
     private string Fence(string id, int revision) => System.IO.Path.Combine(root, id + ".rev." + revision.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
+    /// <summary>The mark that a message was removed (ADR-0018): without it a slow reader that finishes the copy of a revision after the removal would bring the message back.</summary>
+    private string Gone(string id) => System.IO.Path.Combine(root, id + ".gone");
+
     private string Mail(string id) => System.IO.Path.Combine(root, id + ".eml");
 
     private SemaphoreSlim Lock(string id) => locks.GetOrAdd(id, _ => new SemaphoreSlim(1, 1));
@@ -184,45 +187,87 @@ public sealed partial class FileScheduledMailStore : IScheduledMailStore
 
     /// <summary>
     /// The next revision is published whole under its own name, without replacing: of two processes that both read this revision, only one can create the
-    /// file (ADR-0016). The description is the highest revision; the file {id}.json is only its copy for quick reading. Called under the lock of the message.
+    /// file (ADR-0016). A name is never deleted and never used twice (ADR-0018): a revision that its writer did not finish is skipped, not cleared, so a
+    /// writer that stalled and wakes up cannot find its file replaced by another's and believe it is its own. After it has written, the writer looks again:
+    /// if a higher revision exists it lost, and it reports so. The description is the highest valid revision; {id}.json is only its copy for quick reading.
+    /// Called under the lock of the message.
     /// </summary>
     private async Task<ScheduledMail?> WriteCoreAsync(ScheduledMail item, ScheduledMail current, CancellationToken cancellationToken)
     {
-        var next = item with { Revision = current.Revision + 1 };
+        var above = Fences(item.Id).Where(f => f.Number > current.Revision).ToList();
+        if (above.Any(f => DateTime.UtcNow - File.GetLastWriteTimeUtc(f.Path) < DeadAfter))
+        {
+            return null; // a writer is in the middle of one: its place is taken
+        }
+
+        // Places above the current revision that nobody finished (their writers are dead or stalled for long) are skipped over, not reused.
+        var next = item with { Revision = Math.Max(above.Count == 0 ? 0 : above.Max(f => f.Number), current.Revision) + 1 };
         var bytes = JsonSerializer.SerializeToUtf8Bytes(next, Json);
         var fence = Fence(item.Id, next.Revision);
-        if (!await PublishAsync(fence, bytes, cancellationToken).ConfigureAwait(false)
-            && !(await RemoveDeadRevisionAsync(fence, cancellationToken).ConfigureAwait(false) && await PublishAsync(fence, bytes, cancellationToken).ConfigureAwait(false)))
+        if (!await PublishAsync(fence, bytes, cancellationToken).ConfigureAwait(false))
         {
             return null;
+        }
+
+        // Written, and now a second look: a higher place means that another writer passed this one while it stalled (it skipped this place as unfinished);
+        // a valid revision below this one that was not there to begin with means that this one skipped a place whose writer was only slow. Either way
+        // this writer lost. The safe direction: what it meant to do is not done, and an interrupted step is set right by the recovery of the queue.
+        var after = Fences(item.Id);
+        if (after.Any(f => f.Number > next.Revision))
+        {
+            return null;
+        }
+
+        foreach (var between in after.Where(f => f.Number > current.Revision && f.Number < next.Revision))
+        {
+            if (await ReadAsync(between.Path, cancellationToken, item.Id).ConfigureAwait(false) is { } filled && filled.Revision == between.Number)
+            {
+                TryDelete(fence); // retracted: the slower writer's revision stands
+                return null;
+            }
+        }
+
+        if (File.Exists(Gone(item.Id)))
+        {
+            TryDelete(fence);
+            return null; // removed while this writer was at work: it stays removed
         }
 
         await WriteAtomicAsync(Description(item.Id), bytes, cancellationToken).ConfigureAwait(false);
         return next;
     }
 
-    /// <summary>The description as it stands: the highest published revision, which is the file's own unless a writer died before it was copied.</summary>
+    /// <summary>Tests only: runs while a revision file exists but is still empty.</summary>
+    internal Func<Task>? WhileFileIsEmpty { get; set; }
+
+    /// <summary>A revision that has not been finished for this long was left by a writer that is not coming back (or is stalled so long that it is treated as lost).</summary>
+    private static readonly TimeSpan DeadAfter = TimeSpan.FromMinutes(1);
+
+    /// <summary>The description as it stands: the highest valid revision, which is the file's own unless a writer died before it was copied.</summary>
     private async Task<ScheduledMail?> CurrentAsync(string id, CancellationToken cancellationToken, bool repair = false)
     {
-        var shown = await ReadAsync(Description(id), cancellationToken).ConfigureAwait(false);
+        var shown = File.Exists(Gone(id)) ? null : await ReadAsync(Description(id), cancellationToken).ConfigureAwait(false);
         if (shown is null)
         {
             return null; // removed (or damaged): not a message
         }
 
-        var highest = HighestFence(id);
-        if (highest <= shown.Revision)
+        ScheduledMail? published = null;
+        foreach (var (number, path) in Fences(id).Where(f => f.Number > shown.Revision).OrderByDescending(f => f.Number))
         {
-            return shown;
+            if (await ReadAsync(path, cancellationToken, id).ConfigureAwait(false) is { } valid && valid.Revision == number)
+            {
+                published = valid; // places that were skipped (unfinished) are passed over
+                break;
+            }
         }
 
-        var published = await ReadAsync(Fence(id, highest), cancellationToken, id).ConfigureAwait(false);
         if (published is null)
         {
             return shown;
         }
 
-        if (repair)
+        if (repair && !File.Exists(Gone(id)))
         {
             try
             {
@@ -237,23 +282,24 @@ public sealed partial class FileScheduledMailStore : IScheduledMailStore
         return published;
     }
 
-    private int HighestFence(string id)
+    /// <summary>The published revisions of a message, valid or not, by number.</summary>
+    private List<(int Number, string Path)> Fences(string id)
     {
-        var highest = 0;
+        var found = new List<(int, string)>();
         if (!Directory.Exists(root))
         {
-            return highest;
+            return found;
         }
 
         foreach (var file in Directory.EnumerateFiles(root, id + ".rev.*"))
         {
-            if (int.TryParse(System.IO.Path.GetExtension(file).AsSpan(1), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) && n > highest)
+            if (int.TryParse(System.IO.Path.GetExtension(file).AsSpan(1), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n))
             {
-                highest = n;
+                found.Add((n, file));
             }
         }
 
-        return highest;
+        return found;
     }
 
     /// <summary>
@@ -262,7 +308,7 @@ public sealed partial class FileScheduledMailStore : IScheduledMailStore
     /// "being written" (<see cref="ReadAsync"/> gives null) and the revision counts as taken all the same. (A rename that must not replace is not atomic
     /// on every system, so it is not used for this.)
     /// </summary>
-    private static async Task<bool> PublishAsync(string path, ReadOnlyMemory<byte> content, CancellationToken cancellationToken)
+    private async Task<bool> PublishAsync(string path, ReadOnlyMemory<byte> content, CancellationToken cancellationToken)
     {
         FileStream stream;
         try
@@ -283,6 +329,11 @@ public sealed partial class FileScheduledMailStore : IScheduledMailStore
                     File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
                 }
 
+                if (WhileFileIsEmpty is { } stall)
+                {
+                    await stall().ConfigureAwait(false); // tests only: the writer stands still between creating the file and filling it
+                }
+
                 await stream.WriteAsync(content, cancellationToken).ConfigureAwait(false);
                 await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
             }
@@ -294,19 +345,6 @@ public sealed partial class FileScheduledMailStore : IScheduledMailStore
             TryDelete(path); // a half-written revision would block the next writer until it is found dead
             throw;
         }
-    }
-
-    /// <summary>A revision file that nobody finished writing for a minute (its writer died): it holds nothing and is removed, so that the message can go on.</summary>
-    private static async Task<bool> RemoveDeadRevisionAsync(string path, CancellationToken cancellationToken)
-    {
-        if (!File.Exists(path) || DateTime.UtcNow - File.GetLastWriteTimeUtc(path) < TimeSpan.FromMinutes(1)
-            || await ReadAsync(path, cancellationToken, System.IO.Path.GetFileNameWithoutExtension(System.IO.Path.GetFileNameWithoutExtension(path))).ConfigureAwait(false) is not null)
-        {
-            return false;
-        }
-
-        TryDelete(path);
-        return !File.Exists(path);
     }
 
     public async Task<bool> RemoveAsync(string mailbox, string id, CancellationToken cancellationToken)
@@ -327,6 +365,8 @@ public sealed partial class FileScheduledMailStore : IScheduledMailStore
                 return false;
             }
 
+            // The mark first, so that nothing that is half-way through (the copy of a revision, a write by a holder that stalled) can bring it back.
+            await WriteAtomicAsync(Gone(id), "gone"u8.ToArray(), cancellationToken).ConfigureAwait(false);
             TryDelete(Mail(id));
             foreach (var fence in Directory.EnumerateFiles(root, id + ".rev.*"))
             {
@@ -393,9 +433,18 @@ public sealed partial class FileScheduledMailStore : IScheduledMailStore
             }
         }
 
+        // A removal mark has done its work when nothing of the message can be late any more; the ids are random, so the mark is never needed again.
+        foreach (var mark in Directory.EnumerateFiles(root, "*.gone"))
+        {
+            if (DateTime.UtcNow - File.GetLastWriteTimeUtc(mark) > TimeSpan.FromDays(7))
+            {
+                TryDelete(mark);
+            }
+        }
+
         foreach (var file in Directory.EnumerateFiles(root, "*.json"))
         {
-            if (await ReadAsync(file, cancellationToken).ConfigureAwait(false) is not { } item)
+            if (await ReadAsync(file, cancellationToken).ConfigureAwait(false) is not { } item || File.Exists(Gone(item.Id)))
             {
                 continue;
             }

@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- Scheduled messages with several instances: an instance that stalled right after it started writing a change can no longer believe it won when another instance has meanwhile taken the place (the unfinished place is now skipped, never cleared and reused, and a writer that finds itself passed reports that it lost), and a message that was removed cannot be brought back by a late copy of its description. See `docs/adr/0018-revisions-are-never-reused.md`.
 - Sign-in through the organization with several instances: signing out, signing out everywhere, scheduling a message, refreshing, the provider refusing a token and the hourly clean-up now all take the same lock of the refresh chain, in the same order. A refresh that was under way while the person signed out no longer brings the chain back, a message cannot be scheduled against a chain that is just being removed (it is refused with "the sign-in is over"), the clean-up no longer cuts a chain that is being renewed, and a refusal about an old token no longer deletes the new one. See `docs/adr/0017-chain-lifecycle-one-turn.md`.
 
 ### Security
