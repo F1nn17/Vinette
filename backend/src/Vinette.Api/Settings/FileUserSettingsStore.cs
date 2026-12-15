@@ -84,24 +84,38 @@ public sealed partial class FileUserSettingsStore : IUserSettingsStore, IDisposa
         try
         {
             await using var shared = await sharedLock.AcquireAsync("settings:" + mailbox.Trim(), cancellationToken).ConfigureAwait(false);
-            var current = await ReadAsync(path, cancellationToken).ConfigureAwait(false);
-            var changed = change(current) ?? throw new InvalidSettingsException("The change produced no settings.");
-            if (!changed.IsValid(out var problem))
+            for (var attempt = 0; attempt < 3; attempt++)
             {
-                throw new InvalidSettingsException(problem!);
+                var before = await ReadRawAsync(path, cancellationToken).ConfigureAwait(false);
+                var current = await ReadAsync(path, cancellationToken).ConfigureAwait(false);
+                var changed = change(current) ?? throw new InvalidSettingsException("The change produced no settings.");
+                if (!changed.IsValid(out var problem))
+                {
+                    throw new InvalidSettingsException(problem!);
+                }
+
+                var document = JsonSerializer.SerializeToUtf8Bytes(changed, Json);
+                if (document.Length > MaxDocumentBytes)
+                {
+                    // What would be saved could not be read back: refused now, with the old settings untouched, instead of being lost at the next read.
+                    throw new InvalidSettingsException("The settings are too large to be kept.");
+                }
+
+                // Right before the write: a holder whose lock ran out meanwhile (a stall) must not overwrite what the new holder wrote (ADR-0014).
+                await shared.EnsureHeldAsync(cancellationToken).ConfigureAwait(false);
+
+                // And the document must still be the one the change was made on (ADR-0019): if it is not, someone wrote while this holder stood still, and the
+                // change is made again on what they wrote instead of replacing it.
+                if (!(await ReadRawAsync(path, cancellationToken).ConfigureAwait(false)).AsSpan().SequenceEqual(before))
+                {
+                    continue;
+                }
+
+                await WriteAsync(path, document, cancellationToken).ConfigureAwait(false);
+                return changed;
             }
 
-            var document = JsonSerializer.SerializeToUtf8Bytes(changed, Json);
-            if (document.Length > MaxDocumentBytes)
-            {
-                // What would be saved could not be read back: refused now, with the old settings untouched, instead of being lost at the next read.
-                throw new InvalidSettingsException("The settings are too large to be kept.");
-            }
-
-            // Right before the write: a holder whose lock ran out meanwhile (a stall) must not overwrite what the new holder wrote (ADR-0014).
-            await shared.EnsureHeldAsync(cancellationToken).ConfigureAwait(false);
-            await WriteAsync(path, document, cancellationToken).ConfigureAwait(false);
-            return changed;
+            throw new SharedState.SharedStateUnavailableException("The settings kept changing while they were being changed.");
         }
         finally
         {
@@ -140,6 +154,18 @@ public sealed partial class FileUserSettingsStore : IUserSettingsStore, IDisposa
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(mailbox.Trim().ToLowerInvariant()));
         gate = locks[hash[0] % LockStripes];
         return System.IO.Path.Combine(directory, Convert.ToHexStringLower(hash) + ".json");
+    }
+
+    private static async Task<byte[]> ReadRawAsync(string path, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return [];
+        }
     }
 
     private async Task<UserSettings> ReadAsync(string path, CancellationToken cancellationToken)

@@ -220,7 +220,14 @@ public sealed class ScheduledMailServiceTests : IDisposable
         /// <summary>Fails the next writes of this many <see cref="UpdateAsync"/> calls.</summary>
         public int FailUpdates { get; set; }
 
-        public Task AddAsync(ScheduledMail item, ReadOnlyMemory<byte> raw, CancellationToken cancellationToken) => inner.AddAsync(item, raw, cancellationToken);
+        /// <summary>Runs right before a message is added (after the count that allowed it).</summary>
+        public Action? BeforeAdd { get; set; }
+
+        public Task AddAsync(ScheduledMail item, ReadOnlyMemory<byte> raw, CancellationToken cancellationToken)
+        {
+            BeforeAdd?.Invoke();
+            return inner.AddAsync(item, raw, cancellationToken);
+        }
 
         public Task<IReadOnlyList<ScheduledMail>> ListAsync(string mailbox, CancellationToken cancellationToken) => inner.ListAsync(mailbox, cancellationToken);
 
@@ -1421,5 +1428,27 @@ public sealed class ScheduledMailServiceTests : IDisposable
         await sweep;
 
         Assert.Equal("chain-refresh-2", (await chains.ReadAsync(chain, Token))!.RefreshToken);
+    }
+
+    [Fact]
+    public async Task A_Mailbox_Cannot_Be_Taken_Over_Its_Limit_By_A_Holder_That_Counted_Before_Another_Added()
+    {
+        var real = NewStore();
+        var hooked = new HookedStore(real);
+        var service = new ScheduledMailService(
+            hooked, new MimeMessageComposer(clock), outgoing, gateway, suggestions, protection,
+            Microsoft.Extensions.Options.Options.Create(new SchedulingOptions { Path = directory, MaxPerMailbox = 1 }), NullLogger<ScheduledMailService>.Instance, clock);
+        var other = Service(real, options: new SchedulingOptions { Path = directory, MaxPerMailbox = 1 });
+        // The holder has counted (none) and stands still; the other adds its message at that moment.
+        hooked.BeforeAdd = () =>
+        {
+            hooked.BeforeAdd = null;
+            _ = other.ScheduleAsync(Credentials, Message(), Now.AddHours(1), Token).GetAwaiter().GetResult();
+        };
+
+        var refused = await Assert.ThrowsAsync<ScheduleRefusedException>(() => service.ScheduleAsync(Credentials, Message(), Now.AddHours(2), Token));
+
+        Assert.Equal(ScheduleRefusal.TooMany, refused.Reason);
+        _ = Assert.Single(await real.ListAsync(Credentials.Address, Token)); // the limit holds
     }
 }

@@ -188,6 +188,28 @@ public sealed partial class FileScheduledMailClaims : IScheduledMailClaims
 
     private void Write(FileStream file) => JsonSerializer.Serialize(file, new Body(instance, time.GetUtcNow() + lease));
 
+    /// <summary>
+    /// Replaces the body of a claim whole, by a rename: a reader sees the old body or the new one, never an empty file. (Truncating and writing in place let
+    /// a look at the claim in that moment read nothing and conclude the claim was lost: the cause of a test that failed now and then, VIN-188.)
+    /// </summary>
+    private static void Replace(string path, Body body)
+    {
+        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                JsonSerializer.Serialize(file, body);
+            }
+
+            File.Move(temporary, path, overwrite: true);
+        }
+        finally
+        {
+            TryDelete(temporary);
+        }
+    }
+
     private void DeleteOlder(string id, long keep)
     {
         foreach (var file in Directory.EnumerateFiles(root, id + ".claim.*"))
@@ -245,8 +267,19 @@ public sealed partial class FileScheduledMailClaims : IScheduledMailClaims
 
                 try
                 {
-                    var live = owner.Current(id) is { } current && current.Number == number
-                        && ReadBody(path) is { } body && body.Owner == owner.instance && body.Until > owner.time.GetUtcNow();
+                    if (owner.Current(id) is not { } current || current.Number != number)
+                    {
+                        held = false; // somebody took over: final
+                        return false;
+                    }
+
+                    // A body that cannot be read this moment proves nothing (it is not a loss): answered "no" now, asked again next time.
+                    if (ReadBody(path) is not { } body)
+                    {
+                        return false;
+                    }
+
+                    var live = body.Owner == owner.instance && body.Until > owner.time.GetUtcNow();
                     if (!live)
                     {
                         held = false;
@@ -271,14 +304,13 @@ public sealed partial class FileScheduledMailClaims : IScheduledMailClaims
 
             try
             {
-                if (owner.Current(id) is not { } current || current.Number != number || ReadBody(path)?.Owner != owner.instance)
+                if (owner.Current(id) is not { } current || current.Number != number || ReadBody(path) is { } body && body.Owner != owner.instance)
                 {
                     held = false;
                     return;
                 }
 
-                using var file = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.Read);
-                owner.Write(file);
+                Replace(path, new Body(owner.instance, owner.time.GetUtcNow() + owner.lease));
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
@@ -295,9 +327,7 @@ public sealed partial class FileScheduledMailClaims : IScheduledMailClaims
                 // next claim would count from one again and could meet a stalled holder's successor under the same number (ADR-0009).
                 try
                 {
-                    using var file = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.Read);
-                    file.SetLength(0);
-                    JsonSerializer.Serialize(file, new Body(owner.instance, Spent));
+                    Replace(path, new Body(owner.instance, Spent));
                 }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                 {

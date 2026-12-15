@@ -150,6 +150,16 @@ public sealed partial class ScheduledMailService(
         }
 
         await store.AddAsync(item, composed.Raw, cancellationToken).ConfigureAwait(false);
+
+        // A second look (ADR-0019): a holder that stood still past its turn may have counted while another one added. Whoever finds the mailbox over its
+        // limit takes its own message back out; when two do this together both may step back, which is safe (the person tries again).
+        var added = (await store.ListAsync(credentials.Address, cancellationToken).ConfigureAwait(false)).Count(m => m.State != ScheduledState.Failed);
+        if (added > settings.MaxPerMailbox)
+        {
+            _ = await store.RemoveAsync(credentials.Address, item.Id, cancellationToken).ConfigureAwait(false);
+            throw new ScheduleRefusedException(ScheduleRefusal.TooMany, "There are too many scheduled messages.");
+        }
+
         return item;
     }
 
