@@ -175,4 +175,50 @@ public sealed class KeyProtectionTests : IDisposable
 
         Assert.Equal(Secret, Start(Options(pfx, "pa55")).Unprotect(token));
     }
+
+    // ---- the keys can be required to be encrypted (VIN-185) ----
+
+    [Fact]
+    public void A_Required_Protection_Without_A_Certificate_Stops_The_Start_And_With_One_Lets_It_Go_On()
+    {
+        var without = Options();
+        without.RequireKeyProtection = true;
+        var problem = Assert.Throws<KeyProtectionSetup.KeyProtectionException>(() => Start(without));
+        Assert.Contains("RequireKeyProtection", problem.Message, StringComparison.Ordinal);
+
+        var noDirectory = Options(MakePfx("one", "pa55"), "pa55");
+        noDirectory.KeysPath = null;
+        noDirectory.RequireKeyProtection = true;
+        _ = Assert.Throws<KeyProtectionSetup.KeyProtectionException>(() => Start(noDirectory));
+
+        var with = Options(MakePfx("two", "pa55"), "pa55");
+        with.RequireKeyProtection = true;
+        Assert.Equal(Secret, Start(with).Unprotect(Start(with).Protect(Secret)));
+    }
+
+    [Fact]
+    public void Unencrypted_Keys_Are_Warned_About_Louder_When_Sign_In_Goes_Through_The_Organization()
+    {
+        var plain = new List<string>();
+        KeyProtectionSetup.LogStatus(new ListLogger(plain), Options(), signInThroughOrganization: false);
+        var sso = new List<string>();
+        KeyProtectionSetup.LogStatus(new ListLogger(sso), Options(), signInThroughOrganization: true);
+        var encrypted = new List<string>();
+        KeyProtectionSetup.LogStatus(new ListLogger(encrypted), Options(MakePfx("three", "pa55"), "pa55"), signInThroughOrganization: true);
+
+        Assert.DoesNotContain(plain, l => l.Contains("refresh token", StringComparison.Ordinal));
+        Assert.Contains(sso, l => l.Contains("refresh token", StringComparison.Ordinal) && l.Contains("RequireKeyProtection", StringComparison.Ordinal));
+        Assert.DoesNotContain(encrypted, l => l.Contains("not encrypted", StringComparison.Ordinal));
+    }
+
+    private sealed class ListLogger(List<string> lines) : Microsoft.Extensions.Logging.ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            lines.Add(formatter(state, exception));
+    }
 }

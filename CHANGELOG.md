@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- Sign-in through the organization: the application now warns at start when the encryption keys are stored unencrypted (the refresh token of every sign-in is on the volume) and when `Auth:Oidc:RequireVerifiedEmail` is off while the mailbox comes from the `email` claim. New `DataProtection:RequireKeyProtection` (Helm `dataProtection.requireKeyProtection`, off by default): the application does not start, and the chart does not install, without a certificate for the keys.
+
 ## [0.1.5] - 2026-12-13
 
 ### Fixed

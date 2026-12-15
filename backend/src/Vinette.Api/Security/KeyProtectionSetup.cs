@@ -18,6 +18,11 @@ public static partial class KeyProtectionSetup
     public static IDataProtectionBuilder UseVinetteKeys(this IDataProtectionBuilder builder, KeyStorageOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
+        if (options.RequireKeyProtection && (string.IsNullOrWhiteSpace(options.KeysPath) || string.IsNullOrWhiteSpace(options.CertificatePath)))
+        {
+            throw new KeyProtectionException("DataProtection:RequireKeyProtection is on, so DataProtection:KeysPath and DataProtection:CertificatePath must both be set: the keys must be kept and encrypted with a certificate (docs/data-protection-keys.md).");
+        }
+
         if (string.IsNullOrWhiteSpace(options.KeysPath))
         {
             if (!string.IsNullOrWhiteSpace(options.CertificatePath))
@@ -50,7 +55,7 @@ public static partial class KeyProtectionSetup
     }
 
     /// <summary>Says in the log how the keys are kept (once, at start): the warning is what an administrator should not miss.</summary>
-    public static void LogStatus(ILogger logger, KeyStorageOptions options)
+    public static void LogStatus(ILogger logger, KeyStorageOptions options, bool signInThroughOrganization = false)
     {
         ArgumentNullException.ThrowIfNull(logger);
         ArgumentNullException.ThrowIfNull(options);
@@ -62,12 +67,19 @@ public static partial class KeyProtectionSetup
         if (string.IsNullOrWhiteSpace(options.CertificatePath))
         {
             LogKeysNotEncrypted(logger);
+            if (signInThroughOrganization)
+            {
+                LogKeysNotEncryptedWithSso(logger);
+            }
         }
         else
         {
             LogKeysEncrypted(logger, options.CertificatePath, options.PreviousCertificatePaths.Length);
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Sign-in through the organization is on and the Data Protection keys are not encrypted: the refresh token of every sign-in is on the data volume, and a copy of the volume (a snapshot, a backup) opens all of them. Encrypt the keys with a certificate (DataProtection:CertificatePath, docs/data-protection-keys.md) and set DataProtection:RequireKeyProtection=true to make it a condition of starting")]
+    private static partial void LogKeysNotEncryptedWithSso(ILogger logger);
 
     private static string? ReadPassword(KeyStorageOptions options)
     {

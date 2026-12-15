@@ -15,6 +15,13 @@ public sealed class KeyStorageOptions
     /// </summary>
     public string? CertificatePath { get; set; }
 
+    /// <summary>
+    /// The application does not start unless the keys are kept in <see cref="KeysPath"/> and encrypted with a certificate. For installations where a
+    /// copy of the data volume must not hold the keys in the clear, in particular with sign-in through the organization (ADR-0015: the refresh token of
+    /// every sign-in is on the volume). Off by default: a trial or a home installation runs without a certificate and says so in the log.
+    /// </summary>
+    public bool RequireKeyProtection { get; set; }
+
     /// <summary>A file with the password of the certificate (a Docker or Kubernetes secret). Wins over <see cref="CertificatePassword"/>.</summary>
     public string? CertificatePasswordFile { get; set; }
 

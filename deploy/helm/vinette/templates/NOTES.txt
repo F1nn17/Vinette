@@ -30,6 +30,12 @@ NOTE: the keys that encrypt saved passwords are on the volume as plain files (da
 backup of the volume then holds the keys and the passwords they protect (scheduled messages): protect the volume and its backups, or encrypt the keys
 with a certificate (docs/data-protection-keys.md).
 {{- end }}
+{{- if and (eq (toString (index .Values.config "Auth__Mode")) "Oidc") (not .Values.dataProtection.certificate.existingSecret) }}
+
+WARNING: sign-in through the organization is on (config.Auth__Mode=Oidc) and the keys are not encrypted: the refresh token of every sign-in is on the volume
+(ADR-0015), and a snapshot or backup of the volume with the plain keys opens all of them. Set dataProtection.certificate.existingSecret and
+dataProtection.requireKeyProtection=true (docs/data-protection-keys.md).
+{{- end }}
 {{- range .Values.security.trustedProxies }}
 {{- $length := int (regexFind "[0-9]+$" .) }}
 {{- if and (contains "." .) (lt $length 24) }}

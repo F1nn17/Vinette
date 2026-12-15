@@ -97,7 +97,7 @@ if (!keysPersisted)
 }
 else
 {
-    KeyProtectionSetup.LogStatus(app.Logger, keyStorage);
+    KeyProtectionSetup.LogStatus(app.Logger, keyStorage, app.Services.GetRequiredService<IOptions<AuthOptions>>().Value.Mode == AuthMode.Oidc);
 }
 
 app.UseVinetteForwardedHeaders();
