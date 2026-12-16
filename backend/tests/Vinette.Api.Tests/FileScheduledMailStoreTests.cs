@@ -197,6 +197,39 @@ public sealed class FileScheduledMailStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task Writers_In_Several_Stores_That_Hammer_One_Message_Lose_No_Change_And_Leave_Revisions_In_Order()
+    {
+        var item = Item();
+        await Store().AddAsync(item, Mail, Token);
+        var stores = Enumerable.Range(0, 4).Select(_ => Store()).ToArray(); // each with locks of its own, as four processes have
+        var won = 0;
+
+        await Task.WhenAll(stores.Select(store => Task.Run(
+            async () =>
+            {
+                for (var i = 0; i < 25; i++)
+                {
+                    // Read, change, write against what was read; a refusal means another got in first, and the change is made again on what they wrote.
+                    while (true)
+                    {
+                        var read = (await store.GetAsync(item.Mailbox, item.Id, Token))!;
+                        if (await store.TryWriteAsync(read with { Attempts = read.Attempts + 1 }, null, Token) is not null)
+                        {
+                            _ = Interlocked.Increment(ref won);
+                            break;
+                        }
+                    }
+                }
+            },
+            Token)));
+
+        var last = (await Store().GetAsync(item.Mailbox, item.Id, Token))!;
+        Assert.Equal(100, won);
+        Assert.Equal(100, last.Attempts); // every increment is in the final state: none was written over
+        Assert.Equal(100, last.Revision);
+    }
+
+    [Fact]
     public async Task A_Writer_That_Stalls_After_Creating_Its_Revision_Cannot_Win_After_Another_Took_Over()
     {
         var slow = Store();

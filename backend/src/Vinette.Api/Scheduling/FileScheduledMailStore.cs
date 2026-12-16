@@ -233,7 +233,15 @@ public sealed partial class FileScheduledMailStore : IScheduledMailStore
             return null; // removed while this writer was at work: it stays removed
         }
 
-        await WriteAtomicAsync(Description(item.Id), bytes, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await WriteAtomicAsync(Description(item.Id), bytes, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // The revision is published: it is the description. Only the quick-reading copy is late (a reader holds the file); the next look or writer finishes it.
+        }
+
         return next;
     }
 
@@ -458,22 +466,35 @@ public sealed partial class FileScheduledMailStore : IScheduledMailStore
 
     private static async Task<ScheduledMail?> ReadAsync(string file, CancellationToken cancellationToken, string? idOfFile = null)
     {
-        try
+        // A file that is being replaced can be refused to a reader for a moment on some systems (Windows): asked again a few times, not taken for "gone".
+        for (var attempt = 0; ; attempt++)
         {
-            var info = new FileInfo(file);
-            if (!info.Exists || info.Length > MaxDescriptionBytes)
+            try
             {
-                return null;
-            }
+                var info = new FileInfo(file);
+                if (!info.Exists || info.Length > MaxDescriptionBytes)
+                {
+                    return null;
+                }
 
-            var bytes = await File.ReadAllBytesAsync(file, cancellationToken).ConfigureAwait(false);
-            var item = JsonSerializer.Deserialize<ScheduledMail>(bytes, Json);
-            // A file whose name and id differ was not written by this store.
-            return item is not null && (idOfFile ?? System.IO.Path.GetFileNameWithoutExtension(file)) == item.Id && WellFormedId().IsMatch(item.Id) ? item : null;
-        }
-        catch (Exception exception) when (exception is JsonException or IOException)
-        {
-            return null; // damaged or removed meanwhile: not a message
+                var bytes = await File.ReadAllBytesAsync(file, cancellationToken).ConfigureAwait(false);
+                var item = JsonSerializer.Deserialize<ScheduledMail>(bytes, Json);
+                // A file whose name and id differ was not written by this store.
+                return item is not null && (idOfFile ?? System.IO.Path.GetFileNameWithoutExtension(file)) == item.Id && WellFormedId().IsMatch(item.Id) ? item : null;
+            }
+            catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException or JsonException)
+            {
+                return null; // removed meanwhile, or damaged: not a message
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                if (attempt >= 20)
+                {
+                    return null;
+                }
+
+                await Task.Delay(5, cancellationToken).ConfigureAwait(false);
+            }
         }
     }
 
