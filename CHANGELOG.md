@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Releases now carry a CycloneDX SBOM next to the SPDX one (both signed and attached to the image), the arm64 image is scanned for vulnerabilities as well as the amd64 one, and a separate job verifies the published image and archive from outside after every release. `scripts/verify-release.sh VERSION` does the same checks (signature, SBOMs, provenance, archive checksum and signature) for an administrator.
 - `Session:MaxSessionsPerMailbox` (off by default): limits how many sessions one mailbox may have at the same time. A sign-in past the limit ends the sessions used least recently, closes their mail connections and is recorded in the audit log as `session.evicted`.
 - Audit log (`Audit:Enabled`, `Audit:Path`): a separate record of who signed in (password or SSO, with refusals and throttling), signed out, sent or scheduled a message, cancelled a scheduled one, deleted a message for good and changed which settings. It goes to the application log under the category `Vinette.Audit` and, with `Audit:Path`, to one JSON line per event in a file per day that a log shipper can read. Passwords, tokens, subjects, message text, recipient addresses and setting values are never recorded. See `docs/adr/0020-audit-log.md`.
 
