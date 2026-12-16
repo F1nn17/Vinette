@@ -39,6 +39,33 @@ public sealed class FileUserSettingsStoreTests : IDisposable
     private string[] Files() => Directory.Exists(directory) ? [.. Directory.GetFiles(directory).Select(f => Path.GetFileName(f))] : [];
 
     [Fact]
+    public async Task A_Change_That_Was_Made_On_A_Document_That_Another_Wrote_Meanwhile_Is_Made_Again_On_What_Was_Written()
+    {
+        var stalled = NewStore();
+        var other = NewStore(); // another instance, a lock of its own
+        var calls = 0;
+
+        // The holder reads and makes its change; while it stands still (a pause past its lock) the other instance writes the language.
+        var result = await stalled.UpdateAsync(
+            Alice,
+            s =>
+            {
+                calls++;
+                if (calls == 1)
+                {
+                    _ = other.UpdateAsync(Alice, o => o with { Language = "en" }, Token).GetAwaiter().GetResult();
+                }
+
+                return s with { Density = ListDensity.Compact };
+            },
+            Token);
+
+        Assert.Equal(2, calls);
+        Assert.Equal(("en", ListDensity.Compact), (result.Language, result.Density)); // neither change was lost
+        Assert.Equal(result.Language, (await NewStore().GetAsync(Alice, Token)).Language);
+    }
+
+    [Fact]
     public async Task A_User_Without_Saved_Settings_Gets_The_Defaults()
     {
         var settings = await NewStore().GetAsync(Alice, Token);

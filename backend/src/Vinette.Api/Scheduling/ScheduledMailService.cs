@@ -66,7 +66,8 @@ public sealed partial class ScheduledMailService(
     IScheduledMailClaims? scheduledClaims = null,
     IOidcTokenClient? oidcTokens = null,
     IRefreshChains? refreshChains = null,
-    RefreshTurns? refreshTurns = null)
+    RefreshTurns? refreshTurns = null,
+    Vinette.Api.Audit.IAuditLog? audit = null)
 {
     /// <summary>The purpose isolates these passwords from every other use of the key ring (and from the session's).</summary>
     internal const string Purpose = "Vinette.ScheduledMail.Password.v1";
@@ -109,6 +110,16 @@ public sealed partial class ScheduledMailService(
             throw new ScheduleRefusedException(ScheduleRefusal.TooLate, "The time is later than the sign-in lasts.");
         }
 
+        // A message that refers to a refresh chain takes the turn of the chain first, then the mailbox (always in this order): so the chain cannot be removed by
+        // a sign-out between the look at it and the message being in the queue, and a chain that is already gone is noticed (ADR-0017).
+        await using var chainTurn = oauth && credentials.RefreshChainId is { } chainId && refreshTurns is not null
+            ? await refreshTurns.EnterAsync(chainId, cancellationToken).ConfigureAwait(false)
+            : null;
+        if (chainTurn is not null && refreshChains is not null && await refreshChains.ReadAsync(credentials.RefreshChainId!, cancellationToken).ConfigureAwait(false) is null)
+        {
+            throw new ScheduleRefusedException(ScheduleRefusal.TooLate, "The sign-in is over.");
+        }
+
         // Counting and adding are one step per mailbox: two requests at the border would both see room and both add (this instance is the only writer).
         await using var turn = await gate.EnterAsync(credentials.Address, cancellationToken).ConfigureAwait(false);
         var waiting = (await store.ListAsync(credentials.Address, cancellationToken).ConfigureAwait(false)).Count(m => m.State != ScheduledState.Failed);
@@ -134,7 +145,22 @@ public sealed partial class ScheduledMailService(
             OAuth: oauth,
             ChainId: oauth ? credentials.RefreshChainId : null);
         await turn.EnsureHeldAsync(cancellationToken).ConfigureAwait(false); // the count above holds only while the turn does (ADR-0014)
+        if (chainTurn is not null)
+        {
+            await chainTurn.EnsureHeldAsync(cancellationToken).ConfigureAwait(false);
+        }
+
         await store.AddAsync(item, composed.Raw, cancellationToken).ConfigureAwait(false);
+
+        // A second look (ADR-0019): a holder that stood still past its turn may have counted while another one added. Whoever finds the mailbox over its
+        // limit takes its own message back out; when two do this together both may step back, which is safe (the person tries again).
+        var added = (await store.ListAsync(credentials.Address, cancellationToken).ConfigureAwait(false)).Count(m => m.State != ScheduledState.Failed);
+        if (added > settings.MaxPerMailbox)
+        {
+            _ = await store.RemoveAsync(credentials.Address, item.Id, cancellationToken).ConfigureAwait(false);
+            throw new ScheduleRefusedException(ScheduleRefusal.TooMany, "There are too many scheduled messages.");
+        }
+
         return item;
     }
 
@@ -286,6 +312,27 @@ public sealed partial class ScheduledMailService(
         return dealt;
     }
 
+    /// <summary>One refresh of the chain of a message, under its turn: the new refresh token goes into the chain, the access token into the credentials.</summary>
+    /// <returns>The credentials to log in with; null when the chain ended while the provider was asked (it is not brought back, ADR-0017).</returns>
+    private async Task<MailCredentials?> RefreshChainAsync(ScheduledMail item, RefreshGrant grant, SharedState.ILockLease turn, MailCredentials credentials, CancellationToken cancellationToken)
+    {
+        using var work = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, turn.Lost);
+        OAuthTokens fresh;
+        try
+        {
+            fresh = await oidcTokens!.RefreshAsync(grant.RefreshToken, grant.ValidUntil, work.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (turn.Lost.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            throw new SharedStateUnavailableException("The refresh lock was lost.");
+        }
+
+        await turn.EnsureHeldAsync(cancellationToken).ConfigureAwait(false);
+        return await refreshChains!.WriteAsync(item.ChainId!, new RefreshGrant(fresh.RefreshToken ?? grant.RefreshToken, fresh.RefreshValidUntil ?? grant.ValidUntil), cancellationToken).ConfigureAwait(false)
+            ? credentials with { Password = fresh.AccessToken, Kind = MailAuthKind.OAuth }
+            : null;
+    }
+
     /// <summary>Sends the messages whose time has come (and the ones whose next try has). Returns how many it dealt with.</summary>
     public async Task<int> SendDueAsync(CancellationToken cancellationToken)
     {
@@ -372,20 +419,28 @@ public sealed partial class ScheduledMailService(
                         return;
                     }
 
-                    using var work = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, turn.Lost);
-                    OAuthTokens fresh;
+                    // The refusal is dealt with here, under the turn: outside it a stale answer could delete a chain that someone else renewed since (ADR-0017).
                     try
                     {
-                        fresh = await oidcTokens.RefreshAsync(grant.RefreshToken, grant.ValidUntil, work.Token).ConfigureAwait(false);
+                        credentials = await RefreshChainAsync(item, grant, turn, credentials, cancellationToken).ConfigureAwait(false);
                     }
-                    catch (OperationCanceledException) when (turn.Lost.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+                    catch (TokenRefreshRejectedException)
                     {
-                        throw new SharedStateUnavailableException("The refresh lock was lost.");
+                        await turn.EnsureHeldAsync(cancellationToken).ConfigureAwait(false);
+                        if ((await refreshChains.ReadAsync(item.ChainId, cancellationToken).ConfigureAwait(false))?.RefreshToken == grant.RefreshToken)
+                        {
+                            await refreshChains.DeleteAsync(item.ChainId, cancellationToken).ConfigureAwait(false); // the provider ended the sign-in: nothing to refresh with
+                        }
+
+                        await FailAsync(item, "session_revoked", credentials: null, claim, cancellationToken).ConfigureAwait(false);
+                        return;
                     }
 
-                    await turn.EnsureHeldAsync(cancellationToken).ConfigureAwait(false);
-                    await refreshChains.WriteAsync(item.ChainId, new RefreshGrant(fresh.RefreshToken ?? grant.RefreshToken, fresh.RefreshValidUntil ?? grant.ValidUntil), cancellationToken).ConfigureAwait(false);
-                    credentials = credentials with { Password = fresh.AccessToken, Kind = MailAuthKind.OAuth };
+                    if (credentials is null)
+                    {
+                        await FailAsync(item, "session_revoked", credentials: null, claim, cancellationToken).ConfigureAwait(false); // the chain ended while the provider was asked
+                        return;
+                    }
                 }
                 else
                 {
@@ -401,11 +456,6 @@ public sealed partial class ScheduledMailService(
             }
             catch (TokenRefreshRejectedException)
             {
-                if (item.ChainId is not null && refreshChains is not null)
-                {
-                    await refreshChains.DeleteAsync(item.ChainId, cancellationToken).ConfigureAwait(false); // the provider ended the sign-in: nothing to refresh with
-                }
-
                 await FailAsync(item, "session_revoked", credentials: null, claim, cancellationToken).ConfigureAwait(false); // the sign-in is over: the mail goes to the drafts at the next one
                 return;
             }
@@ -457,6 +507,7 @@ public sealed partial class ScheduledMailService(
             suggestions.Remember(item.Mailbox, item.To.Concat(item.Cc).Concat(item.Bcc));
             AppMetrics.ScheduledSent();
             Sent(logger);
+            audit?.Record(new Vinette.Api.Audit.AuditEvent("message.send", "succeeded", item.Mailbox, null, new Dictionary<string, string> { ["scheduled"] = "true", ["id"] = item.Id, ["recipients"] = everyone.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) }));
         }
         catch (MailUnavailableException unavailable) when (unavailable.MessageMayHaveBeenSent)
         {

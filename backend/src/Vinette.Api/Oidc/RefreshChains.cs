@@ -27,12 +27,17 @@ public interface IRefreshChains
     /// <returns>The current grant; null when the chain is gone, ran out, or cannot be read (the keys changed).</returns>
     Task<RefreshGrant?> ReadAsync(string id, CancellationToken cancellationToken);
 
-    /// <summary>Replaces the grant (the provider issued a new refresh token). Callers hold the lock of the chain.</summary>
-    Task WriteAsync(string id, RefreshGrant grant, CancellationToken cancellationToken);
+    /// <summary>
+    /// Replaces the grant (the provider issued a new refresh token). Callers hold the turn of the chain (<see cref="RefreshTurns"/>). A chain that is gone is
+    /// not brought back: the write is refused (ADR-0017), so a refresh that was under way while the person signed out leaves nothing behind.
+    /// </summary>
+    /// <returns>False when the chain no longer exists and nothing was written.</returns>
+    Task<bool> WriteAsync(string id, RefreshGrant grant, CancellationToken cancellationToken);
 
+    /// <summary>Removes the chain. Callers hold its turn.</summary>
     Task DeleteAsync(string id, CancellationToken cancellationToken);
 
-    /// <summary>Removes the chains that ran out or cannot be read any more.</summary>
+    /// <summary>Removes the chains that ran out or cannot be read any more, each under its own turn.</summary>
     Task SweepAsync(CancellationToken cancellationToken);
 }
 
@@ -51,8 +56,11 @@ public sealed partial class FileRefreshChains : IRefreshChains
     private readonly TimeProvider time;
     private readonly ITimeLimitedDataProtector protector;
 
-    public FileRefreshChains(IOptions<SchedulingOptions> options, IDataProtectionProvider protection, TimeProvider time)
+    private readonly RefreshTurns? turns;
+
+    public FileRefreshChains(IOptions<SchedulingOptions> options, IDataProtectionProvider protection, TimeProvider time, RefreshTurns? turns = null)
     {
+        this.turns = turns;
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(protection);
         var path = options.Value.Path;
@@ -67,20 +75,29 @@ public sealed partial class FileRefreshChains : IRefreshChains
     public async Task<string> CreateAsync(RefreshGrant grant, CancellationToken cancellationToken)
     {
         var id = Guid.NewGuid().ToString("N");
-        await WriteAsync(id, grant, cancellationToken).ConfigureAwait(false);
+        _ = await WriteCoreAsync(id, grant, mustExist: false, cancellationToken).ConfigureAwait(false);
         return id;
     }
 
-    public async Task WriteAsync(string id, RefreshGrant grant, CancellationToken cancellationToken)
+    public Task<bool> WriteAsync(string id, RefreshGrant grant, CancellationToken cancellationToken) =>
+        WriteCoreAsync(id, grant, mustExist: true, cancellationToken);
+
+    private async Task<bool> WriteCoreAsync(string id, RefreshGrant grant, bool mustExist, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(grant);
         var path = PathOf(id);
+        if (mustExist && !File.Exists(path))
+        {
+            return false;
+        }
+
         _ = Directory.CreateDirectory(root);
         var life = grant.ValidUntil - time.GetUtcNow();
         var sealedText = protector.Protect(JsonSerializer.Serialize(grant), life > TimeSpan.FromMinutes(1) ? life : TimeSpan.FromMinutes(1));
         var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         await File.WriteAllTextAsync(temporary, sealedText, cancellationToken).ConfigureAwait(false);
         File.Move(temporary, path, overwrite: true);
+        return true;
     }
 
     public async Task<RefreshGrant?> ReadAsync(string id, CancellationToken cancellationToken)
@@ -128,9 +145,19 @@ public sealed partial class FileRefreshChains : IRefreshChains
         {
             cancellationToken.ThrowIfCancellationRequested();
             var id = Path.GetFileNameWithoutExtension(file);
-            if (WellFormedId().IsMatch(id) && await ReadAsync(id, cancellationToken).ConfigureAwait(false) is null)
+            if (!WellFormedId().IsMatch(id) || await ReadAsync(id, cancellationToken).ConfigureAwait(false) is not null)
             {
-                File.Delete(file);
+                continue;
+            }
+
+            // Looked at again under the turn of the chain: a rotation that is writing it right now is not the sweeper's to cut off (ADR-0017).
+            var turn = turns is null ? null : await turns.EnterAsync(id, cancellationToken).ConfigureAwait(false);
+            await using (turn)
+            {
+                if (await ReadAsync(id, cancellationToken).ConfigureAwait(false) is null)
+                {
+                    File.Delete(file);
+                }
             }
         }
 

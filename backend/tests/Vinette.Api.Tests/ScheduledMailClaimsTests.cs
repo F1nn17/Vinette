@@ -106,18 +106,88 @@ public sealed class ScheduledMailClaimsTests : IDisposable
         Assert.NotNull(taken);
     }
 
-    [Fact]
-    public async Task A_Holder_Keeps_Its_Claim_Alive_By_Renewing_The_Lease()
+    /// <summary>Time and timers in the test's hands: nothing runs by itself, and a renewal happens when the test says.</summary>
+    private sealed class ManualTime : TimeProvider
     {
-        // Real time and a short lease: the renewal runs at a third of it, so after several leases the claim is still live.
-        var first = Instance(TimeProvider.System, TimeSpan.FromMilliseconds(600));
-        var second = Instance(TimeProvider.System, TimeSpan.FromMilliseconds(600));
+        private readonly List<Action> callbacks = [];
+
+        public DateTimeOffset Utc { get; set; } = Now;
+
+        public override DateTimeOffset GetUtcNow() => Utc;
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            callbacks.Add(() => callback(state));
+            return new NoTimer();
+        }
+
+        public void Tick() => callbacks.ForEach(c => c());
+
+        private sealed class NoTimer : ITimer
+        {
+            public bool Change(TimeSpan dueTime, TimeSpan period) => true;
+
+            public void Dispose()
+            {
+            }
+
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
+    }
+
+    [Fact]
+    public async Task A_Holder_That_Renews_Every_Third_Of_The_Lease_Is_Held_For_Many_Leases_And_The_Other_Never_Gets_It()
+    {
+        var time = new ManualTime();
+        var lease = TimeSpan.FromMinutes(2);
+        var first = Instance(time, lease);
+        var second = Instance(time, lease);
         await using var held = await first.TryClaimAsync(Id, Token);
 
-        await Task.Delay(TimeSpan.FromMilliseconds(1800), Token);
+        for (var i = 0; i < 30; i++) // ten leases, by the timer's schedule
+        {
+            time.Utc += lease / 3;
+            time.Tick();
+            Assert.True(held!.IsHeld);
+            Assert.Null(await second.TryClaimAsync(Id, Token));
+        }
 
+        time.Utc += lease + TimeSpan.FromSeconds(1); // and without renewals the claim does run out
+        Assert.False(held!.IsHeld);
+    }
+
+    [Fact]
+    public async Task Looking_At_A_Claim_While_It_Is_Renewed_Never_Shows_It_As_Lost()
+    {
+        // The renewal replaced the body in place (truncate, then write): a look in between read nothing and the claim was given up for good. Now the body is replaced whole.
+        var time = new ManualTime();
+        var first = Instance(time);
+        await using var held = await first.TryClaimAsync(Id, Token);
+        var stop = false;
+        var lost = 0;
+        var watcher = Task.Run(
+            () =>
+            {
+                while (!Volatile.Read(ref stop))
+                {
+                    if (!held!.IsHeld)
+                    {
+                        _ = Interlocked.Increment(ref lost);
+                    }
+                }
+            },
+            Token);
+
+        for (var i = 0; i < 2000; i++)
+        {
+            time.Tick(); // the time stands still: the lease cannot run out, only a bad read can lose the claim
+        }
+
+        Volatile.Write(ref stop, true);
+        await watcher;
+
+        Assert.Equal(0, lost);
         Assert.True(held!.IsHeld);
-        Assert.Null(await second.TryClaimAsync(Id, Token));
     }
 
     [Theory]

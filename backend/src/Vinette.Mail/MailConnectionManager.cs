@@ -131,15 +131,18 @@ public sealed class MailConnectionManager(
             {
                 var session = await EnsureSessionAsync(connection, credentials, cancellationToken).ConfigureAwait(false);
                 var started = time.GetTimestamp();
+                using var span = MailMetrics.Spans.StartActivity("mail.command");
                 try
                 {
                     var result = await command(session, cancellationToken).ConfigureAwait(false);
                     Metrics.CommandFinished(time.GetElapsedTime(started), "ok");
+                    _ = span?.SetTag("vinette.outcome", "ok");
                     return result;
                 }
                 catch (OperationCanceledException)
                 {
                     Metrics.CommandFinished(time.GetElapsedTime(started), "cancelled");
+                    _ = span?.SetTag("vinette.outcome", "cancelled");
                     // A command cut off in the middle leaves the protocol stream in an unknown state (the server may still be
                     // answering it): the connection is dropped and the next command opens a clean one.
                     await DropAsync(connection, "cancelled").ConfigureAwait(false);
@@ -148,6 +151,7 @@ public sealed class MailConnectionManager(
                 catch (Exception exception) when (IsConnectionFailure(exception))
                 {
                     Metrics.CommandFinished(time.GetElapsedTime(started), "error");
+                    _ = span?.SetTag("vinette.outcome", "error");
                     await DropAsync(connection, "lost").ConfigureAwait(false);
                     if (!safeToRepeat)
                     {

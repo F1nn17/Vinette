@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using OpenTelemetry;
+using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 using Vinette.Api.Configuration;
@@ -24,9 +25,20 @@ public static class TracingSetup
         _ = services.AddOpenTelemetry().WithTracing(tracing => tracing
             .ConfigureResource(resource => resource.AddService("vinette", serviceVersion: version))
             .AddSource("Microsoft.AspNetCore") // the framework's own spans: no extra instrumentation package
+            .AddSource(Vinette.Mail.MailMetrics.ActivitySourceName) // one span per mail server command, with its fixed outcome
             .SetSampler(new ParentBasedSampler(new TraceIdRatioBasedSampler(options.SampleRatio)))
             .AddProcessor(new RequestTagsProcessor())
             .AddOtlpExporter(exporter => exporter.Endpoint = endpoint));
+
+        if (options.ExportMetrics)
+        {
+            // The same meters as the Prometheus address (Metrics:Enabled), pushed to the collector over OTLP too: for organizations that collect everything there.
+            _ = services.AddOpenTelemetry().ConfigureResource(resource => resource.AddService("vinette", serviceVersion: version)).WithMetrics(metrics => metrics
+                .AddMeter(Vinette.Mail.MailMetrics.MeterName, AppMetrics.MeterName)
+                .AddMeter("Microsoft.AspNetCore.Hosting", "Microsoft.AspNetCore.Server.Kestrel", "Microsoft.AspNetCore.Http.Connections", "System.Runtime")
+                .AddOtlpExporter(exporter => exporter.Endpoint = endpoint));
+        }
+
         return services;
     }
 }
@@ -46,6 +58,7 @@ public sealed class RequestTagsProcessor : BaseProcessor<Activity>
         "network.protocol.name",
         "network.protocol.version",
         "error.type",
+        "vinette.outcome",
     };
 
     public override void OnEnd(Activity data)

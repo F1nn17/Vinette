@@ -5,6 +5,20 @@
   "properties": {
     "replicaCount": { "type": "integer", "minimum": 0 },
     "acceptMultipleReplicas": { "type": "boolean" },
+    "dataProtection": {
+      "type": "object",
+      "properties": {
+        "requireKeyProtection": { "type": "boolean" },
+        "certificate": {
+          "type": "object",
+          "properties": {
+            "existingSecret": { "type": "string" },
+            "pfxKey": { "type": "string" },
+            "passwordKey": { "type": "string" }
+          }
+        }
+      }
+    },
     "networkPolicy": {
       "type": "object",
       "properties": {

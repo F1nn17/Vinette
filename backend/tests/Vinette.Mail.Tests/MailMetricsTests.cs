@@ -122,6 +122,39 @@ public sealed class MailMetricsTests
     }
 
     [Fact]
+    public async Task A_Command_Is_One_Span_With_Only_A_Fixed_Outcome()
+    {
+        // The source is static, so spans of tests that run at the same time arrive here too: only those of this test's own trace are looked at.
+        using var root = new System.Diagnostics.ActivitySource("Vinette.Tests.Mail.Root");
+        var spans = new List<System.Diagnostics.Activity>();
+        using var listener = new System.Diagnostics.ActivityListener
+        {
+            ShouldListenTo = source => source.Name == MailMetrics.ActivitySourceName || source.Name == root.Name,
+            Sample = (ref System.Diagnostics.ActivityCreationOptions<System.Diagnostics.ActivityContext> _) => System.Diagnostics.ActivitySamplingResult.AllDataAndRecorded,
+            ActivityStopped = span => { lock (spans) { spans.Add(span); } },
+        };
+        System.Diagnostics.ActivitySource.AddActivityListener(listener);
+        await using var manager = new MailConnectionManager(new FakeFactory());
+
+        System.Diagnostics.ActivityTraceId traceId;
+        using (var parent = root.StartActivity("test")!)
+        {
+            traceId = parent.TraceId;
+            await Use(manager);
+        }
+
+        System.Diagnostics.Activity[] mine;
+        lock (spans)
+        {
+            mine = [.. spans.Where(x => x.TraceId == traceId && x.OperationName == "mail.command")];
+        }
+
+        var span = Assert.Single(mine);
+        Assert.Equal("ok", span.GetTagItem("vinette.outcome"));
+        Assert.DoesNotContain(span.TagObjects, t => (t.Value?.ToString() ?? string.Empty).Contains("alice", StringComparison.Ordinal)); // no address on a span
+    }
+
+    [Fact]
     public async Task Idle_Closing_And_Shutdown_Are_Told_Apart()
     {
         var clock = new ManualClock();

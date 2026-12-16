@@ -235,6 +235,13 @@ jobs:
           if $base --set networkPolicy.enabled=true >/dev/null 2>&1; then echo "networkPolicy.enabled was accepted without networkPolicy.from" >&2; exit 1; fi
           $base --set networkPolicy.enabled=true --set 'networkPolicy.from[0].namespaceSelector.matchLabels.team=edge' | grep -q 'kind: NetworkPolicy'
 
+      # Keys that must be encrypted need the certificate; with the Secret named the chart installs and passes the setting on.
+      - name: Required key protection needs the certificate
+        run: |
+          base="helm template vinette deploy/helm/vinette --set mail.imap.host=mail.invalid"
+          if $base --set dataProtection.requireKeyProtection=true >/dev/null 2>&1; then echo "requireKeyProtection was accepted without a certificate" >&2; exit 1; fi
+          $base --set dataProtection.requireKeyProtection=true --set dataProtection.certificate.existingSecret=vinette-keys | grep -q 'VINETTE_DataProtection__RequireKeyProtection'
+
       - name: Build the image
         run: make docker
 

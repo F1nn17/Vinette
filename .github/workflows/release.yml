@@ -173,12 +173,21 @@ jobs:
         run: |
           owner="${GITHUB_REPOSITORY_OWNER,,}"
           echo "IMAGE=ghcr.io/${owner}/vinette@${DIGEST}" >> "$GITHUB_ENV"
-          sh scripts/scan-image.sh "ghcr.io/${owner}/vinette@${DIGEST}" "vinette-${GITHUB_REF_NAME#v}.spdx.json"
+          sh scripts/scan-image.sh "ghcr.io/${owner}/vinette@${DIGEST}" "vinette-${GITHUB_REF_NAME#v}.spdx.json" "vinette-${GITHUB_REF_NAME#v}.cdx.json"
 
-      - name: Sign the image and attach the SBOM to it
+      # The arm64 image is not the one scanned before the push (that one is amd64): it is scanned here, from the registry, by digest. A HIGH or CRITICAL
+      # finding with a fix fails the release before the image is signed and before the GitHub Release is made (the image is already in the registry, unsigned).
+      - name: Scan the arm64 image
+        env:
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        run: SCAN_PLATFORM=linux/arm64 sh scripts/scan-image.sh "$IMAGE"
+
+      - name: Sign the image and attach the SBOMs to it
         run: |
           cosign sign --yes "$IMAGE"
           cosign attest --yes --type spdxjson --predicate "vinette-${GITHUB_REF_NAME#v}.spdx.json" "$IMAGE"
+          cosign attest --yes --type cyclonedx --predicate "vinette-${GITHUB_REF_NAME#v}.cdx.json" "$IMAGE"
 
       # Where and how the image was built (SLSA provenance), kept next to the image in the registry and in GitHub's attestations.
       - name: Provenance of the image
@@ -233,4 +242,29 @@ jobs:
             "artifacts/vinette-${GITHUB_REF_NAME#v}.tar.gz" \
             "artifacts/vinette-${GITHUB_REF_NAME#v}.tar.gz.sha256" \
             "artifacts/vinette-${GITHUB_REF_NAME#v}.tar.gz.sigstore.json" \
-            "vinette-${GITHUB_REF_NAME#v}.spdx.json"
+            "vinette-${GITHUB_REF_NAME#v}.spdx.json" \
+            "vinette-${GITHUB_REF_NAME#v}.cdx.json"
+
+  # What was published is checked again from outside, by a job that has nothing to do with the one that signed it: no write permission, a fresh runner,
+  # the same script a customer runs (scripts/verify-release.sh). A release whose signature or provenance cannot be verified is a failed release.
+  verify:
+    name: Verify the published release from outside
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Verify signature, SBOMs, provenance and archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          sh scripts/verify-release.sh "${GITHUB_REF_NAME#v}"

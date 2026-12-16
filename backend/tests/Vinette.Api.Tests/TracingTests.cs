@@ -33,6 +33,20 @@ public sealed class TracingTests
         Assert.True(response.IsSuccessStatusCode);
     }
 
+    [Fact]
+    public async Task Pushing_Metrics_To_The_Collector_Does_Not_Stop_The_Application_When_The_Collector_Is_Not_There()
+    {
+        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
+        {
+            b.UseSetting("Tracing:OtlpEndpoint", "http://127.0.0.1:1");
+            b.UseSetting("Tracing:ExportMetrics", "true");
+        });
+
+        var response = await factory.CreateClient().GetAsync("/api/v1/health/live", Token);
+
+        Assert.True(response.IsSuccessStatusCode);
+    }
+
     [Theory]
     [InlineData("not a url")]
     [InlineData("ftp://collector:4317")]

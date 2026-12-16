@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Observability: every line of the log written while a request is served carries the `TraceId` of that request; the trace has one span per mail server command (only its fixed outcome, no addresses); `Tracing:ExportMetrics` also pushes the metrics to the collector over OTLP.
+- Documentation for security reviews and operations: threat model (`docs/threat-model.md`), personal data and GDPR (`docs/gdpr.md`), support and release policy (`docs/support-policy.md`) and a runbook (`docs/runbook.md`).
+- Releases now carry a CycloneDX SBOM next to the SPDX one (both signed and attached to the image), the arm64 image is scanned for vulnerabilities as well as the amd64 one, and a separate job verifies the published image and archive from outside after every release. `scripts/verify-release.sh VERSION` does the same checks (signature, SBOMs, provenance, archive checksum and signature) for an administrator.
+- `Session:MaxSessionsPerMailbox` (off by default): limits how many sessions one mailbox may have at the same time. A sign-in past the limit ends the sessions used least recently, closes their mail connections and is recorded in the audit log as `session.evicted`.
+- Audit log (`Audit:Enabled`, `Audit:Path`): a separate record of who signed in (password or SSO, with refusals and throttling), signed out, sent or scheduled a message, cancelled a scheduled one, deleted a message for good and changed which settings. It goes to the application log under the category `Vinette.Audit` and, with `Audit:Path`, to one JSON line per event in a file per day that a log shipper can read. Passwords, tokens, subjects, message text, recipient addresses and setting values are never recorded. See `docs/adr/0020-audit-log.md`.
+
+### Fixed
+- Scheduled messages: a change that is already published is no longer reported as failed when only the quick-reading copy of the description is late, and a description that is briefly refused to a reader while it is being replaced is no longer taken for a removed message (seen on Windows under heavy contention).
+- Several instances: settings are changed again on what another instance wrote if it wrote while this one stood still (no lost update), a mailbox cannot end up over its limit of scheduled messages when two instances add at the same moment, and the claim on a scheduled message is no longer given up for good when it is looked at while being renewed (the cause of an occasionally failing test). See `docs/adr/0019-recheck-after-write.md`.
+- Scheduled messages with several instances: an instance that stalled right after it started writing a change can no longer believe it won when another instance has meanwhile taken the place (the unfinished place is now skipped, never cleared and reused, and a writer that finds itself passed reports that it lost), and a message that was removed cannot be brought back by a late copy of its description. See `docs/adr/0018-revisions-are-never-reused.md`.
+- Sign-in through the organization with several instances: signing out, signing out everywhere, scheduling a message, refreshing, the provider refusing a token and the hourly clean-up now all take the same lock of the refresh chain, in the same order. A refresh that was under way while the person signed out no longer brings the chain back, a message cannot be scheduled against a chain that is just being removed (it is refused with "the sign-in is over"), the clean-up no longer cuts a chain that is being renewed, and a refusal about an old token no longer deletes the new one. See `docs/adr/0017-chain-lifecycle-one-turn.md`.
+
+### Security
+- Sign-in through the organization: the application now warns at start when the encryption keys are stored unencrypted (the refresh token of every sign-in is on the volume) and when `Auth:Oidc:RequireVerifiedEmail` is off while the mailbox comes from the `email` claim. New `DataProtection:RequireKeyProtection` (Helm `dataProtection.requireKeyProtection`, off by default): the application does not start, and the chart does not install, without a certificate for the keys.
+
 ## [0.1.5] - 2026-12-13
 
 ### Fixed

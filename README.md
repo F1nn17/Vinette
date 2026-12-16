@@ -81,6 +81,10 @@ docker compose -f deploy/docker/compose.yaml up -d
 - [docs/accessibility.md](docs/accessibility.md) — аудит доступности (WCAG 2.2 AA)
 - [docs/helm.md](docs/helm.md) — установка в Kubernetes (Helm-чарт)
 - [docs/image-security.md](docs/image-security.md) — образ: read-only, скан уязвимостей, SBOM, подпись
+- [docs/threat-model.md](docs/threat-model.md) — модель угроз (STRIDE)
+- [docs/gdpr.md](docs/gdpr.md) — какие данные хранятся, сроки, как удалить
+- [docs/support-policy.md](docs/support-policy.md) — версии, сроки исправлений, обновление
+- [docs/runbook.md](docs/runbook.md) — что делать, когда что-то не так
 - [docs/architecture.md](docs/architecture.md) — архитектура
 - [docs/adr/](docs/adr/) — архитектурные решения (стек, лицензия)
 - [docs/design/](docs/design/README.md) — дизайн-спецификация (появится позже)

@@ -88,12 +88,20 @@ public sealed class ScheduledMailServiceTests : IDisposable
         /// <summary>The refresh token the provider gives back (it replaces the one used); null: the same one is kept.</summary>
         public string? Rotated { get; set; }
 
-        public Task<OAuthTokens> RefreshAsync(string refreshToken, DateTimeOffset? knownRefreshValidUntil, CancellationToken cancellationToken)
+        /// <summary>What happens while the provider is asked (another instance renews the chain, the person signs out, ...).</summary>
+        public Func<Task>? WhileAsking { get; set; }
+
+        public async Task<OAuthTokens> RefreshAsync(string refreshToken, DateTimeOffset? knownRefreshValidUntil, CancellationToken cancellationToken)
         {
             Asked.Add(refreshToken);
+            if (WhileAsking is not null)
+            {
+                await WhileAsking().ConfigureAwait(false);
+            }
+
             return Fail is not null
                 ? throw Fail
-                : Task.FromResult(new OAuthTokens("access-" + Asked.Count, Rotated ?? refreshToken, Now.AddMinutes(5), null));
+                : new OAuthTokens("access-" + Asked.Count, Rotated ?? refreshToken, Now.AddMinutes(5), null);
         }
     }
 
@@ -212,7 +220,14 @@ public sealed class ScheduledMailServiceTests : IDisposable
         /// <summary>Fails the next writes of this many <see cref="UpdateAsync"/> calls.</summary>
         public int FailUpdates { get; set; }
 
-        public Task AddAsync(ScheduledMail item, ReadOnlyMemory<byte> raw, CancellationToken cancellationToken) => inner.AddAsync(item, raw, cancellationToken);
+        /// <summary>Runs right before a message is added (after the count that allowed it).</summary>
+        public Action? BeforeAdd { get; set; }
+
+        public Task AddAsync(ScheduledMail item, ReadOnlyMemory<byte> raw, CancellationToken cancellationToken)
+        {
+            BeforeAdd?.Invoke();
+            return inner.AddAsync(item, raw, cancellationToken);
+        }
 
         public Task<IReadOnlyList<ScheduledMail>> ListAsync(string mailbox, CancellationToken cancellationToken) => inner.ListAsync(mailbox, cancellationToken);
 
@@ -1331,5 +1346,109 @@ public sealed class ScheduledMailServiceTests : IDisposable
 
         Assert.Empty(outgoing.Sent);
         Assert.Equal("session_revoked", (await NewStore().GetAsync(Credentials.Address, item.Id, Token))!.Problem);
+    }
+
+    // ---- the lifecycle of the chain under one turn (VIN-186, ADR-0017) ----
+
+    [Fact]
+    public async Task A_Chain_That_Was_Ended_Is_Not_Written_Again_By_A_Refresh_That_Was_Under_Way()
+    {
+        var chains = NewChains();
+        var chain = await chains.CreateAsync(new RefreshGrant("chain-refresh", Now.AddHours(8)), Token);
+        var oidc = new FakeOidc { Rotated = "chain-refresh-2", WhileAsking = () => chains.DeleteAsync(chain, Token) }; // signed out while the provider answers
+        var service = Service(oidc: oidc, chains: chains);
+        var item = await service.ScheduleAsync(SsoChain(chain), Message(), Now.AddHours(1), Token);
+
+        clock.Utc = Now.AddHours(1).AddMinutes(1);
+        _ = await service.SendDueAsync(Token);
+
+        Assert.Empty(Directory.EnumerateFiles(Path.Combine(directory, "chains"), "*.chain")); // nothing came back from the dead
+        Assert.Empty(outgoing.Sent);
+        Assert.Equal("session_revoked", (await NewStore().GetAsync(Credentials.Address, item.Id, Token))!.Problem);
+    }
+
+    [Fact]
+    public async Task A_Refusal_That_Comes_After_Another_Took_The_Chain_Over_Does_Not_Delete_The_New_Token()
+    {
+        var chains = NewChains();
+        var chain = await chains.CreateAsync(new RefreshGrant("old-refresh", Now.AddHours(8)), Token);
+        var oidc = new FakeOidc
+        {
+            Fail = new TokenRefreshRejectedException("invalid_grant"),
+            WhileAsking = async () => _ = await chains.WriteAsync(chain, new RefreshGrant("new-refresh", Now.AddHours(8)), Token), // another holder renewed it meanwhile
+        };
+        var service = Service(oidc: oidc, chains: chains);
+        _ = await service.ScheduleAsync(SsoChain(chain), Message(), Now.AddHours(1), Token);
+
+        clock.Utc = Now.AddHours(1).AddMinutes(1);
+        _ = await service.SendDueAsync(Token);
+
+        Assert.Equal("new-refresh", (await chains.ReadAsync(chain, Token))!.RefreshToken); // the stale refusal was about the old token only
+    }
+
+    [Fact]
+    public async Task A_Message_Scheduled_While_The_Sign_Out_Holds_The_Chain_Is_Refused_When_The_Chain_Is_Gone()
+    {
+        var chains = NewChains();
+        var turns = new RefreshTurns(new Vinette.Api.SharedState.NoDistributedLock());
+        var chain = await chains.CreateAsync(new RefreshGrant("chain-refresh", Now.AddHours(8)), Token);
+        var service = new ScheduledMailService(
+            NewStore(), new MimeMessageComposer(clock), outgoing, gateway, suggestions, protection,
+            Microsoft.Extensions.Options.Options.Create(Options), NullLogger<ScheduledMailService>.Instance, clock,
+            oidcTokens: new FakeOidc(), refreshChains: chains, refreshTurns: turns);
+
+        var signOut = await turns.EnterAsync(chain, Token); // the sign-out is between "nothing waits on it" and the removal
+        var scheduling = service.ScheduleAsync(SsoChain(chain), Message(), Now.AddHours(1), Token);
+        await Task.Delay(200, Token);
+        Assert.False(scheduling.IsCompleted); // it waits for the turn instead of slipping in
+
+        await chains.DeleteAsync(chain, Token);
+        await signOut.DisposeAsync();
+
+        var refused = await Assert.ThrowsAsync<ScheduleRefusedException>(() => scheduling);
+        Assert.Equal(ScheduleRefusal.TooLate, refused.Reason);
+        Assert.Empty(await NewStore().ListAsync(Credentials.Address, Token)); // no message that refers to a chain that is gone
+    }
+
+    [Fact]
+    public async Task The_Sweep_Waits_For_The_Turn_And_Leaves_A_Chain_That_Was_Renewed_Meanwhile()
+    {
+        var turns = new RefreshTurns(new Vinette.Api.SharedState.NoDistributedLock());
+        var chains = new FileRefreshChains(Microsoft.Extensions.Options.Options.Create(new SchedulingOptions { Path = directory }), protection, clock, turns);
+        var chain = await chains.CreateAsync(new RefreshGrant("chain-refresh", Now.AddHours(1)), Token);
+        clock.Utc = Now.AddHours(2); // the grant has run out
+
+        var rotation = await turns.EnterAsync(chain, Token);
+        var sweep = chains.SweepAsync(Token);
+        await Task.Delay(200, Token);
+        Assert.False(sweep.IsCompleted);
+
+        Assert.True(await chains.WriteAsync(chain, new RefreshGrant("chain-refresh-2", Now.AddHours(9)), Token)); // renewed under the turn
+        await rotation.DisposeAsync();
+        await sweep;
+
+        Assert.Equal("chain-refresh-2", (await chains.ReadAsync(chain, Token))!.RefreshToken);
+    }
+
+    [Fact]
+    public async Task A_Mailbox_Cannot_Be_Taken_Over_Its_Limit_By_A_Holder_That_Counted_Before_Another_Added()
+    {
+        var real = NewStore();
+        var hooked = new HookedStore(real);
+        var service = new ScheduledMailService(
+            hooked, new MimeMessageComposer(clock), outgoing, gateway, suggestions, protection,
+            Microsoft.Extensions.Options.Options.Create(new SchedulingOptions { Path = directory, MaxPerMailbox = 1 }), NullLogger<ScheduledMailService>.Instance, clock);
+        var other = Service(real, options: new SchedulingOptions { Path = directory, MaxPerMailbox = 1 });
+        // The holder has counted (none) and stands still; the other adds its message at that moment.
+        hooked.BeforeAdd = () =>
+        {
+            hooked.BeforeAdd = null;
+            _ = other.ScheduleAsync(Credentials, Message(), Now.AddHours(1), Token).GetAwaiter().GetResult();
+        };
+
+        var refused = await Assert.ThrowsAsync<ScheduleRefusedException>(() => service.ScheduleAsync(Credentials, Message(), Now.AddHours(2), Token));
+
+        Assert.Equal(ScheduleRefusal.TooMany, refused.Reason);
+        _ = Assert.Single(await real.ListAsync(Credentials.Address, Token)); // the limit holds
     }
 }

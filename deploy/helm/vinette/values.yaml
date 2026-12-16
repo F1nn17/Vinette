@@ -82,6 +82,9 @@ secret:
 # out on every restart. To encrypt them on the volume with a certificate (docs/data-protection-keys.md), put the .pfx and its password in a Secret:
 #   kubectl create secret generic vinette-keys --from-file=keys.pfx=./keys.pfx --from-file=password=./password.txt
 dataProtection:
+  # true: the chart refuses to install unless certificate.existingSecret is set, and the application does not start with keys that are not encrypted
+  # (DataProtection:RequireKeyProtection). Set it with sign-in through the organization (config.Auth__Mode=Oidc): then the refresh token of every sign-in is on the volume.
+  requireKeyProtection: false
   certificate:
     existingSecret: ""
     pfxKey: keys.pfx

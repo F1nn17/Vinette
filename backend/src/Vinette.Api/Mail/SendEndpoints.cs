@@ -92,6 +92,7 @@ public static partial class SendEndpoints
         IMessageHtmlSanitizer sanitizer,
         ISendLimiter limiter,
         MailboxGate gate,
+        Vinette.Api.Audit.IAuditLog audit,
         ILoggerFactory loggers,
         CancellationToken cancellationToken)
     {
@@ -134,6 +135,7 @@ public static partial class SendEndpoints
         if (await limiter.TryAcquireAsync(credentials.Address, SendRecipients(message), cancellationToken) is { } wait)
         {
             LogSendLimited(loggers.CreateLogger("Vinette.Api.Mail.Send"), credentials.Address, (int)Math.Ceiling(wait.TotalSeconds));
+            audit.Record(new Vinette.Api.Audit.AuditEvent("message.send", "limited", credentials.Address, http.Connection.RemoteIpAddress?.ToString()));
             return SendRateLimiter.Refusal(wait, http);
         }
 
@@ -155,7 +157,8 @@ public static partial class SendEndpoints
             return Problem(StatusCodes.Status503ServiceUnavailable, "The connection broke while the message was being handed over; it may have been sent. Look in the sent messages before sending it again.", ErrorCodes.SendUncertain);
         }
 
-        // The message is out: what follows must not fail the answer.
+        // The message is out: what follows must not fail the answer. Only counts are recorded, never the addresses or the subject.
+        audit.Record(new Vinette.Api.Audit.AuditEvent("message.send", "succeeded", credentials.Address, http.Connection.RemoteIpAddress?.ToString(), new Dictionary<string, string> { ["recipients"] = SendRecipients(message).ToString(System.Globalization.CultureInfo.InvariantCulture), ["attachments"] = files.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) }));
         suggestions.Remember(credentials.Address, [.. message.To, .. message.Cc, .. message.Bcc]);
         var draftRemoved = await TidyAsync(request.AttachmentIds, draft, credentials, store, drafts, loggers);
 

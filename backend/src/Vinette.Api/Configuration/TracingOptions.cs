@@ -17,6 +17,9 @@ public sealed class TracingOptions : IValidatableObject
     [Range(0.0, 1.0)]
     public double SampleRatio { get; set; } = 0.1;
 
+    /// <summary>Also push the metrics (the same ones as at the Prometheus address) to the collector over OTLP. Off by default.</summary>
+    public bool ExportMetrics { get; set; }
+
     public bool Enabled => !string.IsNullOrWhiteSpace(OtlpEndpoint);
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)

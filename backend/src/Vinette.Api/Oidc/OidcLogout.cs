@@ -64,13 +64,19 @@ internal static partial class OidcLogout
         }
 
         var waiting = http.RequestServices.GetRequiredService<Vinette.Core.Scheduling.IScheduledMailStore>();
-        var used = (await waiting.ListAsync(mailbox, cancellationToken).ConfigureAwait(false))
-            .Where(m => m.ChainId is not null && m.State != Vinette.Core.Scheduling.ScheduledState.Failed)
-            .Select(m => m.ChainId!)
-            .ToHashSet(StringComparer.Ordinal);
-        foreach (var id in ids.Where(id => !used.Contains(id)))
+        var turns = http.RequestServices.GetRequiredService<RefreshTurns>();
+        foreach (var id in ids)
         {
-            await chains.DeleteAsync(id, cancellationToken).ConfigureAwait(false);
+            // Under the turn of the chain, the same one a scheduled message takes to refer to it: a message put in the queue between the look and the
+            // removal is not possible, and a refresh that is under way finishes before the chain goes (ADR-0017).
+            await using var turn = await turns.EnterAsync(id, cancellationToken).ConfigureAwait(false);
+            var used = (await waiting.ListAsync(mailbox, cancellationToken).ConfigureAwait(false))
+                .Any(m => m.ChainId == id && m.State != Vinette.Core.Scheduling.ScheduledState.Failed);
+            if (!used)
+            {
+                await turn.EnsureHeldAsync(cancellationToken).ConfigureAwait(false);
+                await chains.DeleteAsync(id, cancellationToken).ConfigureAwait(false);
+            }
         }
     }
 

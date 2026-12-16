@@ -10,6 +10,11 @@ public sealed class MailMetrics : IDisposable
 {
     public const string MeterName = "Vinette.Mail";
 
+    /// <summary>The source of the spans of mail commands (OpenTelemetry tracing). A span carries only the fixed outcome, never an address, a folder or a message.</summary>
+    public const string ActivitySourceName = "Vinette.Mail";
+
+    internal static readonly System.Diagnostics.ActivitySource Spans = new(ActivitySourceName);
+
     private readonly Meter meter = new(MeterName);
 
     internal Meter Meter => meter;

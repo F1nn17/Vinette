@@ -115,6 +115,7 @@ public static class ScheduleEndpoints
         IMessageHtmlSanitizer sanitizer,
         ISendLimiter limiter,
         MailboxGate gate,
+        Vinette.Api.Audit.IAuditLog audit,
         ILoggerFactory loggers,
         CancellationToken cancellationToken)
     {
@@ -186,6 +187,7 @@ public static class ScheduleEndpoints
         }
 
         // The message is safe in the queue: what follows must not fail the answer.
+        audit.Record(new Vinette.Api.Audit.AuditEvent("message.schedule", "succeeded", credentials.Address, http.Connection.RemoteIpAddress?.ToString(), new Dictionary<string, string> { ["id"] = item.Id, ["sendAt"] = item.SendAt.ToString("O", System.Globalization.CultureInfo.InvariantCulture), ["recipients"] = SendEndpoints.SendRecipients(message).ToString(System.Globalization.CultureInfo.InvariantCulture) }));
         var draftRemoved = await SendEndpoints.TidyAsync(request.AttachmentIds, draft, credentials, store, drafts, loggers);
         return Results.Created($"/api/v1/scheduled/{item.Id}", new ScheduleResponse(ToDto(item), draftRemoved));
     }
@@ -198,8 +200,20 @@ public static class ScheduleEndpoints
     }
 
     /// <summary>Cancels a message: it goes back among the drafts and leaves the queue (a note of a failure is just removed). 404 if there is none; 409 <c>no_target_folder</c> without a drafts folder (it stays queued), 409 <c>scheduled_being_sent</c> while it is being handed to the mail server.</summary>
-    private static async Task<IResult> CancelAsync(string id, HttpContext http, SessionService sessions, ScheduledMailService scheduled, CancellationToken cancellationToken) =>
-        await scheduled.CancelAsync(http.GetMailCredentials(sessions), id, cancellationToken) switch
+    private static async Task<IResult> CancelAsync(string id, HttpContext http, SessionService sessions, ScheduledMailService scheduled, Vinette.Api.Audit.IAuditLog audit, CancellationToken cancellationToken)
+    {
+        var credentials = http.GetMailCredentials(sessions);
+        var outcome = await scheduled.CancelAsync(credentials, id, cancellationToken);
+        if (outcome == CancelOutcome.Cancelled)
+        {
+            audit.Record(new Vinette.Api.Audit.AuditEvent("message.schedule_cancel", "succeeded", credentials.Address, http.Connection.RemoteIpAddress?.ToString(), new Dictionary<string, string> { ["id"] = id }));
+        }
+
+        return Answer(outcome);
+    }
+
+    private static IResult Answer(CancelOutcome outcome) =>
+        outcome switch
         {
             CancelOutcome.Cancelled => Results.NoContent(),
             CancelOutcome.NoDraftsFolder => Problem(StatusCodes.Status409Conflict, "The mailbox has no folder for drafts, so the message stays scheduled.", ErrorCodes.NoTargetFolder),
