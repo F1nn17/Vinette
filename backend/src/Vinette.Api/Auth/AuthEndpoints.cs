@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using Vinette.Api.Audit;
 using Vinette.Api.Configuration;
 using Vinette.Api.Errors;
+using Vinette.Api.Mail;
 using Vinette.Api.Oidc;
 using Vinette.Api.Security;
 using Vinette.Api.Sessions;
@@ -245,11 +246,24 @@ public static partial class AuthEndpoints
     }
 
     /// <summary>Signs the mailbox out on every device: all its sessions end and their mail connections are closed (for a lost device or a stolen cookie).</summary>
-    private static async Task<IResult> LogoutEverywhereAsync(HttpContext http, SessionService sessions, IMailGateway mail, IAuditLog audit, ILoggerFactory loggerFactory, CancellationToken cancellationToken)
+    private static async Task<IResult> LogoutEverywhereAsync(HttpContext http, SessionService sessions, IMailGateway mail, Vinette.Api.Scheduling.ScheduledMailService scheduled, IAuditLog audit, ILoggerFactory loggerFactory, CancellationToken cancellationToken)
     {
         var current = http.GetSession() ?? throw new InvalidOperationException("The route requires a session.");
         var logger = loggerFactory.CreateLogger("Vinette.Api.Auth");
         var chains = new List<string>();
+
+        // What waits in the queue to be sent later would go out in the name of a mailbox whose owner has just said that a device is not theirs: it goes back
+        // among the drafts first (this session still has the password to put it there), so nothing is sent and nothing is lost.
+        var returned = 0;
+        try
+        {
+            returned = await scheduled.ReturnAllToDraftsAsync(http.GetMailCredentials(sessions), cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            LogScheduledNotReturned(logger, current.Address, exception.GetType().Name);
+        }
+
         if (OidcLogout.ChainOf(sessions, current) is { } own)
         {
             chains.Add(own);
@@ -275,13 +289,16 @@ public static partial class AuthEndpoints
         }
 
         LogSignedOutEverywhere(logger, current.Address, ended.Count);
-        audit.Record(new AuditEvent("auth.logout_all", "succeeded", current.Address, http.Connection.RemoteIpAddress?.ToString(), new Dictionary<string, string> { ["sessionsEnded"] = (ended.Count + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) }));
+        audit.Record(new AuditEvent("auth.logout_all", "succeeded", current.Address, http.Connection.RemoteIpAddress?.ToString(), new Dictionary<string, string> { ["sessionsEnded"] = (ended.Count + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), ["scheduledReturned"] = returned.ToString(System.Globalization.CultureInfo.InvariantCulture) }));
         SessionCookie.Clear(http.Response);
         return Results.NoContent();
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "{Count} older session(s) of {Address} ended: the mailbox signed in again with another password")]
     private static partial void LogOutdatedSessionsEnded(ILogger logger, string address, int count);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Scheduled messages of {Address} could not be returned to the drafts at sign-out everywhere ({Reason})")]
+    private static partial void LogScheduledNotReturned(ILogger logger, string address, string reason);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "{Address} signed out everywhere ({Count} sessions ended)")]
     private static partial void LogSignedOutEverywhere(ILogger logger, string address, int count);

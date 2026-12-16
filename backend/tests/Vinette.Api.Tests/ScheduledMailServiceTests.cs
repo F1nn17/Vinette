@@ -394,6 +394,23 @@ public sealed class ScheduledMailServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task A_Mailbox_Cannot_Queue_More_Bytes_Than_Allowed_And_Room_Comes_Back_When_A_Message_Leaves()
+    {
+        var options = new SchedulingOptions();
+        var service = Service(options: options);
+        var first = await service.ScheduleAsync(Credentials, Message(), Now.AddHours(1), Token);
+        Assert.True(first.Size > 0);
+        options.MaxBytesPerMailbox = first.Size * 5 / 2; // room for two of the same size
+
+        var second = await service.ScheduleAsync(Credentials, Message(), Now.AddHours(2), Token);
+        var refused = await Assert.ThrowsAsync<ScheduleRefusedException>(() => service.ScheduleAsync(Credentials, Message(), Now.AddHours(3), Token));
+        Assert.Equal(ScheduleRefusal.TooMany, refused.Reason);
+
+        Assert.Equal(CancelOutcome.Cancelled, await service.CancelAsync(Credentials, second.Id, Token));
+        _ = await service.ScheduleAsync(Credentials, Message(), Now.AddHours(3), Token);
+    }
+
+    [Fact]
     public async Task What_Cannot_Be_Built_Is_Refused_At_Once_Not_At_The_Time_Of_Sending()
     {
         var noRecipient = Message() with { To = [], Cc = [], Bcc = [] };
@@ -582,6 +599,34 @@ public sealed class ScheduledMailServiceTests : IDisposable
         Assert.DoesNotContain(Credentials.Password, AllFiles(), StringComparison.Ordinal);
         clock.Utc = Now.AddHours(3);
         Assert.Equal(0, await service.SendDueAsync(Token)); // and it never goes
+    }
+
+    [Fact]
+    public async Task Signing_Out_Everywhere_Returns_Every_Waiting_Message_To_The_Drafts_And_Nothing_Is_Sent()
+    {
+        var service = Service();
+        _ = await service.ScheduleAsync(Credentials, Message("First"), Now.AddHours(2), Token);
+        _ = await service.ScheduleAsync(Credentials, Message("Second"), Now.AddHours(3), Token);
+
+        var returned = await service.ReturnAllToDraftsAsync(Credentials, Token);
+
+        Assert.Equal(2, returned);
+        Assert.Equal(2, gateway.Appended.Count);
+        Assert.Empty(await NewStore().ListAsync(Credentials.Address, Token));
+        Assert.DoesNotContain(Credentials.Password, AllFiles(), StringComparison.Ordinal);
+        clock.Utc = Now.AddHours(4);
+        Assert.Equal(0, await service.SendDueAsync(Token));
+    }
+
+    [Fact]
+    public async Task Without_A_Drafts_Folder_Signing_Out_Everywhere_Returns_Nothing_And_Does_Not_Throw()
+    {
+        var service = Service();
+        _ = await service.ScheduleAsync(Credentials, Message(), Now.AddHours(2), Token);
+        gateway.Folders.Clear();
+
+        Assert.Equal(0, await service.ReturnAllToDraftsAsync(Credentials, Token));
+        _ = Assert.Single(await NewStore().ListAsync(Credentials.Address, Token));
     }
 
     [Fact]

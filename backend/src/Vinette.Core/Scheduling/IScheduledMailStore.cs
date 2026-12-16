@@ -43,6 +43,7 @@ public enum ScheduledState
 /// <param name="OAuth">The mailbox is reached with a token of the identity provider (ADR-0012): <paramref name="ProtectedPassword"/> is the refresh token, and a fresh access token is asked for when the message is sent.</param>
 /// <param name="ChainId">SSO mode with a refresh chain (ADR-0015): the chain the message asks for a fresh access token; <paramref name="ProtectedPassword"/> then holds nothing of use. Null for messages that carry the token (0.1.4).</param>
 /// <param name="Revision">How many times the description has been replaced (ADR-0016). A write names the revision it read; if another has written since, it is refused, so a holder that stalled cannot overwrite what the one who took over has done.</param>
+/// <param name="Size">The size of the mail in bytes, counted against <c>Scheduling:MaxBytesPerMailbox</c> (0 for a message queued before it was recorded).</param>
 public sealed record ScheduledMail(
     string Id,
     string Mailbox,
@@ -61,7 +62,8 @@ public sealed record ScheduledMail(
     string? ProtectedPassword = null,
     bool OAuth = false,
     string? ChainId = null,
-    int Revision = 0)
+    int Revision = 0,
+    long Size = 0)
 {
     /// <summary>When the message is next due: the next try, or the time it was scheduled for.</summary>
     public DateTimeOffset DueAt => NextAttempt ?? SendAt;
