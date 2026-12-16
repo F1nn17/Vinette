@@ -17,7 +17,7 @@ public sealed class MailboxGate : IMailboxGate
     }
 
     private readonly Lock sync = new();
-    private readonly Dictionary<string, Entry> entries = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Entry> entries = new(StringComparer.Ordinal);
 
     /// <summary>How many mailboxes hold or wait for a gate right now (the table forgets a mailbox as soon as nobody does).</summary>
     internal int Busy
@@ -35,6 +35,7 @@ public sealed class MailboxGate : IMailboxGate
     public async Task<IDisposable> EnterAsync(string mailbox, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrEmpty(mailbox);
+        mailbox = Vinette.Core.Mail.MailboxKey.Of(mailbox);
         Entry entry;
         lock (sync)
         {

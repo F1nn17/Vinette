@@ -71,7 +71,7 @@ public sealed partial class RecipientSuggestionService(IMailGateway gateway, ILo
             text = text[..SuggestionLimits.MaxQueryLength];
         }
 
-        var mailbox = credentials.Address.ToLowerInvariant();
+        var mailbox = Vinette.Core.Mail.MailboxKey.Of(credentials.Address);
         var index = await IndexOfAsync(credentials, mailbox, cancellationToken).ConfigureAwait(false);
         return Match(index, mailbox, text, count);
     }
@@ -80,7 +80,7 @@ public sealed partial class RecipientSuggestionService(IMailGateway gateway, ILo
     {
         ArgumentNullException.ThrowIfNull(credentials);
         ArgumentNullException.ThrowIfNull(addresses);
-        var mailbox = credentials.Address.ToLowerInvariant();
+        var mailbox = Vinette.Core.Mail.MailboxKey.Of(credentials.Address);
         var index = await IndexOfAsync(credentials, mailbox, cancellationToken).ConfigureAwait(false);
         var known = index.Contacts.ToDictionary(c => c.LowerAddress, c => c.LastMail, StringComparer.Ordinal);
         return [.. addresses.Select(a => new KnownRecipient(a, known.TryGetValue(a.Trim().ToLowerInvariant(), out var last) ? last : null))];
@@ -118,7 +118,7 @@ public sealed partial class RecipientSuggestionService(IMailGateway gateway, ILo
     {
         ArgumentException.ThrowIfNullOrEmpty(mailbox);
         ArgumentNullException.ThrowIfNull(recipients);
-        var key = mailbox.ToLowerInvariant();
+        var key = Vinette.Core.Mail.MailboxKey.Of(mailbox);
         if (!entries.TryGetValue(key, out var entry))
         {
             return; // nothing is kept for this mailbox yet; the first read will find the sent message in the "Sent" folder
@@ -175,7 +175,7 @@ public sealed partial class RecipientSuggestionService(IMailGateway gateway, ILo
 
     private Task<Index> BuildAsync(Entry entry, MailCredentials credentials)
     {
-        var own = credentials.Address.ToLowerInvariant();
+        var own = Vinette.Core.Mail.MailboxKey.Of(credentials.Address);
         // Runs on a thread of its own: the caller holds the lock while it starts this, and the read must not run under it.
         return Task.Run(async () =>
         {
@@ -228,7 +228,7 @@ public sealed partial class RecipientSuggestionService(IMailGateway gateway, ILo
     private async Task<Contact[]> ReadAsync(MailCredentials credentials, CancellationToken cancellationToken)
     {
         var now = time.GetUtcNow();
-        var own = credentials.Address.ToLowerInvariant();
+        var own = Vinette.Core.Mail.MailboxKey.Of(credentials.Address);
         return await gateway.ExecuteAsync(
             credentials,
             async (session, token) =>

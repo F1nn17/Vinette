@@ -396,13 +396,22 @@ public sealed partial class MessageHtmlSanitizer : IMessageHtmlSanitizer
         return approximateBytes <= IMessageHtmlSanitizer.MaxDataImageBytes;
     }
 
+    private static readonly HashSet<string> VoidElements = new(StringComparer.Ordinal)
+    {
+        "area", "base", "basefont", "bgsound", "br", "col", "embed", "frame", "hr", "img", "input", "keygen", "link", "meta", "param", "source", "track", "wbr",
+    };
+
     /// <summary>
-    /// A cheap estimate of how deep the elements are nested, so that hostile markup is turned away before a parser or a
-    /// serializer is asked to walk it (a deep tree can exhaust the stack, which cannot be caught).
+    /// A cheap estimate, made before any parser is asked, of how deep the elements will be nested, so that hostile markup is turned away before a parser or a
+    /// serializer walks it (a deep tree costs time that grows faster than its size and can exhaust the stack, which cannot be caught). It follows what the HTML
+    /// parser does, and errs towards "deeper": <c>/&gt;</c> closes nothing except in svg and math (a parser ignores it on <c>&lt;div/&gt;</c>); an end tag closes
+    /// only an element that is open (an unpaired one does nothing, so <c>&lt;div&gt;&lt;/i&gt;</c> is one level) and everything opened inside it; and the elements whose end tag
+    /// may be left out (<c>p</c>, <c>li</c>, <c>td</c> ...) close their predecessor, as in a parser.
     /// </summary>
     private static bool TooDeep(string html)
     {
-        var depth = 0;
+        var open = new List<string>();
+        var foreign = 0; // open svg/math elements: their "/>" is honoured
         for (var i = 0; i < html.Length - 1; i++)
         {
             if (html[i] != '<')
@@ -410,50 +419,86 @@ public sealed partial class MessageHtmlSanitizer : IMessageHtmlSanitizer
                 continue;
             }
 
-            var next = html[i + 1];
-            if (next == '/')
+            var closing = html[i + 1] == '/';
+            var nameStart = closing ? i + 2 : i + 1;
+            if (nameStart >= html.Length || !char.IsAsciiLetter(html[nameStart]))
             {
-                depth = Math.Max(0, depth - 1);
+                continue;
             }
-            else if (char.IsAsciiLetter(next) && !IsVoidOrSelfClosing(html, i))
+
+            var nameEnd = nameStart;
+            while (nameEnd < html.Length && html[nameEnd] is not (' ' or '\t' or '\n' or '\r' or '\f' or '/' or '>'))
             {
-                if (++depth > IMessageHtmlSanitizer.MaxNesting)
+                nameEnd++;
+            }
+
+            var name = html[nameStart..nameEnd].ToLowerInvariant();
+            if (closing)
+            {
+                var at = open.LastIndexOf(name);
+                if (at >= 0 && IsFormatting(name))
                 {
-                    return true;
+                    // The parser's "adoption agency": what was opened inside a formatting element when it is closed out of order stays open
+                    // (<b><div></b> keeps the div), so only the element itself is taken off the count.
+                    open.RemoveAt(at);
                 }
+                else if (at >= 0)
+                {
+                    foreign -= open.Skip(at).Count(IsForeign);
+                    open.RemoveRange(at, open.Count - at);
+                }
+
+                continue;
+            }
+
+            if (VoidElements.Contains(name))
+            {
+                continue;
+            }
+
+            if (foreign > 0 && SelfClosed(html, nameEnd))
+            {
+                continue;
+            }
+
+            while (open.Count > 0 && ClosesImplicitly(open[^1], name))
+            {
+                open.RemoveAt(open.Count - 1);
+            }
+
+            open.Add(name);
+            if (IsForeign(name))
+            {
+                foreign++;
+            }
+
+            if (open.Count > IMessageHtmlSanitizer.MaxNesting)
+            {
+                return true;
             }
         }
 
         return false;
     }
 
-    private static bool IsVoidOrSelfClosing(string html, int start)
+    private static bool IsFormatting(string name) => name is "a" or "b" or "big" or "code" or "em" or "font" or "i" or "nobr" or "s" or "small" or "strike" or "strong" or "tt" or "u";
+
+    private static bool IsForeign(string name) => name is "svg" or "math";
+
+    /// <summary>Whether the tag that starts before <paramref name="from"/>'s attributes ends with "/&gt;" (only svg and math honour that).</summary>
+    private static bool SelfClosed(string html, int from)
     {
-        var end = html.IndexOf('>', start);
-        if (end < 0)
-        {
-            return true;
-        }
-
-        if (html[end - 1] == '/')
-        {
-            return true;
-        }
-
-        var nameEnd = start + 1;
-        while (nameEnd < end && char.IsAsciiLetterOrDigit(html[nameEnd]))
-        {
-            nameEnd++;
-        }
-
-        return html.AsSpan(start + 1, nameEnd - start - 1) is var name
-            && (name.Equals("br", StringComparison.OrdinalIgnoreCase)
-                || name.Equals("img", StringComparison.OrdinalIgnoreCase)
-                || name.Equals("hr", StringComparison.OrdinalIgnoreCase)
-                || name.Equals("col", StringComparison.OrdinalIgnoreCase)
-                || name.Equals("wbr", StringComparison.OrdinalIgnoreCase)
-                || name.Equals("meta", StringComparison.OrdinalIgnoreCase)
-                || name.Equals("link", StringComparison.OrdinalIgnoreCase)
-                || name.Equals("input", StringComparison.OrdinalIgnoreCase));
+        var end = html.IndexOf('>', from);
+        return end > 0 && html[end - 1] == '/';
     }
+
+    /// <summary>Whether a start tag <paramref name="next"/> ends the open <paramref name="top"/> by itself (an end tag that HTML lets the author leave out).</summary>
+    private static bool ClosesImplicitly(string top, string next) => top switch
+    {
+        "p" or "li" or "dt" or "dd" or "option" or "optgroup" or "rt" or "rp" => top == next || (top == "dt" && next == "dd") || (top == "dd" && next == "dt") || (top == "p" && next is "div" or "ul" or "ol" or "table" or "blockquote" or "h1" or "h2" or "h3" or "h4" or "h5" or "h6" or "pre"),
+        "td" or "th" => next is "td" or "th" or "tr" or "tbody" or "thead" or "tfoot",
+        "tr" => next is "tr" or "tbody" or "thead" or "tfoot",
+        "thead" or "tbody" or "tfoot" => next is "tbody" or "thead" or "tfoot",
+        _ => false,
+    };
 }

@@ -20,6 +20,9 @@ public class HtmlBombTests
     public static TheoryData<string> Bombs() => new()
     {
         "deep-divs",
+        "self-closing-divs",
+        "unpaired-closers",
+        "formatting-closed-out-of-order",
         "deep-tables-under-the-limit",
         "many-siblings",
         "one-huge-attribute",
@@ -41,6 +44,9 @@ public class HtmlBombTests
     private static string Build(string name) => name switch
     {
         "deep-divs" => Repeat("<div>", 150_000) + "x",
+        "self-closing-divs" => Repeat("<div/>", 160_000) + "x", // a parser ignores the slash: this is 160 000 levels, not none
+        "unpaired-closers" => Repeat("<div></i>", 20_000) + "x", // an end tag that closes nothing does not lower the count
+        "formatting-closed-out-of-order" => Repeat("<b><div></b>", 20_000) + "x", // the parser keeps each div open (the adoption agency algorithm): a deep tree again
         "deep-tables-under-the-limit" => Repeat("<table><tr><td>", 60) + "x" + Repeat("</td></tr></table>", 60),
         "many-siblings" => Repeat("<span>a</span>", 60_000),
         "one-huge-attribute" => "<p title=\"" + new string('a', 240_000) + "\">x</p>",
@@ -81,6 +87,39 @@ public class HtmlBombTests
         var result = Sanitizer.Sanitize(Build("deep-divs"), null, MessageLimits.DefaultBodyChars);
 
         Assert.True(result.Rejected);
+    }
+
+    [Theory]
+    [InlineData("self-closing-divs")]
+    [InlineData("unpaired-closers")]
+    [InlineData("formatting-closed-out-of-order")]
+    public void Nesting_That_Is_Hidden_From_A_Simple_Count_Is_Still_Refused_Quickly(string name)
+    {
+        var watch = Stopwatch.StartNew();
+
+        var result = Sanitizer.Sanitize(Build(name), null, MessageLimits.FullBodyChars);
+
+        Assert.True(result.Rejected, name);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(2), $"{name}: refusing took {watch.Elapsed}"); // by the estimate, before any parser has been asked
+    }
+
+    [Theory]
+    [InlineData("<ul><li>a<li>b<li>c</ul>")]
+    [InlineData("<table><tr><td>a<td>b<tr><td>c<td>d</table>")]
+    [InlineData("<dl><dt>a<dd>b<dt>c<dd>d</dl>")]
+    public void Markup_That_Leaves_Out_End_Tags_Is_Not_Taken_For_Deep(string html)
+    {
+        var many = Repeat(html, 500); // far more elements than the limit, none of them nested
+
+        Assert.False(Sanitizer.Sanitize(many, null, MessageLimits.FullBodyChars).Rejected);
+    }
+
+    [Fact]
+    public void Empty_Elements_Written_With_A_Slash_In_Inline_Svg_Are_Not_Taken_For_Nesting()
+    {
+        var html = "<p>a</p><svg>" + Repeat("<path d=\"M0 0\"/>", 2_000) + "</svg><p>b</p>";
+
+        Assert.False(Sanitizer.Sanitize(html, null, MessageLimits.FullBodyChars).Rejected);
     }
 
     [Fact]

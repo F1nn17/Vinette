@@ -66,6 +66,13 @@
         "trustedOrigins": { "type": "array", "items": { "type": "string" } }
       }
     },
+    "allowedHosts": { "type": "array", "items": { "type": "string" } },
+    "senderCheck": {
+      "type": "object",
+      "properties": {
+        "trustedAuthservIds": { "type": "array", "items": { "type": "string" } }
+      }
+    },
     "config": { "type": "object", "additionalProperties": { "type": ["string", "number", "boolean"] } },
     "secret": {
       "type": "object",

@@ -43,6 +43,18 @@ public sealed class FileAttachmentStoreTests : IDisposable
     private string[] FilesOnDisk() => Directory.Exists(directory) ? [.. Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories)] : [];
 
     [Fact]
+    public async Task A_Login_That_Only_Looks_Like_Another_Sees_None_Of_Its_Files()
+    {
+        var store = Store();
+        var stored = await store.SaveAsync("alice@vinette.test", "a.txt", "text/plain", Bytes(10), Token);
+
+        // HAI-1154 S4: the dotless i and the Kelvin sign are not the letters they look like.
+        Assert.Empty(await store.ListAsync("al\u0131ce@vinette.test", Token));
+        Assert.Null(await store.OpenAsync("al\u0131ce@vinette.test", stored.Id, Token));
+        Assert.Single(await store.ListAsync("ALICE@vinette.test", Token)); // typed in capitals it is still the same mailbox
+    }
+
+    [Fact]
     public async Task A_File_Is_Kept_As_It_Came_With_A_Clean_Name_A_Safe_Type_And_An_Opaque_Id()
     {
         var store = Store();

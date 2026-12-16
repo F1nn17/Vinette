@@ -47,6 +47,7 @@ builder.Logging.AddJsonConsole(o =>
 
 builder.Services.AddVinetteOptions(builder.Configuration);
 builder.Services.AddVinetteMail();
+builder.Services.AddHostedService<Vinette.Api.Security.AllowedHostsStartupNote>();
 builder.Services.AddVinetteMetrics(builder.Configuration);
 builder.Services.AddVinetteTracing(builder.Configuration);
 builder.Services.AddVinetteSessions();
@@ -74,6 +75,7 @@ var keysPersisted = !string.IsNullOrWhiteSpace(keyStorage.KeysPath);
 builder.Services.AddDataProtection().SetApplicationName("Vinette").UseVinetteKeys(keyStorage);
 
 var app = builder.Build();
+Vinette.Core.Mail.MailboxKey.CaseSensitive = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<Vinette.Api.Configuration.ImapOptions>>().Value.CaseSensitiveLogins;
 
 // The data directories are checked before anything listens: one that cannot be used stops the start with a message that names the setting.
 try

@@ -25,7 +25,7 @@ public sealed class MailboxWatcher(IMailSessionFactory factory, MailboxWatchSett
     private readonly TimeProvider time = timeProvider ?? TimeProvider.System;
     private readonly SemaphoreSlim slots = new((watchSettings ?? MailboxWatchSettings.Default).MaxConnections);
     private readonly Lock gate = new();
-    private readonly Dictionary<string, Watch> watches = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Watch> watches = new(StringComparer.Ordinal);
     private int openCount;
     private bool disposed;
 
@@ -53,6 +53,7 @@ public sealed class MailboxWatcher(IMailSessionFactory factory, MailboxWatchSett
         ArgumentException.ThrowIfNullOrEmpty(address);
         ArgumentNullException.ThrowIfNull(credentials);
         ArgumentNullException.ThrowIfNull(onChange);
+        address = MailboxKey.Of(address);
         var listener = new Listener(sessionId, credentials, onChange);
         lock (gate)
         {

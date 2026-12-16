@@ -78,7 +78,7 @@ public sealed class RedisSendLimiter(IConnectionMultiplexer redis, IOptions<Redi
         {
             answer = await redis.GetDatabase().ScriptEvaluateAsync(
                 Script,
-                [(RedisKey)(redisOptions.Value.KeyPrefix + "send:" + RedisSessionStore.Digest(mailbox.Trim().ToLowerInvariant()))],
+                [(RedisKey)(redisOptions.Value.KeyPrefix + "send:" + RedisSessionStore.Digest(Vinette.Core.Mail.MailboxKey.Of(mailbox)))],
                 [record ? 1 : 0, recipients, limits.MessagesPerHour, limits.RecipientsPerHour, limits.MessagesPerDay, limits.RecipientsPerDay, Guid.NewGuid().ToString("N")]).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is RedisException or TimeoutException)

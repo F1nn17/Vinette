@@ -33,6 +33,24 @@ public sealed class MetricsTests
         return await client.SendAsync(request, Token_);
     }
 
+    [Theory]
+    [InlineData("/metrics/")]
+    [InlineData("/metrics/x")]
+    [InlineData("/metrics//")]
+    [InlineData("/METRICS")]
+    public async Task Paths_Beside_The_Metrics_Path_Are_Not_A_Way_Round_The_Token(string path)
+    {
+        // HAI-1154 L9: the exporter is mounted on a branch, which also takes what is below the path.
+        using var factory = Factory();
+        var client = factory.CreateClient();
+
+        var response = await client.GetAsync(path, TestContext.Current.CancellationToken);
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+
+        Assert.DoesNotContain("# TYPE", body, StringComparison.Ordinal); // never the metrics themselves, without the token
+        Assert.DoesNotContain("dotnet_", body, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Metrics_Are_Off_By_Default_And_The_Path_Is_Not_Served()
     {

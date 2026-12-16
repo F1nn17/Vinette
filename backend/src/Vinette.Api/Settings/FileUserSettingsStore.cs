@@ -151,7 +151,7 @@ public sealed partial class FileUserSettingsStore : IUserSettingsStore, IDisposa
     private string PathOf(string mailbox, out SemaphoreSlim gate)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(mailbox);
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(mailbox.Trim().ToLowerInvariant()));
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(Vinette.Core.Mail.MailboxKey.Of(mailbox)));
         gate = locks[hash[0] % LockStripes];
         return System.IO.Path.Combine(directory, Convert.ToHexStringLower(hash) + ".json");
     }

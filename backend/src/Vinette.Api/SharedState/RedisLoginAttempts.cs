@@ -51,9 +51,9 @@ public sealed class RedisLoginAttempts(IConnectionMultiplexer redis, IOptions<Re
 
     private string Key(string name) => redisOptions.Value.KeyPrefix + "login:" + RedisSessionStore.Digest(name);
 
-    public async ValueTask<TimeSpan?> GetRetryAfterAsync(string address, string? clientIp, CancellationToken cancellationToken)
+    public async ValueTask<TimeSpan?> GetRetryAfterAsync(string address, string? clientIp, CancellationToken cancellationToken, bool knownDevice = false)
     {
-        var keys = LoginAttemptTracker.Keys(address, clientIp).Select(k => (RedisKey)Key(k)).ToArray();
+        var keys = LoginAttemptTracker.Keys(address, clientIp, knownDevice).Select(k => (RedisKey)Key(k)).ToArray();
         var wait = await RunAsync(db => db.ScriptEvaluateAsync(RetryScript, keys)).ConfigureAwait(false);
         var milliseconds = long.Parse((string)wait!, CultureInfo.InvariantCulture);
         if (milliseconds <= 0)

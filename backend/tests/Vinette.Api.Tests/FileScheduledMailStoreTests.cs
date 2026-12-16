@@ -56,6 +56,19 @@ public sealed class FileScheduledMailStoreTests : IDisposable
     private static readonly byte[] Mail = Encoding.UTF8.GetBytes("Subject: s" + (char)13 + (char)10 + (char)13 + (char)10 + "body");
 
     [Fact]
+    public async Task A_Login_That_Only_Looks_Like_Another_Sees_None_Of_Its_Queue()
+    {
+        var store = Store();
+        var item = Item("alice@vinette.test");
+        await store.AddAsync(item, Mail, Token);
+
+        // HAI-1154 S4: the queue of one mailbox, with its hidden recipients, is not the queue of a login that merely looks the same.
+        Assert.Empty(await store.ListAsync("al\u0131ce@vinette.test", Token));
+        Assert.Null(await store.GetAsync("al\u0131ce@vinette.test", item.Id, Token));
+        Assert.Single(await store.ListAsync("ALICE@vinette.test", Token));
+    }
+
+    [Fact]
     public async Task What_Is_Added_Is_Found_Whole_By_Its_Mailbox_Even_By_A_New_Store_As_After_A_Restart()
     {
         var item = Item();

@@ -19,7 +19,7 @@ public sealed class MailConnectionManager(
     private readonly IConnectionPermits permits = connectionPermits ?? NoConnectionPermits.Instance;
     private readonly MailConnectionLimits limits = connectionLimits ?? MailConnectionLimits.Default;
     private readonly SemaphoreSlim totalSlots = new((connectionLimits ?? MailConnectionLimits.Default).MaxTotal);
-    private readonly ConcurrentDictionary<string, SemaphoreSlim> userSlots = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, SemaphoreSlim> userSlots = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, Connection> connections = new(StringComparer.Ordinal);
     private readonly MailReconnectPolicy policy = reconnectPolicy ?? MailReconnectPolicy.Default;
     private readonly TimeProvider time = timeProvider ?? TimeProvider.System;
@@ -233,6 +233,7 @@ public sealed class MailConnectionManager(
     // A place for a new connection: the user's own limit first, then the global one.
     private async Task AcquireSlotAsync(Connection connection, string address, CancellationToken cancellationToken)
     {
+        address = MailboxKey.Of(address);
         var user = userSlots.GetOrAdd(address, _ => new SemaphoreSlim(limits.MaxPerUser));
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(limits.WaitTimeout);

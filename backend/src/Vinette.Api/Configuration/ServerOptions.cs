@@ -27,6 +27,13 @@ public sealed class ImapOptions : IValidatableObject
     /// </summary>
     public TimeSpan ConnectionIdleTimeout { get; set; } = TimeSpan.FromMinutes(5);
 
+    /// <summary>
+    /// Whether the mail server tells logins apart by case (<c>Bob</c> and <c>bob</c> are two mailboxes). Off, the usual case (Dovecot lower-cases the login), the
+    /// letters A-Z of a login are made lower case and the two are one mailbox here too. Turn it on only for a server that really has both, otherwise one of them
+    /// would be shown the other's settings, files and queue. Only A-Z are ever folded: no other character makes two logins one.
+    /// </summary>
+    public bool CaseSensitiveLogins { get; set; }
+
     /// <summary>Open mail connections of one mailbox (one per signed-in browser or device). Further requests wait, then fail with "busy".</summary>
     [Range(1, 1000)]
     public int MaxConnectionsPerUser { get; set; } = 5;
