@@ -286,10 +286,11 @@ public static partial class MessageEndpoints
     /// <see cref="MessageLimits.SanitizeTimeout"/> is given up on and treated as refused, and at most <see cref="SanitizeSlots"/> messages are cleaned at once
     /// (a request that finds no free slot for that long is answered with "busy", 503 with Retry-After, which the page retries).
     /// </summary>
-    internal static async Task<SanitizedHtml> SanitizeWithinTimeAsync(IMessageHtmlSanitizer sanitizer, string html, Func<string, string?>? resolver, int limit, CancellationToken cancellationToken, Func<string, string?>? externalImage = null, TimeSpan? timeout = null)
+    internal static async Task<SanitizedHtml> SanitizeWithinTimeAsync(IMessageHtmlSanitizer sanitizer, string html, Func<string, string?>? resolver, int limit, CancellationToken cancellationToken, Func<string, string?>? externalImage = null, TimeSpan? timeout = null, SemaphoreSlim? slots = null)
     {
         var wait = timeout ?? MessageLimits.SanitizeTimeout;
-        if (!await SanitizeSlots.WaitAsync(wait, cancellationToken))
+        slots ??= SanitizeSlots;
+        if (!await slots.WaitAsync(wait, cancellationToken))
         {
             throw new MailBusyException("Too many messages are being prepared for reading.", wait);
         }
@@ -306,14 +307,14 @@ public static partial class MessageEndpoints
                     }
                     finally
                     {
-                        _ = SanitizeSlots.Release();
+                        _ = slots.Release();
                     }
                 },
                 CancellationToken.None);
         }
         catch
         {
-            _ = SanitizeSlots.Release();
+            _ = slots.Release();
             throw;
         }
 

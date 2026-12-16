@@ -31,15 +31,16 @@ public sealed class SanitizeSlotsTests
         using var release = new ManualResetEventSlim();
         var stuck = new Stuck(release);
         var tight = TimeSpan.FromMilliseconds(100);
+        var slots = new SemaphoreSlim(3); // its own: the real ones are shared with every other test that opens a message
 
         // Fill every slot with a cleaner that does not come back; each request gives up after its time and is answered as refused.
-        var gaveUp = await Task.WhenAll(Enumerable.Range(0, MessageEndpoints.SanitizeSlotCount)
-            .Select(_ => MessageEndpoints.SanitizeWithinTimeAsync(stuck, "<p>x</p>", null, 1000, Token, null, tight)));
+        var gaveUp = await Task.WhenAll(Enumerable.Range(0, 3)
+            .Select(_ => MessageEndpoints.SanitizeWithinTimeAsync(stuck, "<p>x</p>", null, 1000, Token, null, tight, slots)));
         Assert.All(gaveUp, result => Assert.True(result.Rejected));
 
         // The workers are still running, so one more request finds no slot and is told to come back, instead of starting yet another worker.
-        _ = await Assert.ThrowsAsync<MailBusyException>(() => MessageEndpoints.SanitizeWithinTimeAsync(stuck, "<p>x</p>", null, 1000, Token, null, tight));
-        Assert.Equal(MessageEndpoints.SanitizeSlotCount, Volatile.Read(ref stuck.Started));
+        _ = await Assert.ThrowsAsync<MailBusyException>(() => MessageEndpoints.SanitizeWithinTimeAsync(stuck, "<p>x</p>", null, 1000, Token, null, tight, slots));
+        Assert.Equal(3, Volatile.Read(ref stuck.Started));
 
         // When the workers end, the slots come back.
         release.Set();
@@ -49,7 +50,7 @@ public sealed class SanitizeSlotsTests
         {
             try
             {
-                var again = await MessageEndpoints.SanitizeWithinTimeAsync(stuck, "<p>x</p>", null, 1000, timeout.Token, null, TimeSpan.FromSeconds(5));
+                var again = await MessageEndpoints.SanitizeWithinTimeAsync(stuck, "<p>x</p>", null, 1000, timeout.Token, null, TimeSpan.FromSeconds(5), slots);
                 Assert.Equal("done", again.Html);
                 return;
             }
