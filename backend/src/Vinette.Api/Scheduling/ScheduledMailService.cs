@@ -122,13 +122,18 @@ public sealed partial class ScheduledMailService(
 
         // Counting and adding are one step per mailbox: two requests at the border would both see room and both add (this instance is the only writer).
         await using var turn = await gate.EnterAsync(credentials.Address, cancellationToken).ConfigureAwait(false);
-        var waiting = (await store.ListAsync(credentials.Address, cancellationToken).ConfigureAwait(false)).Count(m => m.State != ScheduledState.Failed);
-        if (waiting >= settings.MaxPerMailbox)
+        var waitingItems = (await store.ListAsync(credentials.Address, cancellationToken).ConfigureAwait(false)).Where(m => m.State != ScheduledState.Failed).ToList();
+        if (waitingItems.Count >= settings.MaxPerMailbox)
         {
             throw new ScheduleRefusedException(ScheduleRefusal.TooMany, "There are too many scheduled messages.");
         }
 
         var composed = composer.Compose(message with { Date = sendAt });
+        if (waitingItems.Sum(m => m.Size) + composed.Raw.Length > settings.MaxBytesPerMailbox)
+        {
+            throw new ScheduleRefusedException(ScheduleRefusal.TooMany, "The scheduled messages are too large together.");
+        }
+
         // The password lives until the message is due, the time to try again and a day over; after that nobody can read it, file or no file.
         var lifetime = sendAt - now + settings.RetryFor + TimeSpan.FromDays(1);
         var item = new ScheduledMail(
@@ -143,7 +148,8 @@ public sealed partial class ScheduledMailService(
             composed.MessageId,
             ProtectedPassword: protector.Protect(oauth ? credentials.RefreshChainId ?? credentials.RefreshToken! : credentials.Password, lifetime),
             OAuth: oauth,
-            ChainId: oauth ? credentials.RefreshChainId : null);
+            ChainId: oauth ? credentials.RefreshChainId : null,
+            Size: composed.Raw.Length);
         await turn.EnsureHeldAsync(cancellationToken).ConfigureAwait(false); // the count above holds only while the turn does (ADR-0014)
         if (chainTurn is not null)
         {
@@ -268,6 +274,41 @@ public sealed partial class ScheduledMailService(
         await claims.ForgetAsync(item.Id, CancellationToken.None).ConfigureAwait(false);
         return CancelOutcome.Cancelled;
     }
+
+    /// <summary>
+    /// For "sign out everywhere": every message still waiting in the queue goes back among the drafts, so that nothing goes out in the name of a mailbox
+    /// whose owner has just said that a device or a cookie is no longer theirs, and nothing is lost either. A message that is being sent at this moment
+    /// cannot be taken back and stays. Never throws for one message that cannot be returned (the sign-out must go on); the number returned is the result.
+    /// </summary>
+    public async Task<int> ReturnAllToDraftsAsync(MailCredentials credentials, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(credentials);
+        var returned = 0;
+        foreach (var item in await store.ListAsync(credentials.Address, cancellationToken).ConfigureAwait(false))
+        {
+            if (item.State is ScheduledState.Failed or ScheduledState.Sending or ScheduledState.Cancelling)
+            {
+                continue;
+            }
+
+            try
+            {
+                if (await CancelAsync(credentials, item.Id, cancellationToken).ConfigureAwait(false) == CancelOutcome.Cancelled)
+                {
+                    returned++;
+                }
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                ReturnFailed(logger, exception.GetType().Name);
+            }
+        }
+
+        return returned;
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "A scheduled message could not be returned to the drafts at sign-out everywhere ({Reason}); it stays in the queue")]
+    private static partial void ReturnFailed(ILogger logger, string reason);
 
     /// <summary>
     /// Run when the sender starts and before every round: a message that someone took (to send it or to cancel it) and that this process is not working

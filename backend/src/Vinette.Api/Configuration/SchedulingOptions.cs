@@ -34,6 +34,13 @@ public sealed class SchedulingOptions : IValidatableObject
     [Range(1, 1000)]
     public int MaxPerMailbox { get; set; } = 50;
 
+    /// <summary>
+    /// The most bytes of mail (the messages with their attachments) one mailbox may have waiting at once (default 256 MiB). Without it a mailbox could
+    /// fill the queue's disk with a few large messages put off for the longest time.
+    /// </summary>
+    [Range(1L << 20, 10L << 30)]
+    public long MaxBytesPerMailbox { get; set; } = 256L << 20;
+
     /// <summary>How long, after its time, sending is tried again while the mail server cannot be reached (default 1 hour); then the message goes to the drafts folder.</summary>
     public TimeSpan RetryFor { get; set; } = TimeSpan.FromHours(1);
 

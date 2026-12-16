@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Audit log (`Audit:Enabled`, `Audit:Path`): a separate record of who signed in (password or SSO, with refusals and throttling), signed out, sent or scheduled a message, cancelled a scheduled one, deleted a message for good and changed which settings. It goes to the application log under the category `Vinette.Audit` and, with `Audit:Path`, to one JSON line per event in a file per day that a log shipper can read. Passwords, tokens, subjects, message text, recipient addresses and setting values are never recorded. See `docs/adr/0020-audit-log.md`.
 
 ### Changed
+- "Sign out everywhere" now puts the messages that wait to be sent later back among the drafts (nothing goes out afterwards in the name of the mailbox, nothing is lost); one that is being sent at that moment cannot be taken back and goes. The audit event `auth.logout_all` carries `scheduledReturned`.
+- `Scheduling:MaxBytesPerMailbox` (default 256 MiB): the scheduled messages of one mailbox, with their attachments, may not be larger together than this; past it the answer is the same as for too many (`too_many_scheduled`).
 - Mail can no longer hide or move a link by style: `opacity`, `visibility` and negative `margin` and `text-indent` are removed from mail styles (only a mail that hid its preheader text by `opacity` will now show it).
 - Answering a request for a read receipt counts against the send limit of the mailbox (429 `send_limit_reached` past it), like a message the reader writes.
 - Files that wait to be attached are readable by the account of the application alone (files 0600, folders 0700) whatever the umask.
