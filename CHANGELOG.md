@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-16
+
 ### Added
 - `docs/pilot-checklist.md`: what an administrator sets and checks before a pilot (the settings that depend on the mail server and the network, with how to check each), and `deploy/helm/values-pilot.example.yaml`, an example of Helm values for it that CI keeps valid.
 - A browser that has signed in to a mailbox before carries a cookie `__Host-vinette_device` (180 days, encrypted with the application keys, signs nobody in). Its owner is let past the lock that wrong passwords from many addresses put on the mailbox as a whole, so strangers can no longer keep the owner out by guessing; the locks of the address and of the pair of address and mailbox still apply to everyone.
