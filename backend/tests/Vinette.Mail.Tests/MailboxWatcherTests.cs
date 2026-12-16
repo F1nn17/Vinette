@@ -350,4 +350,35 @@ public sealed class MailboxWatcherTests
         Assert.Equal(0, watcher.ConnectionCount);
         Assert.Throws<ObjectDisposedException>(() => watcher.Subscribe("c@x.test", "s3", Credentials("c@x.test", "s3"), _ => ValueTask.CompletedTask));
     }
+
+    [Fact]
+    public async Task A_Watch_Waits_While_The_Shared_Places_Are_Taken_And_Opens_When_One_Is_Free()
+    {
+        var count = new CountedPermits();
+        var factory = new FakeFactory();
+        var other = await count.TryAcquireAsync(ConnectionPools.Watching, 1, Token); // another instance holds the only place
+        await using var watcher = new MailboxWatcher(factory, new MailboxWatchSettings(TimeSpan.FromMinutes(25), TimeSpan.FromMilliseconds(150), 1, TimeSpan.FromMilliseconds(50)), null, count);
+
+        using var _ = watcher.Subscribe("a@x.test", "s1", Credentials("a@x.test", "s1"), _ => ValueTask.CompletedTask);
+        await Task.Delay(300, Token);
+        Assert.Empty(factory.Sessions);
+
+        other!.Dispose();
+        await UntilAsync(() => factory.Sessions.Count == 1);
+        Assert.Equal(1, count.Taken);
+    }
+
+    [Fact]
+    public async Task A_Watch_Gives_Its_Shared_Place_Back_When_It_Ends()
+    {
+        var count = new CountedPermits();
+        var factory = new FakeFactory();
+        await using var watcher = new MailboxWatcher(factory, Quick, null, count);
+
+        var subscription = watcher.Subscribe("a@x.test", "s1", Credentials("a@x.test", "s1"), _ => ValueTask.CompletedTask);
+        await UntilAsync(() => count.Taken == 1);
+        subscription.Dispose();
+
+        await UntilAsync(() => count.Taken == 0);
+    }
 }

@@ -98,6 +98,9 @@ public sealed class MailConnectionLimitsTests
     private static MailConnectionManager Manager(IMailSessionFactory factory, int perUser, int total, int waitMs = 100, TimeProvider? clock = null) =>
         new(factory, new MailReconnectPolicy(0, TimeSpan.Zero, 1, 0), clock, new MailConnectionLimits(perUser, total, TimeSpan.FromMilliseconds(waitMs)));
 
+    private static MailConnectionManager SharedManager(IMailSessionFactory factory, IConnectionPermits permits, int total, int waitMs = 100) =>
+        new(factory, new MailReconnectPolicy(0, TimeSpan.Zero, 1, 0), null, new MailConnectionLimits(5, total, TimeSpan.FromMilliseconds(waitMs)), permits);
+
     private static Task<int> UseAsync(MailConnectionManager manager, string session, string address = "alice@vinette.test") =>
         manager.ExecuteAsync(Credentials(session, address), (_, _) => Task.FromResult(1), Token);
 
@@ -235,5 +238,69 @@ public sealed class MailConnectionLimitsTests
                 .ContinueWith(_ => manager.ReleaseAsync($"s{i}", Token), Token).Unwrap(), Token)));
 
         Assert.True(peak <= 3, $"{peak} connections were in use at once");
+    }
+
+    [Fact]
+    public async Task The_Shared_Limit_Holds_Across_Instances_And_A_Closed_Connection_Gives_Its_Place_Back()
+    {
+        var count = new CountedPermits();
+        var factory = new FakeFactory();
+        await using var first = SharedManager(factory, count, total: 2);
+        await using var second = SharedManager(factory, count, total: 2);
+        await UseAsync(first, "a", "alice@vinette.test");
+        await UseAsync(second, "b", "bob@vinette.test");
+
+        await Assert.ThrowsAsync<MailBusyException>(() => UseAsync(first, "c", "carol@vinette.test")); // its own limit is far from reached
+
+        await second.ReleaseAsync("b", Token);
+        Assert.Equal(1, await UseAsync(first, "c", "carol@vinette.test"));
+        Assert.Equal(2, count.Taken);
+    }
+
+    [Fact]
+    public async Task With_The_Shared_Count_Away_No_New_Connection_Opens_But_An_Open_One_Keeps_Working()
+    {
+        var count = new CountedPermits();
+        var factory = new FakeFactory();
+        await using var manager = SharedManager(factory, count, total: 10);
+        await UseAsync(manager, "a", "alice@vinette.test");
+        count.Away = true;
+
+        var busy = await Assert.ThrowsAsync<MailBusyException>(() => UseAsync(manager, "b", "bob@vinette.test"));
+
+        Assert.True(busy.RetryAfter > TimeSpan.Zero);
+        Assert.Equal(1, await UseAsync(manager, "a", "alice@vinette.test"));
+        Assert.Equal(1, factory.Opened);
+        count.Away = false;
+        Assert.Equal(1, await UseAsync(manager, "b", "bob@vinette.test")); // its own places were given back
+    }
+
+    [Fact]
+    public async Task A_Failed_Open_Gives_The_Shared_Place_Back()
+    {
+        var count = new CountedPermits();
+        var factory = new FakeFactory { FailWith = new MailUnavailableException("down") };
+        await using var manager = SharedManager(factory, count, total: 1);
+
+        await Assert.ThrowsAsync<MailUnavailableException>(() => UseAsync(manager, "a"));
+
+        Assert.Equal(0, count.Taken);
+    }
+
+    [Fact]
+    public async Task A_Waiting_Request_Gets_A_Shared_Place_When_Another_Instance_Frees_One()
+    {
+        var count = new CountedPermits();
+        var factory = new FakeFactory();
+        await using var first = SharedManager(factory, count, total: 1, waitMs: 5000);
+        await using var second = SharedManager(factory, count, total: 1, waitMs: 5000);
+        await UseAsync(first, "a", "alice@vinette.test");
+
+        var waiting = UseAsync(second, "b", "bob@vinette.test");
+        await Task.Delay(150, Token);
+        Assert.False(waiting.IsCompleted);
+        await first.ReleaseAsync("a", Token);
+
+        Assert.Equal(1, await waiting);
     }
 }

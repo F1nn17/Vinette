@@ -189,7 +189,8 @@ public sealed partial class FileScheduledMailStore : IScheduledMailStore
     /// The next revision is published whole under its own name, without replacing: of two processes that both read this revision, only one can create the
     /// file (ADR-0016). A name is never deleted and never used twice (ADR-0018): a revision that its writer did not finish is skipped, not cleared, so a
     /// writer that stalled and wakes up cannot find its file replaced by another's and believe it is its own. After it has written, the writer looks again:
-    /// if a higher revision exists it lost, and it reports so. The description is the highest valid revision; {id}.json is only its copy for quick reading.
+    /// if a higher revision exists and its own place stood unfinished for so long that others skip it (DeadAfter), it lost, and it reports so; a writer that finished
+    /// in time cannot have been skipped, so a higher revision is one built on it and its write stands. The description is the highest valid revision; {id}.json is only its copy for quick reading.
     /// Called under the lock of the message.
     /// </summary>
     private async Task<ScheduledMail?> WriteCoreAsync(ScheduledMail item, ScheduledMail current, CancellationToken cancellationToken)
@@ -204,17 +205,29 @@ public sealed partial class FileScheduledMailStore : IScheduledMailStore
         var next = item with { Revision = Math.Max(above.Count == 0 ? 0 : above.Max(f => f.Number), current.Revision) + 1 };
         var bytes = JsonSerializer.SerializeToUtf8Bytes(next, Json);
         var fence = Fence(item.Id, next.Revision);
+        var startedAt = Clock();
         if (!await PublishAsync(fence, bytes, cancellationToken).ConfigureAwait(false))
         {
             return null;
         }
 
+        // Another writer skips a place only after it has stood unfinished for DeadAfter. A writer that finished its place sooner than that cannot have
+        // been passed: a higher place beside it is a writer that built on it (it read this revision as the current one), and this write stands.
+        var stalled = Clock() - startedAt >= DeadAfter;
+
         // Written, and now a second look: a higher place means that another writer passed this one while it stalled (it skipped this place as unfinished);
         // a valid revision below this one that was not there to begin with means that this one skipped a place whose writer was only slow. Either way
         // this writer lost. The safe direction: what it meant to do is not done, and an interrupted step is set right by the recovery of the queue.
-        var after = Fences(item.Id);
-        if (after.Any(f => f.Number > next.Revision))
+        if (AfterPublish is { } between2)
         {
+            await between2().ConfigureAwait(false); // tests only: another writer gets in right after this one has published
+        }
+
+        var after = Fences(item.Id);
+        var passed = after.Any(f => f.Number > next.Revision);
+        if (passed && stalled)
+        {
+            TryDelete(fence); // lost: it must not stand as a valid revision that the writer was told is not there
             return null;
         }
 
@@ -233,6 +246,11 @@ public sealed partial class FileScheduledMailStore : IScheduledMailStore
             return null; // removed while this writer was at work: it stays removed
         }
 
+        if (passed)
+        {
+            return next; // a later writer owns the quick-reading copy; this revision is in its base
+        }
+
         try
         {
             await WriteAtomicAsync(Description(item.Id), bytes, cancellationToken).ConfigureAwait(false);
@@ -244,6 +262,12 @@ public sealed partial class FileScheduledMailStore : IScheduledMailStore
 
         return next;
     }
+
+    /// <summary>The time of the writers' own measurements (how long a place stood unfinished); tests move it.</summary>
+    internal Func<DateTime> Clock { get; set; } = static () => DateTime.UtcNow;
+
+    /// <summary>Tests only: runs after a revision has been published, before its writer looks again.</summary>
+    internal Func<Task>? AfterPublish { get; set; }
 
     /// <summary>Tests only: runs while a revision file exists but is still empty.</summary>
     internal Func<Task>? WhileFileIsEmpty { get; set; }

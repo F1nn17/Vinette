@@ -230,6 +230,29 @@ public sealed class FileScheduledMailStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task A_Write_That_Another_Writer_Built_On_Is_Reported_As_Done_And_Not_As_Lost()
+    {
+        var first = Store();
+        var second = Store();
+        var item = Item();
+        await first.AddAsync(item, Mail, Token);
+        ScheduledMail? built = null;
+        first.AfterPublish = async () =>
+        {
+            // The first writer has published; the second reads that as the current revision and writes the next one on it, before the first looks again.
+            var read = (await second.GetAsync(item.Mailbox, item.Id, Token))!;
+            built = await second.TryWriteAsync(read with { Attempts = read.Attempts + 1 }, null, Token);
+        };
+
+        var done = await first.TryWriteAsync(item with { Attempts = item.Attempts + 1 }, null, Token);
+
+        Assert.NotNull(built);
+        Assert.NotNull(done); // a "lost" here would make the caller write the same change again, on top of the one that is already in
+        var now = (await Store().GetAsync(item.Mailbox, item.Id, Token))!;
+        Assert.Equal((item.Revision + 2, item.Attempts + 2), (now.Revision, now.Attempts));
+    }
+
+    [Fact]
     public async Task A_Writer_That_Stalls_After_Creating_Its_Revision_Cannot_Win_After_Another_Took_Over()
     {
         var slow = Store();
@@ -242,6 +265,7 @@ public sealed class FileScheduledMailStoreTests : IDisposable
         {
             Assert.True(File.Exists(place));
             File.SetLastWriteTimeUtc(place, DateTime.UtcNow.AddMinutes(-5)); // it has stood still for long enough to be given up on
+            slow.Clock = static () => DateTime.UtcNow.AddMinutes(5); // and it knows how long it stood still
             takenOver = await quick.TryWriteAsync(item with { Attempts = 7 }, null, Token);
         };
 

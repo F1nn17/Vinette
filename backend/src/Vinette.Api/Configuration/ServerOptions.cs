@@ -31,7 +31,7 @@ public sealed class ImapOptions : IValidatableObject
     [Range(1, 1000)]
     public int MaxConnectionsPerUser { get; set; } = 5;
 
-    /// <summary>Open mail connections of the whole application; keep it below what the mail server allows from one address.</summary>
+    /// <summary>Open mail connections of the whole application, or of all instances together when <c>Shared:Store</c> is Redis; keep it below what the mail server allows from one address.</summary>
     [Range(1, 100000)]
     public int MaxConnections { get; set; } = 200;
 
@@ -69,7 +69,7 @@ public sealed class ImapOptions : IValidatableObject
     /// <summary>How long the connection that follows a mailbox stays open after the last browser that listened to it has gone.</summary>
     public TimeSpan IdleGrace { get; set; } = TimeSpan.FromMinutes(1);
 
-    /// <summary>Connections that follow mailboxes, in the whole application (one per mailbox, whatever the number of browsers); keep it with <see cref="MaxConnections"/> below what the mail server allows.</summary>
+    /// <summary>Connections that follow mailboxes, in the whole application (one per mailbox, whatever the number of browsers; shared by all instances with Redis); keep it with <see cref="MaxConnections"/> below what the mail server allows.</summary>
     [Range(1, 100000)]
     public int MaxIdleConnections { get; set; } = 200;
 
