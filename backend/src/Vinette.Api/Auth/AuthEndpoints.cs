@@ -78,11 +78,15 @@ public static partial class AuthEndpoints
                 title: "Sign-in through the organization is not enabled.",
                 extensions: new Dictionary<string, object?> { ["code"] = ErrorCodes.LoginMethodDisabled });
 
+    /// <summary>How long an attempt waits for the turn of its mailbox before it is told to come back later.</summary>
+    private static readonly TimeSpan LoginTurnWait = TimeSpan.FromSeconds(10);
+
     private static async Task<IResult> LoginAsync(
         LoginRequestBody body,
         HttpContext http,
         IAuthenticator authenticator,
         ILoginAttempts attempts,
+        IMailboxGate gate,
         SessionService sessions,
         IMailGateway mail,
         IOptions<SessionLifetimeOptions> sessionOptions,
@@ -105,23 +109,57 @@ public static partial class AuthEndpoints
         var address = body.Address.Trim();
         var clientIp = http.Connection.RemoteIpAddress?.ToString();
         var userAgent = http.Request.Headers.UserAgent.ToString();
+        async Task<IResult> ThrottledAsync(TimeSpan retryAfter)
+        {
+            LogLoginThrottled(logger, address, clientIp, (int)Math.Ceiling(retryAfter.TotalSeconds));
+            audit.Record(new AuditEvent("auth.login", "throttled", address, clientIp));
+            await LoginRateLimiting.WriteTooManyRequestsAsync(http, retryAfter, cancellationToken);
+            return Results.Empty;
+        }
+
         var client = new ClientInfo(clientIp, userAgent.Length > MaxUserAgentLength ? userAgent[..MaxUserAgentLength] : userAgent);
 
         // Locked mailboxes and addresses are turned away without bothering the mail server, even for a correct password.
         if (await attempts.GetRetryAfterAsync(address, clientIp, cancellationToken) is { } wait)
         {
-            LogLoginThrottled(logger, address, clientIp, (int)Math.Ceiling(wait.TotalSeconds));
-            audit.Record(new AuditEvent("auth.login", "throttled", address, clientIp));
-            await LoginRateLimiting.WriteTooManyRequestsAsync(http, wait, cancellationToken);
-            return Results.Empty;
+            return await ThrottledAsync(wait);
         }
 
-        var result = await authenticator.AuthenticateAsync(new LoginRequest(address, body.Password), client, cancellationToken);
+        // One attempt per mailbox at a time (HAI-1154 S2): the mail server takes seconds to refuse a wrong password, and a failure is only counted when it
+        // has answered, so a hundred attempts that arrive together would all pass the check above before the first failure is on record. They queue
+        // instead, and each one looks at the lock again when its turn comes, after the ones before it have been counted.
+        AuthenticationResult result;
+        using (var turnWait = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+        {
+            turnWait.CancelAfter(LoginTurnWait);
+            ILockLease turn;
+            try
+            {
+                turn = await gate.EnterAsync("login:" + address, turnWait.Token);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                return await ThrottledAsync(LoginTurnWait);
+            }
+
+            await using (turn)
+            {
+                if (await attempts.GetRetryAfterAsync(address, clientIp, cancellationToken) is { } waitNow)
+                {
+                    return await ThrottledAsync(waitNow);
+                }
+
+                result = await authenticator.AuthenticateAsync(new LoginRequest(address, body.Password), client, cancellationToken);
+                if (result.Outcome == AuthenticationOutcome.InvalidCredentials)
+                {
+                    await attempts.RegisterFailureAsync(address, clientIp, cancellationToken); // counted before the next attempt of this mailbox is looked at
+                }
+            }
+        }
 
         switch (result.Outcome)
         {
             case AuthenticationOutcome.InvalidCredentials:
-                await attempts.RegisterFailureAsync(address, clientIp, cancellationToken);
                 LogLoginRejected(logger, address, clientIp);
                 audit.Record(new AuditEvent("auth.login", "failed", address, clientIp));
                 return Results.Problem(

@@ -30,17 +30,27 @@ public sealed class LoginRateLimitTests : IDisposable
 
     private sealed class FakeAuthenticator : IAuthenticator
     {
-        public int Calls { get; private set; }
+        private int calls;
 
-        public Task<AuthenticationResult> AuthenticateAsync(LoginRequest request, ClientInfo client, CancellationToken cancellationToken)
+        public int Calls => Volatile.Read(ref calls);
+
+        /// <summary>How long the mail server takes to answer (a real one slows wrong passwords down by seconds).</summary>
+        public TimeSpan Delay { get; set; }
+
+        public async Task<AuthenticationResult> AuthenticateAsync(LoginRequest request, ClientInfo client, CancellationToken cancellationToken)
         {
-            Calls++;
-            return Task.FromResult(request.Address switch
+            _ = Interlocked.Increment(ref calls);
+            if (Delay > TimeSpan.Zero)
+            {
+                await Task.Delay(Delay, cancellationToken);
+            }
+
+            return request.Address switch
             {
                 var a when a.StartsWith("down@", StringComparison.Ordinal) => AuthenticationResult.ServerUnavailable,
                 _ when request.Password == Password => AuthenticationResult.Success,
                 _ => AuthenticationResult.InvalidCredentials,
-            });
+            };
         }
     }
 
@@ -104,6 +114,21 @@ public sealed class LoginRateLimitTests : IDisposable
     }
 
     // ---- Through the endpoint ----
+
+    [Fact]
+    public async Task Attempts_That_Arrive_Together_Cannot_Get_Past_The_Lock_While_The_Mail_Server_Is_Slow()
+    {
+        // HAI-1154 S2: the failure is counted when the mail server has answered, and a real one takes seconds to refuse. Without a turn per mailbox
+        // all of these would pass the lock check before the first failure was on record.
+        authenticator.Delay = TimeSpan.FromMilliseconds(150);
+        var client = CreateClient();
+
+        var answers = await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => LoginAsync(client, Address, "wrong")));
+
+        Assert.True(authenticator.Calls <= 5, $"the mail server was asked {authenticator.Calls} times for a mailbox that locks after 5 failures");
+        Assert.Contains(answers, a => a.StatusCode == HttpStatusCode.TooManyRequests);
+        Assert.All(answers, a => Assert.True(a.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.TooManyRequests));
+    }
 
     [Fact]
     public async Task Five_Wrong_Passwords_Lock_The_Mailbox_And_The_Mail_Server_Is_Not_Asked_Again()
