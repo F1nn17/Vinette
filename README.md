@@ -84,6 +84,7 @@ docker compose -f deploy/docker/compose.yaml up -d
 - [docs/threat-model.md](docs/threat-model.md) — модель угроз (STRIDE)
 - [docs/gdpr.md](docs/gdpr.md) — какие данные хранятся, сроки, как удалить
 - [docs/support-policy.md](docs/support-policy.md) — версии, сроки исправлений, обновление
+- [docs/pilot-checklist.md](docs/pilot-checklist.md) — что настроить и проверить перед пилотом
 - [docs/runbook.md](docs/runbook.md) — что делать, когда что-то не так
 - [docs/architecture.md](docs/architecture.md) — архитектура
 - [docs/adr/](docs/adr/) — архитектурные решения (стек, лицензия)

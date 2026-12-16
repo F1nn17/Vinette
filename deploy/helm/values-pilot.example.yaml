@@ -1,0 +1,59 @@
+# An example of values for a pilot in an organization (docs/pilot-checklist.md). Copy it, replace everything marked CHANGE, and install with:
+#   helm install vinette deploy/helm/vinette -f my-pilot.yaml
+# It is checked in CI (helm lint --strict with this file), so it stays valid for the chart of the same version.
+
+image:
+  tag: ""                              # CHANGE: the version you tested, never "latest" (empty = the chart's appVersion)
+
+mail:
+  imap:
+    host: mail.example.com             # CHANGE
+    port: 993
+    security: Tls
+  smtp:
+    host: ""                           # empty: the same as the IMAP host
+    port: 587
+    security: StartTls
+
+# The site and the proxy in front of it.
+allowedHosts:
+  - vinette.example.com                # CHANGE: the name users type
+security:
+  trustedProxies:
+    - 10.0.0.0/8                       # CHANGE: the network of the ingress controller, nothing wider
+ingress:
+  enabled: true
+  className: nginx                     # CHANGE
+  hosts:
+    - host: vinette.example.com        # CHANGE
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - secretName: vinette-tls
+      hosts: [vinette.example.com]     # CHANGE
+
+# Who is believed about a sender: the name that your mail server puts in Authentication-Results on arrival (myhostname in Postfix).
+# Your mail server must also remove such headers that come in with a message (docs/mail-server.md).
+senderCheck:
+  trustedAuthservIds:
+    - mail.example.com                 # CHANGE
+
+# Only the ingress controller may talk to Vinette; only the mail server, DNS and Redis may be talked to.
+networkPolicy:
+  enabled: true
+  restrictEgress: true
+  from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: ingress-nginx   # CHANGE
+  extraPorts: []                       # for example 6379 for Redis, 443 for sign-in through the organization
+
+# The keys that protect the saved passwords stay on the volume and survive a restart.
+persistence:
+  enabled: true
+  size: 1Gi
+
+config:
+  # Does the mail server tell "Bob" from "bob" in a login? Leave false for Dovecot with the default %Lu; true if it does (docs/admin-guide.md).
+  Imap__CaseSensitiveLogins: "false"

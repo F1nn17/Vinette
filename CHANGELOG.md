@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `docs/pilot-checklist.md`: what an administrator sets and checks before a pilot (the settings that depend on the mail server and the network, with how to check each), and `deploy/helm/values-pilot.example.yaml`, an example of Helm values for it that CI keeps valid.
 - A browser that has signed in to a mailbox before carries a cookie `__Host-vinette_device` (180 days, encrypted with the application keys, signs nobody in). Its owner is let past the lock that wrong passwords from many addresses put on the mailbox as a whole, so strangers can no longer keep the owner out by guessing; the locks of the address and of the pair of address and mailbox still apply to everyone.
 - `Imap:CaseSensitiveLogins` (off by default), `allowedHosts` and `senderCheck.trustedAuthservIds` in the Helm chart, and start-up warnings for an empty `SenderCheck:TrustedAuthservIds` and for `AllowedHosts: *`.
 - With several instances and Redis (`Shared:Store=Redis`) the limits `Imap:MaxConnections` and `Imap:MaxIdleConnections` now hold for the whole deployment, not per instance: the open mail connections are counted in Redis (each place is renewed while its connection is open and runs out by itself if an instance dies), so the mail server never gets more than the limit however many instances run. With Redis away no new mail connection is opened (503 "busy"); open ones keep working. See `docs/adr/0021-shared-connection-count.md`.
