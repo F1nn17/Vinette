@@ -122,6 +122,26 @@ public sealed class MailMetricsTests
     }
 
     [Fact]
+    public async Task A_Command_Is_One_Span_With_Only_A_Fixed_Outcome()
+    {
+        var spans = new List<System.Diagnostics.Activity>();
+        using var listener = new System.Diagnostics.ActivityListener
+        {
+            ShouldListenTo = source => source.Name == MailMetrics.ActivitySourceName,
+            Sample = (ref System.Diagnostics.ActivityCreationOptions<System.Diagnostics.ActivityContext> _) => System.Diagnostics.ActivitySamplingResult.AllDataAndRecorded,
+            ActivityStopped = span => { lock (spans) { spans.Add(span); } },
+        };
+        System.Diagnostics.ActivitySource.AddActivityListener(listener);
+        await using var manager = new MailConnectionManager(new FakeFactory());
+
+        await Use(manager);
+
+        var span = Assert.Single(spans, x => x.OperationName == "mail.command");
+        Assert.Equal("ok", span.GetTagItem("vinette.outcome"));
+        Assert.DoesNotContain(span.TagObjects, t => (t.Value?.ToString() ?? string.Empty).Contains("alice", StringComparison.Ordinal)); // no address on a span
+    }
+
+    [Fact]
     public async Task Idle_Closing_And_Shutdown_Are_Told_Apart()
     {
         var clock = new ManualClock();
