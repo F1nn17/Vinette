@@ -274,15 +274,52 @@ public static partial class MessageEndpoints
     /// text made into HTML (and cleaned the same way, so that one rule covers everything that leaves the server).
     /// </summary>
     /// <summary>
-    /// Cleaning is bounded in length (the caller's limit) and in time: markup that keeps the cleaner busy for longer than
-    /// <see cref="MessageLimits.SanitizeTimeout"/> is given up on and treated as refused, so a hostile mail cannot tie up the
-    /// request (its worker ends by itself, the input being of bounded length).
+    /// How many messages are cleaned at the same time: a slot is held until the cleaning has really ended, however long that takes, so that markup which
+    /// keeps a worker busy cannot pile up workers (a request that gave up waiting leaves its worker running; it must not also leave the door open).
     /// </summary>
-    private static async Task<SanitizedHtml> SanitizeWithinTimeAsync(IMessageHtmlSanitizer sanitizer, string html, Func<string, string?>? resolver, int limit, CancellationToken cancellationToken, Func<string, string?>? externalImage = null)
+    internal static readonly int SanitizeSlotCount = Math.Max(2, Environment.ProcessorCount);
+
+    private static readonly SemaphoreSlim SanitizeSlots = new(SanitizeSlotCount);
+
+    /// <summary>
+    /// Cleaning is bounded in length (the caller's limit), in time and in parallelism: markup that keeps the cleaner busy for longer than
+    /// <see cref="MessageLimits.SanitizeTimeout"/> is given up on and treated as refused, and at most <see cref="SanitizeSlots"/> messages are cleaned at once
+    /// (a request that finds no free slot for that long is answered with "busy", 503 with Retry-After, which the page retries).
+    /// </summary>
+    internal static async Task<SanitizedHtml> SanitizeWithinTimeAsync(IMessageHtmlSanitizer sanitizer, string html, Func<string, string?>? resolver, int limit, CancellationToken cancellationToken, Func<string, string?>? externalImage = null, TimeSpan? timeout = null)
     {
+        var wait = timeout ?? MessageLimits.SanitizeTimeout;
+        if (!await SanitizeSlots.WaitAsync(wait, cancellationToken))
+        {
+            throw new MailBusyException("Too many messages are being prepared for reading.", wait);
+        }
+
+        Task<SanitizedHtml> work;
         try
         {
-            return await Task.Run(() => sanitizer.Sanitize(html, resolver, limit, externalImage), CancellationToken.None).WaitAsync(MessageLimits.SanitizeTimeout, cancellationToken);
+            work = Task.Run(
+                () =>
+                {
+                    try
+                    {
+                        return sanitizer.Sanitize(html, resolver, limit, externalImage);
+                    }
+                    finally
+                    {
+                        _ = SanitizeSlots.Release();
+                    }
+                },
+                CancellationToken.None);
+        }
+        catch
+        {
+            _ = SanitizeSlots.Release();
+            throw;
+        }
+
+        try
+        {
+            return await work.WaitAsync(wait, cancellationToken);
         }
         catch (TimeoutException)
         {
