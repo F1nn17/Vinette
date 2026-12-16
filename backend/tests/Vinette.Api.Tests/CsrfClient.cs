@@ -18,6 +18,11 @@ internal static class CsrfClient
     {
         foreach (var (name, value) in headers ?? new Dictionary<string, string>())
         {
+            if (name == "Cookie")
+            {
+                continue; // joined with the others by SendAsync
+            }
+
             request.Headers.Remove(name);
             request.Headers.TryAddWithoutValidation(name, value);
         }
@@ -57,7 +62,13 @@ internal static class CsrfClient
         request.Headers.Add("Origin", Origin);
         Apply(request, extraHeaders); // may replace Origin
         request.Headers.Add(CsrfProtection.HeaderName, token);
-        request.Headers.Add("Cookie", sessionId is null ? csrfCookie : $"{csrfCookie}; {SessionCookie.Name}={sessionId}");
+        var cookies = sessionId is null ? csrfCookie : $"{csrfCookie}; {SessionCookie.Name}={sessionId}";
+        if (extraHeaders is not null && extraHeaders.TryGetValue("Cookie", out var more))
+        {
+            cookies += "; " + more; // for instance the cookie of a known device
+        }
+
+        request.Headers.Add("Cookie", cookies);
         return await client.SendAsync(request, cancellationToken);
     }
 

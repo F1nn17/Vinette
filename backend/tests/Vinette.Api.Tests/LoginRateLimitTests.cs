@@ -131,6 +131,57 @@ public sealed class LoginRateLimitTests : IDisposable
     }
 
     [Fact]
+    public async Task A_Browser_That_Has_Signed_In_Before_Is_Not_Kept_Out_By_Strangers_Who_Lock_The_Mailbox()
+    {
+        // HAI-1154 S3: failures from many addresses lock the mailbox as a whole; its owner, on a browser the mailbox knows, still gets in.
+        settings["Security:LoginRateLimit:MaxFailuresAcrossClients"] = "6";
+        var client = CreateClient();
+        var signedIn = await LoginAsync(client, Address, Password);
+        Assert.Equal(HttpStatusCode.OK, signedIn.StatusCode);
+        var device = signedIn.Headers.GetValues("Set-Cookie").Single(c => c.StartsWith("__Host-vinette_device=", StringComparison.Ordinal)).Split(';')[0];
+
+        for (var i = 0; i < 6; i++)
+        {
+            clientIp = $"198.51.100.{i + 1}"; // six strangers, one wrong password each
+            Assert.Equal(HttpStatusCode.Unauthorized, (await LoginAsync(client, Address, "wrong")).StatusCode);
+        }
+
+        clientIp = "203.0.113.77";
+        var stranger = await LoginAsync(client, Address, Password);
+        Assert.Equal(HttpStatusCode.TooManyRequests, stranger.StatusCode); // the lock is real for whoever does not carry the cookie
+        var owner = await CsrfClient.PostJsonAsync(client, "/api/v1/auth/login", new { address = Address, password = Password, rememberMe = false }, Token, null, new Dictionary<string, string> { ["Cookie"] = device });
+        Assert.Equal(HttpStatusCode.OK, owner.StatusCode);
+    }
+
+    [Fact]
+    public async Task The_Cookie_Of_A_Known_Browser_Does_Not_Help_Against_Another_Mailbox_Or_Against_The_Lock_Of_The_Pair()
+    {
+        settings["Security:LoginRateLimit:MaxFailuresAcrossClients"] = "6";
+        var client = CreateClient();
+        var device = (await LoginAsync(client, Address, Password)).Headers.GetValues("Set-Cookie").Single(c => c.StartsWith("__Host-vinette_device=", StringComparison.Ordinal)).Split(';')[0];
+        var headers = new Dictionary<string, string> { ["Cookie"] = device };
+
+        // From its own address a guesser with the cookie is still stopped after five: the lock of the pair applies to every browser.
+        for (var i = 0; i < 5; i++)
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, (await CsrfClient.PostJsonAsync(client, "/api/v1/auth/login", new { address = Address, password = "wrong", rememberMe = false }, Token, null, headers)).StatusCode);
+        }
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await CsrfClient.PostJsonAsync(client, "/api/v1/auth/login", new { address = Address, password = Password, rememberMe = false }, Token, null, headers)).StatusCode);
+
+        // The cookie names its mailbox: it opens nothing for another one.
+        for (var i = 0; i < 6; i++)
+        {
+            clientIp = $"198.51.100.{i + 1}";
+            _ = await LoginAsync(client, "bob@vinette.test", "wrong");
+        }
+
+        clientIp = "203.0.113.78";
+        var other = await CsrfClient.PostJsonAsync(client, "/api/v1/auth/login", new { address = "bob@vinette.test", password = Password, rememberMe = false }, Token, null, headers);
+        Assert.Equal(HttpStatusCode.TooManyRequests, other.StatusCode);
+    }
+
+    [Fact]
     public async Task Five_Wrong_Passwords_Lock_The_Mailbox_And_The_Mail_Server_Is_Not_Asked_Again()
     {
         var client = CreateClient();

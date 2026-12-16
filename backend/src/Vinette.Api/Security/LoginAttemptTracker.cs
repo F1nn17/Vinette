@@ -47,13 +47,13 @@ public sealed class LoginAttemptTracker(IOptions<LoginRateLimitOptions> options,
     }
 
     /// <summary>How long the caller must wait, or null when sign-in is allowed. The longer of the mailbox and address locks.</summary>
-    public TimeSpan? GetRetryAfter(string address, string? clientIp)
+    public TimeSpan? GetRetryAfter(string address, string? clientIp, bool knownDevice = false)
     {
         var now = time.GetUtcNow();
         lock (gate)
         {
             var wait = TimeSpan.Zero;
-            foreach (var key in Keys(address, clientIp))
+            foreach (var key in Keys(address, clientIp, knownDevice))
             {
                 if (entries.TryGetValue(key, out var entry) && entry.BlockedUntil > now)
                 {
@@ -105,7 +105,7 @@ public sealed class LoginAttemptTracker(IOptions<LoginRateLimitOptions> options,
         }
     }
 
-    ValueTask<TimeSpan?> ILoginAttempts.GetRetryAfterAsync(string address, string? clientIp, CancellationToken cancellationToken) => ValueTask.FromResult(GetRetryAfter(address, clientIp));
+    ValueTask<TimeSpan?> ILoginAttempts.GetRetryAfterAsync(string address, string? clientIp, CancellationToken cancellationToken, bool knownDevice) => ValueTask.FromResult(GetRetryAfter(address, clientIp, knownDevice));
 
     ValueTask ILoginAttempts.RegisterFailureAsync(string address, string? clientIp, CancellationToken cancellationToken)
     {
@@ -199,9 +199,13 @@ public sealed class LoginAttemptTracker(IOptions<LoginRateLimitOptions> options,
 
     private static DateTimeOffset Latest(DateTimeOffset a, DateTimeOffset b) => a > b ? a : b;
 
-    internal static IEnumerable<string> Keys(string address, string? clientIp)
+    internal static IEnumerable<string> Keys(string address, string? clientIp, bool knownDevice = false)
     {
-        yield return AccountKey(address);
+        if (!knownDevice || clientIp is null)
+        {
+            yield return AccountKey(address); // a known device is let past the lock of the mailbox as a whole (when its address is known, so that the pair and the address still bind it)
+        }
+
         if (clientIp is not null)
         {
             yield return PairKey(address, clientIp);

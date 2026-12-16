@@ -119,8 +119,10 @@ public static partial class AuthEndpoints
 
         var client = new ClientInfo(clientIp, userAgent.Length > MaxUserAgentLength ? userAgent[..MaxUserAgentLength] : userAgent);
 
-        // Locked mailboxes and addresses are turned away without bothering the mail server, even for a correct password.
-        if (await attempts.GetRetryAfterAsync(address, clientIp, cancellationToken) is { } wait)
+        // Locked mailboxes and addresses are turned away without bothering the mail server, even for a correct password. A browser that has signed in to
+        // this mailbox before is let past the lock of the mailbox as a whole, which a crowd of strangers can trigger (HAI-1154 S3).
+        var knownDevice = KnownDevice.Is(http, address, time);
+        if (await attempts.GetRetryAfterAsync(address, clientIp, cancellationToken, knownDevice) is { } wait)
         {
             return await ThrottledAsync(wait);
         }
@@ -144,7 +146,7 @@ public static partial class AuthEndpoints
 
             await using (turn)
             {
-                if (await attempts.GetRetryAfterAsync(address, clientIp, cancellationToken) is { } waitNow)
+                if (await attempts.GetRetryAfterAsync(address, clientIp, cancellationToken, knownDevice) is { } waitNow)
                 {
                     return await ThrottledAsync(waitNow);
                 }
@@ -200,6 +202,7 @@ public static partial class AuthEndpoints
 
         var session = await sessions.CreateAsync(address, body.Password, body.RememberMe, clientIp, cancellationToken);
         SessionCookie.Write(http.Response, session.Id, body.RememberMe, sessionOptions.Value, time);
+        KnownDevice.Remember(http, address, time);
         _ = await SessionLimit.EnforceAsync(http, session, cancellationToken);
         LogLoginSucceeded(logger, address, clientIp, body.RememberMe);
         audit.Record(new AuditEvent("auth.login", "succeeded", address, clientIp, new Dictionary<string, string> { ["method"] = "password", ["rememberMe"] = body.RememberMe ? "true" : "false" }));

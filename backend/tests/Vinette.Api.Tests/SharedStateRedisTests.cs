@@ -124,6 +124,21 @@ public sealed class SharedStateRedisTests(RedisFixture redis) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_Known_Device_Is_Let_Past_The_Lock_Of_The_Mailbox_As_A_Whole_On_Every_Instance()
+    {
+        var a = await StartAsync();
+        var b = await StartAsync();
+        const string Address = "erin@vinette.test";
+        for (var i = 0; i < 60; i++)
+        {
+            await a.Login.RegisterFailureAsync(Address, $"198.51.100.{i / 5 + 1}", Token); // strangers, five each: no single address is locked by it
+        }
+
+        Assert.NotNull(await b.Login.GetRetryAfterAsync(Address, "203.0.113.50", Token));
+        Assert.Null(await b.Login.GetRetryAfterAsync(Address, "203.0.113.50", Token, knownDevice: true));
+    }
+
+    [Fact]
     public async Task Another_Mailbox_Is_Not_Touched_By_Failures_Of_A_Mailbox()
     {
         var a = await StartAsync();
