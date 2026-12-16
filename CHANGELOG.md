@@ -8,11 +8,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- With several instances and Redis (`Shared:Store=Redis`) the limits `Imap:MaxConnections` and `Imap:MaxIdleConnections` now hold for the whole deployment, not per instance: the open mail connections are counted in Redis (each place is renewed while its connection is open and runs out by itself if an instance dies), so the mail server never gets more than the limit however many instances run. With Redis away no new mail connection is opened (503 "busy"); open ones keep working. See `docs/adr/0021-shared-connection-count.md`.
 - Observability: every line of the log written while a request is served carries the `TraceId` of that request; the trace has one span per mail server command (only its fixed outcome, no addresses); `Tracing:ExportMetrics` also pushes the metrics to the collector over OTLP.
 - Documentation for security reviews and operations: threat model (`docs/threat-model.md`), personal data and GDPR (`docs/gdpr.md`), support and release policy (`docs/support-policy.md`) and a runbook (`docs/runbook.md`).
 - Releases now carry a CycloneDX SBOM next to the SPDX one (both signed and attached to the image), the arm64 image is scanned for vulnerabilities as well as the amd64 one, and a separate job verifies the published image and archive from outside after every release. `scripts/verify-release.sh VERSION` does the same checks (signature, SBOMs, provenance, archive checksum and signature) for an administrator.
 - `Session:MaxSessionsPerMailbox` (off by default): limits how many sessions one mailbox may have at the same time. A sign-in past the limit ends the sessions used least recently, closes their mail connections and is recorded in the audit log as `session.evicted`.
 - Audit log (`Audit:Enabled`, `Audit:Path`): a separate record of who signed in (password or SSO, with refusals and throttling), signed out, sent or scheduled a message, cancelled a scheduled one, deleted a message for good and changed which settings. It goes to the application log under the category `Vinette.Audit` and, with `Audit:Path`, to one JSON line per event in a file per day that a log shipper can read. Passwords, tokens, subjects, message text, recipient addresses and setting values are never recorded. See `docs/adr/0020-audit-log.md`.
+
+### Changed
+- With `Shared:Store=Redis`, `Imap:MaxConnections` and `Imap:MaxIdleConnections` are shared by all instances. If you raised them per instance before, raise them to the total you want.
 
 ### Fixed
 - Scheduled messages: a change that is already published is no longer reported as failed when only the quick-reading copy of the description is late, and a description that is briefly refused to a reader while it is being replaced is no longer taken for a removed message (seen on Windows under heavy contention).
