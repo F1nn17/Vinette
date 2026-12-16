@@ -16,8 +16,8 @@ services:
         -Dgreenmail.auth.disabled=false
         -Dgreenmail.verbose
     ports:
-      - "3025:3025"   # SMTP
-      - "3143:3143"   # IMAP
-      - "3465:3465"   # SMTPS
-      - "3993:3993"   # IMAPS
-      - "8081:8080"   # GreenMail API
+      - "127.0.0.1:3025:3025"   # SMTP (loopback only: the passwords of the dev mailboxes are known)
+      - "127.0.0.1:3143:3143"   # IMAP
+      - "127.0.0.1:3465:3465"   # SMTPS
+      - "127.0.0.1:3993:3993"   # IMAPS
+      - "127.0.0.1:8081:8080"   # GreenMail API

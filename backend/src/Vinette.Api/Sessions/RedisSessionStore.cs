@@ -266,14 +266,21 @@ public sealed class RedisSessionStore(
             return null; // a half-written or foreign record is treated as absent
         }
 
-        return new Session(
-            id,
-            address.ToString(),
-            (byte[])password!,
-            DateTimeOffset.FromUnixTimeMilliseconds((long)created),
-            DateTimeOffset.FromUnixTimeMilliseconds((long)seen),
-            fields.TryGetValue(Remember, out var remember) && (long)remember == 1,
-            fields.TryGetValue(ClientIp, out var ip) ? ip.ToString() : null,
-            fields.TryGetValue(Kind, out var kind) && Enum.IsDefined((SessionSecretKind)(int)kind) ? (SessionSecretKind)(int)kind : SessionSecretKind.Password);
+        try
+        {
+            return new Session(
+                id,
+                address.ToString(),
+                (byte[])password!,
+                DateTimeOffset.FromUnixTimeMilliseconds((long)created),
+                DateTimeOffset.FromUnixTimeMilliseconds((long)seen),
+                fields.TryGetValue(Remember, out var remember) && (long)remember == 1,
+                fields.TryGetValue(ClientIp, out var ip) ? ip.ToString() : null,
+                fields.TryGetValue(Kind, out var kind) && Enum.IsDefined((SessionSecretKind)(int)kind) ? (SessionSecretKind)(int)kind : SessionSecretKind.Password);
+        }
+        catch (Exception exception) when (exception is InvalidCastException or OverflowException or ArgumentOutOfRangeException or NullReferenceException)
+        {
+            return null; // a field that is not what this store wrote (damaged, or written by hand): the session is absent, not a server error (HAI-1154)
+        }
     }
 }

@@ -60,6 +60,19 @@ public sealed class RedisSessionStoreTests : IAsyncLifetime
         Assert.Equal(SessionSecretKind.Password, (await store.GetAsync("password-session-id", Token))!.Kind);
     }
 
+    [Theory]
+    [InlineData("created", "not-a-number")]
+    [InlineData("seen", "99999999999999999999999")]
+    [InlineData("created", "9223372036854775807")]
+    public async Task A_Damaged_Field_Makes_The_Session_Absent_And_Not_A_Server_Error(string field, string value)
+    {
+        await store.AddAsync(NewSession("damaged-session-id"), Token);
+        var key = (RedisKey)$"{prefix}session:{RedisSessionStore.Digest("damaged-session-id")}";
+        await connection.GetDatabase().HashSetAsync(key, field, value);
+
+        Assert.Null(await store.GetAsync("damaged-session-id", Token));
+    }
+
     [Fact]
     public async Task New_Tokens_Replace_The_Secret_Of_A_Session_That_Exists_And_Create_Nothing_Otherwise()
     {

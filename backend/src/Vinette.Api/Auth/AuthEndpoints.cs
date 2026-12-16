@@ -183,6 +183,7 @@ public static partial class AuthEndpoints
         if (previous is not null)
         {
             await sessions.EndAsync(previous, cancellationToken);
+            await mail.ReleaseAsync(previous, cancellationToken); // its mail connection goes with it, not after the idle time
         }
 
         await attempts.RegisterSuccessAsync(address, clientIp, cancellationToken);

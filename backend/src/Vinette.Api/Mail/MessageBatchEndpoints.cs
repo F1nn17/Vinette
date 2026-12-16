@@ -59,6 +59,12 @@ public static class MessageBatchEndpoints
     /// <summary>Archives, marks as spam, trashes, moves or marks several messages of one folder at once.</summary>
     private static async Task<IResult> BatchAsync(MessageBatchRequest? request, HttpContext http, IMailGateway gateway, SessionService sessions, CancellationToken cancellationToken)
     {
+        if ((request?.Ids?.Count ?? 0) > MessageBatch.MaxMessages)
+        {
+            // Before any of them is parsed: a request of a hundred thousand ids costs no more than one of a hundred and one.
+            return Problem(StatusCodes.Status400BadRequest, $"At most {MessageBatch.MaxMessages} messages can be changed at once.", ErrorCodes.BadRequest);
+        }
+
         var ids = new List<MessageId>();
         foreach (var text in request?.Ids ?? [])
         {
