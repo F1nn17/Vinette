@@ -51,6 +51,31 @@ public sealed class SendLimitApiTests : IDisposable
         }
     }
 
+    private sealed class FakeGateway : IMailGateway
+    {
+        private static readonly byte[] Letter = System.Text.Encoding.ASCII.GetBytes(
+            "From: Bob <bob@example.org>\r\nTo: alice@vinette.test\r\nSubject: hi\r\nDisposition-Notification-To: bob@example.org\r\nMessage-ID: <1@example.org>\r\nContent-Type: text/plain\r\n\r\nhello\r\n");
+
+        public Task ReleaseAsync(string address, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task<TResult> ExecuteAsync<TResult>(MailCredentials credentials, Func<IMailSession, CancellationToken, Task<TResult>> command, CancellationToken cancellationToken, bool safeToRepeat = true) =>
+            Task.FromResult(typeof(TResult) == typeof(MessageSource)
+                ? (TResult)(object)new MessageSource(new MessageId("INBOX", 1, 1), Letter, false, false, false, false, [])
+                : default!);
+    }
+
+    private sealed class CountingSender : IMailSender
+    {
+        public int Sent { get; private set; }
+
+        public Task SendAsync(MailCredentials credentials, OutgoingEnvelope envelope, ReadOnlyMemory<byte> message, CancellationToken cancellationToken)
+        {
+            Sent++;
+            return Task.CompletedTask;
+        }
+    }
+
+    private readonly CountingSender receiptSender = new();
     private readonly string directory = Path.Combine(Path.GetTempPath(), "vinette-send-limit-" + Guid.NewGuid().ToString("N"));
     private readonly FakeOutgoing outgoing = new();
     private readonly WebApplicationFactory<Program> factory;
@@ -67,6 +92,10 @@ public sealed class SendLimitApiTests : IDisposable
             {
                 services.RemoveAll<IAuthenticator>();
                 services.AddSingleton<IAuthenticator>(new AnyoneAuthenticator());
+                services.RemoveAll<IMailGateway>();
+                services.AddSingleton<IMailGateway>(new FakeGateway());
+                services.RemoveAll<IMailSender>();
+                services.AddSingleton<IMailSender>(receiptSender);
                 services.RemoveAll<IOutgoingMail>();
                 services.AddSingleton<IOutgoingMail>(outgoing);
                 services.RemoveAll<IRecipientSuggestions>();
@@ -122,6 +151,31 @@ public sealed class SendLimitApiTests : IDisposable
         var retry = int.Parse(Assert.Single(response.Headers.GetValues("Retry-After")), System.Globalization.CultureInfo.InvariantCulture);
         Assert.InRange(retry, 3500, 3600);
         Assert.Equal(2, outgoing.Sent.Count); // the third one went nowhere
+    }
+
+    [Fact]
+    public async Task A_Read_Receipt_Counts_Against_The_Limit_And_Is_Not_Sent_Past_It()
+    {
+        var alice = await SignInAsync("alice@vinette.test");
+        _ = await PostAsync(alice, "/api/v1/messages", Message("a@example.org"));
+        _ = await PostAsync(alice, "/api/v1/messages", Message("b@example.org"));
+
+        var (status, _, body) = await PostAsync(alice, $"/api/v1/messages/{new MessageId("INBOX", 1, 1)}/receipt", new { send = true });
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, status);
+        Assert.Equal("send_limit_reached", body.GetProperty("code").GetString());
+        Assert.Equal(0, receiptSender.Sent);
+    }
+
+    [Fact]
+    public async Task A_Read_Receipt_Within_The_Limit_Goes_Out()
+    {
+        var alice = await SignInAsync("alice@vinette.test");
+
+        var (status, _, _) = await PostAsync(alice, $"/api/v1/messages/{new MessageId("INBOX", 1, 1)}/receipt", new { send = true });
+
+        Assert.Equal(HttpStatusCode.NoContent, status);
+        Assert.Equal(1, receiptSender.Sent);
     }
 
     [Fact]
