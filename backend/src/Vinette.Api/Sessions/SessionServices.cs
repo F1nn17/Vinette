@@ -36,7 +36,7 @@ public static partial class SessionServices
         public Task<bool> IsReadyAsync(CancellationToken cancellationToken) => Task.FromResult(true);
     }
 
-    private static ConnectionMultiplexer ConnectRedis(RedisOptions options)
+    internal static ConnectionMultiplexer ConnectRedis(RedisOptions options)
     {
         var configuration = ConfigurationOptions.Parse(options.ConnectionString!);
         configuration.AbortOnConnectFail = false; // the application starts and keeps retrying while Redis is down

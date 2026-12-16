@@ -57,6 +57,8 @@ public sealed class RedisConnectionPermits : IConnectionPermits, IAsyncDisposabl
         renewing = Task.Run(() => RenewLoopAsync(time));
     }
 
+    internal RedisKey KeyOf(string pool) => prefix + pool;
+
     /// <summary>Permits this instance holds now (for tests and metrics).</summary>
     public int HeldCount => held.Count;
 
