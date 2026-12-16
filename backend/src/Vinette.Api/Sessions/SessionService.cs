@@ -139,6 +139,9 @@ public sealed class SessionService(
             : null;
     }
 
+    /// <summary>The sessions of a mailbox, in no particular order.</summary>
+    public Task<IReadOnlyList<Session>> ListAsync(string address, CancellationToken cancellationToken) => store.ListForAddressAsync(address, cancellationToken);
+
     /// <summary>
     /// Ends the sessions of a mailbox that <paramref name="select"/> picks and returns their ids (so that their mail connections can be let go).
     /// Only this mailbox's own entries are looked at.

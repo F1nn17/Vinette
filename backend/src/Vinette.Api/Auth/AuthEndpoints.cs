@@ -162,6 +162,7 @@ public static partial class AuthEndpoints
 
         var session = await sessions.CreateAsync(address, body.Password, body.RememberMe, clientIp, cancellationToken);
         SessionCookie.Write(http.Response, session.Id, body.RememberMe, sessionOptions.Value, time);
+        _ = await SessionLimit.EnforceAsync(http, session, cancellationToken);
         LogLoginSucceeded(logger, address, clientIp, body.RememberMe);
         audit.Record(new AuditEvent("auth.login", "succeeded", address, clientIp, new Dictionary<string, string> { ["method"] = "password", ["rememberMe"] = body.RememberMe ? "true" : "false" }));
 

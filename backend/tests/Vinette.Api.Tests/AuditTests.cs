@@ -162,4 +162,34 @@ public sealed class AuditTests : IDisposable
         Assert.DoesNotContain("wrong", everything, StringComparison.Ordinal);
         Assert.DoesNotContain("s3cret", everything, StringComparison.Ordinal);
     }
+
+    private static async Task<string> SignInAsync(HttpClient client)
+    {
+        var response = await CsrfClient.PostJsonAsync(client, "/api/v1/auth/login", new { address = Address, password = Password, rememberMe = false }, Token);
+        var cookie = response.Headers.GetValues("Set-Cookie").First(v => v.StartsWith(SessionCookie.Name + "=", StringComparison.Ordinal));
+        return cookie[(SessionCookie.Name.Length + 1)..].Split(';')[0];
+    }
+
+    private static async Task<bool> IsAliveAsync(HttpClient client, string sessionId) =>
+        (await CsrfClient.SendAsync(client, HttpMethod.Get, "/api/v1/me", Token, sessionId: sessionId)).IsSuccessStatusCode;
+
+    [Theory]
+    [InlineData(2, new[] { false, true, true })] // the one used least recently goes
+    [InlineData(0, new[] { true, true, true })] // no limit by default
+    public async Task A_New_Sign_In_Past_The_Limit_Ends_The_Sessions_Used_Least_Recently(int limit, bool[] alive)
+    {
+        var recorder = new Recorder();
+        using var factory = Factory(recorder).WithWebHostBuilder(b => b.UseSetting("Session:MaxSessionsPerMailbox", limit.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
+
+        var first = await SignInAsync(client);
+        await Task.Delay(30, Token); // a clear order of use
+        var second = await SignInAsync(client);
+        await Task.Delay(30, Token);
+        var third = await SignInAsync(client);
+
+        bool[] now = [await IsAliveAsync(client, first), await IsAliveAsync(client, second), await IsAliveAsync(client, third)];
+        Assert.Equal(alive, now);
+        Assert.Equal(limit > 0 ? 1 : 0, recorder.Events.Count(e => e.Type == "session.evicted"));
+    }
 }

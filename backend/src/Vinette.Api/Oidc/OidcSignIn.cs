@@ -108,6 +108,7 @@ internal static partial class OidcSignIn
         var tokens = new OAuthTokens(access, null, expiresAt, chainId is null ? null : validUntil, properties.GetTokenValue("id_token"), chainId);
         var session = await sessions.CreateAsync(address, tokens, rememberMe: false, clientIp, http.RequestAborted);
         SessionCookie.Write(http.Response, session.Id, rememberMe: false, services.GetRequiredService<IOptions<SessionLifetimeOptions>>().Value, time);
+        _ = await Vinette.Api.Sessions.SessionLimit.EnforceAsync(http, session, http.RequestAborted);
         SignedIn(logger, address, clientIp);
         audit.Record(new Vinette.Api.Audit.AuditEvent("auth.login", "succeeded", address, clientIp, new Dictionary<string, string> { ["method"] = "sso", ["subject"] = subject }));
         http.Response.Redirect(properties.RedirectUri is { Length: > 0 } target && target.StartsWith('/') && !target.StartsWith("//", StringComparison.Ordinal) ? target : "/");
