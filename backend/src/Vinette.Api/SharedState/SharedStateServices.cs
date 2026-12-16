@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Options;
 using Vinette.Api.Mail;
 using Vinette.Api.Security;
+using Vinette.Mail;
 
 namespace Vinette.Api.SharedState;
 
@@ -30,6 +31,9 @@ public static class SharedStateServices
         services.AddSingleton<IMailboxGate>(sp => InRedis(sp)
             ? new DistributedMailboxGate(sp.GetRequiredService<MailboxGate>(), sp.GetRequiredService<IDistributedLock>())
             : sp.GetRequiredService<MailboxGate>());
+        services.AddSingleton<IConnectionPermits>(sp => InRedis(sp)
+            ? ActivatorUtilities.CreateInstance<RedisConnectionPermits>(sp)
+            : NoConnectionPermits.Instance);
         return services;
     }
 

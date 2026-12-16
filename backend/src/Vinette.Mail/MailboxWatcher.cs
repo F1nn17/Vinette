@@ -18,8 +18,9 @@ public sealed record MailboxWatchSettings(TimeSpan IdleRestart, TimeSpan Grace, 
 /// is opened with the credentials of any listener that still has a live session, asked for each time, so no password is kept here.
 /// A lost connection is opened again after a growing pause; a rejected password drops the listener that gave it.
 /// </summary>
-public sealed class MailboxWatcher(IMailSessionFactory factory, MailboxWatchSettings? watchSettings = null, TimeProvider? timeProvider = null) : IMailboxWatcher, IAsyncDisposable
+public sealed class MailboxWatcher(IMailSessionFactory factory, MailboxWatchSettings? watchSettings = null, TimeProvider? timeProvider = null, IConnectionPermits? connectionPermits = null) : IMailboxWatcher, IAsyncDisposable
 {
+    private readonly IConnectionPermits permits = connectionPermits ?? NoConnectionPermits.Instance;
     private readonly MailboxWatchSettings settings = watchSettings ?? MailboxWatchSettings.Default;
     private readonly TimeProvider time = timeProvider ?? TimeProvider.System;
     private readonly SemaphoreSlim slots = new((watchSettings ?? MailboxWatchSettings.Default).MaxConnections);
@@ -155,6 +156,29 @@ public sealed class MailboxWatcher(IMailSessionFactory factory, MailboxWatchSett
                     continue;
                 }
 
+                IDisposable? permit;
+                try
+                {
+                    permit = await permits.TryAcquireAsync(ConnectionPools.Watching, settings.MaxConnections, token).ConfigureAwait(false);
+                }
+                catch (ConnectionPermitsUnavailableException)
+                {
+                    permit = null; // the shared count cannot be had: no new connection until it can
+                }
+                catch
+                {
+                    _ = slots.Release();
+                    throw;
+                }
+
+                if (permit is null)
+                {
+                    _ = slots.Release();
+                    failures++;
+                    await Task.Delay(Backoff(failures), time, token).ConfigureAwait(false);
+                    continue;
+                }
+
                 var started = time.GetTimestamp();
                 try
                 {
@@ -191,6 +215,7 @@ public sealed class MailboxWatcher(IMailSessionFactory factory, MailboxWatchSett
                 }
                 finally
                 {
+                    permit.Dispose();
                     _ = slots.Release();
                 }
 

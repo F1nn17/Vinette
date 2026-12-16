@@ -12,8 +12,11 @@ public sealed class MailConnectionManager(
     IMailSessionFactory factory,
     MailReconnectPolicy? reconnectPolicy = null,
     TimeProvider? timeProvider = null,
-    MailConnectionLimits? connectionLimits = null) : IMailGateway, IAsyncDisposable
+    MailConnectionLimits? connectionLimits = null,
+    IConnectionPermits? connectionPermits = null) : IMailGateway, IAsyncDisposable
 {
+    private static readonly TimeSpan PermitPoll = TimeSpan.FromMilliseconds(50);
+    private readonly IConnectionPermits permits = connectionPermits ?? NoConnectionPermits.Instance;
     private readonly MailConnectionLimits limits = connectionLimits ?? MailConnectionLimits.Default;
     private readonly SemaphoreSlim totalSlots = new((connectionLimits ?? MailConnectionLimits.Default).MaxTotal);
     private readonly ConcurrentDictionary<string, SemaphoreSlim> userSlots = new(StringComparer.OrdinalIgnoreCase);
@@ -234,33 +237,46 @@ public sealed class MailConnectionManager(
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(limits.WaitTimeout);
         var haveUser = false;
+        var haveTotal = false;
+        IDisposable? permit = null;
         try
         {
             await user.WaitAsync(timeout.Token).ConfigureAwait(false);
             haveUser = true;
             await totalSlots.WaitAsync(timeout.Token).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-        {
-            if (haveUser)
+            haveTotal = true;
+            while ((permit = await permits.TryAcquireAsync(ConnectionPools.Commands, limits.MaxTotal, timeout.Token).ConfigureAwait(false)) is null)
             {
-                _ = user.Release();
+                await Task.Delay(PermitPoll, time, timeout.Token).ConfigureAwait(false);
             }
-
-            Metrics.Error("busy");
+        }
+        catch (Exception exception) when ((exception is OperationCanceledException && !cancellationToken.IsCancellationRequested) || exception is ConnectionPermitsUnavailableException)
+        {
+            GiveBack(user, haveUser, haveTotal);
+            Metrics.Error(exception is ConnectionPermitsUnavailableException ? "shared_unavailable" : "busy");
             throw new MailBusyException("Too many mail connections are open.", limits.WaitTimeout);
         }
         catch
         {
-            if (haveUser)
-            {
-                _ = user.Release();
-            }
-
+            GiveBack(user, haveUser, haveTotal);
             throw;
         }
 
         connection.SlotAddress = address;
+        connection.Permit = permit;
+    }
+
+    private void GiveBack(SemaphoreSlim user, bool haveUser, bool haveTotal)
+    {
+        if (haveTotal)
+        {
+            _ = totalSlots.Release();
+        }
+
+        if (haveUser)
+        {
+            _ = user.Release();
+        }
     }
 
     private void ReleaseSlot(Connection connection)
@@ -268,6 +284,8 @@ public sealed class MailConnectionManager(
         if (connection.SlotAddress is { } address)
         {
             connection.SlotAddress = null;
+            connection.Permit?.Dispose();
+            connection.Permit = null;
             _ = userSlots[address].Release();
             _ = totalSlots.Release();
         }
@@ -355,5 +373,8 @@ public sealed class MailConnectionManager(
 
         /// <summary>The mailbox whose connection place this one holds, or null when it holds none.</summary>
         public string? SlotAddress { get; set; }
+
+        /// <summary>The place of this connection in the count shared by all instances.</summary>
+        public IDisposable? Permit { get; set; }
     }
 }
