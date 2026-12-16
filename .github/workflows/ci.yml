@@ -215,7 +215,9 @@ jobs:
           persist-credentials: false
 
       - name: Lint
-        run: helm lint deploy/helm/vinette --strict
+        run: |
+          helm lint deploy/helm/vinette --strict
+          helm lint deploy/helm/vinette --strict -f deploy/helm/values-pilot.example.yaml
 
       # An ingress without security.trustedProxies makes all users one client for the limit on wrong passwords: the chart refuses it.
       - name: An ingress needs the trusted proxies
