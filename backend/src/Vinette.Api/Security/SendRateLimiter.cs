@@ -47,7 +47,7 @@ public sealed class SendRateLimiter(IOptions<SendRateLimitOptions> options, Time
     private static readonly TimeSpan SaturationWait = TimeSpan.FromMinutes(1);
 
     private readonly Lock gate = new();
-    private readonly Dictionary<string, Queue<(DateTimeOffset At, int Recipients)>> log = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Queue<(DateTimeOffset At, int Recipients)>> log = new(StringComparer.Ordinal);
 
     /// <summary>Upper bound of tracked mailboxes, so that endless new names cannot exhaust memory.</summary>
     internal int MaxTrackedMailboxes { get; init; } = DefaultMaxTrackedMailboxes;
@@ -82,6 +82,7 @@ public sealed class SendRateLimiter(IOptions<SendRateLimitOptions> options, Time
     private TimeSpan? Evaluate(string mailbox, int recipients, bool record)
     {
         ArgumentException.ThrowIfNullOrEmpty(mailbox);
+        mailbox = Vinette.Core.Mail.MailboxKey.Of(mailbox);
         var limits = options.Value;
         if (limits is { MessagesPerHour: 0, RecipientsPerHour: 0, MessagesPerDay: 0, RecipientsPerDay: 0 })
         {

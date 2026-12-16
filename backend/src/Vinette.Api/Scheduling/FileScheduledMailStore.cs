@@ -435,7 +435,7 @@ public sealed partial class FileScheduledMailStore : IScheduledMailStore
 
     private static bool Valid([NotNullWhen(true)] string? id) => WellFormedId().IsMatch(id ?? string.Empty);
 
-    private static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+    private static bool Same(string a, string b) => Vinette.Core.Mail.MailboxKey.Same(a, b);
 
     private static void RequireId(string id)
     {

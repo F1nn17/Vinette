@@ -39,6 +39,20 @@ public sealed class FileUserSettingsStoreTests : IDisposable
     private string[] Files() => Directory.Exists(directory) ? [.. Directory.GetFiles(directory).Select(f => Path.GetFileName(f))] : [];
 
     [Fact]
+    public async Task A_Login_That_Only_Looks_Like_Another_Gets_Settings_Of_Its_Own()
+    {
+        var store = NewStore();
+        _ = await store.UpdateAsync("alice@vinette.test", s => s with { Density = Vinette.Core.Settings.ListDensity.Compact }, Token);
+
+        // HAI-1154 S4: a dotless i, the Kelvin sign: not the same mailbox, so not the same file.
+        var lookalike = await store.GetAsync("al\u0131ce@vinette.test", Token);
+        var upper = await store.GetAsync("ALICE@vinette.test", Token);
+
+        Assert.Equal(Vinette.Core.Settings.UserSettings.Default, lookalike);
+        Assert.Equal(Vinette.Core.Settings.ListDensity.Compact, upper.Density); // the same mailbox typed in capitals still is the same
+    }
+
+    [Fact]
     public async Task A_Change_That_Was_Made_On_A_Document_That_Another_Wrote_Meanwhile_Is_Made_Again_On_What_Was_Written()
     {
         var stalled = NewStore();

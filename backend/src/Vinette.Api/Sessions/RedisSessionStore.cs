@@ -70,7 +70,7 @@ public sealed class RedisSessionStore(
 
     private string SessionKeyOfDigest(string digest) => $"{prefix}session:{digest}";
 
-    private string AddressKey(string address) => $"{prefix}address:{Digest(address.ToUpperInvariant())}";
+    private string AddressKey(string address) => $"{prefix}address:{Digest(Vinette.Core.Mail.MailboxKey.Of(address))}";
 
     public async Task AddAsync(Session session, CancellationToken cancellationToken)
     {

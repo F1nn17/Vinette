@@ -106,7 +106,7 @@ public static partial class AuthEndpoints
         }
 
         var logger = loggerFactory.CreateLogger("Vinette.Api.Auth");
-        var address = body.Address.Trim();
+        var address = Vinette.Core.Mail.MailboxKey.Of(body.Address); // the key every store of the mailbox uses (HAI-1154 S4)
         var clientIp = http.Connection.RemoteIpAddress?.ToString();
         var userAgent = http.Request.Headers.UserAgent.ToString();
         async Task<IResult> ThrottledAsync(TimeSpan retryAfter)

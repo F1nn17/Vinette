@@ -213,9 +213,9 @@ public sealed class LoginAttemptTracker(IOptions<LoginRateLimitOptions> options,
         }
     }
 
-    internal static string PairKey(string address, string clientIp) => "p:" + address.Trim().ToLowerInvariant() + "|" + IpKey(clientIp);
+    internal static string PairKey(string address, string clientIp) => "p:" + Vinette.Core.Mail.MailboxKey.Of(address) + "|" + IpKey(clientIp);
 
-    internal static string AccountKey(string address) => "a:" + address.Trim().ToLowerInvariant();
+    internal static string AccountKey(string address) => "a:" + Vinette.Core.Mail.MailboxKey.Of(address);
 
     /// <summary>
     /// The key of a client address. One IPv6 subscriber usually has a whole /64 and can take a new address in it for every try, so the key is the /64

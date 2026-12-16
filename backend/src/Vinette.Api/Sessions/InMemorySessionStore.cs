@@ -25,7 +25,7 @@ public sealed class InMemorySessionStore : ISessionStore
     public Task<IReadOnlyList<Session>> ListForAddressAsync(string address, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(address);
-        return Task.FromResult<IReadOnlyList<Session>>([.. sessions.Values.Where(s => string.Equals(s.Address, address, StringComparison.OrdinalIgnoreCase))]);
+        return Task.FromResult<IReadOnlyList<Session>>([.. sessions.Values.Where(s => Vinette.Core.Mail.MailboxKey.Same(s.Address, address))]);
     }
 
     public Task<bool> TouchAsync(string sessionId, DateTimeOffset seenAt, CancellationToken cancellationToken)
@@ -73,5 +73,5 @@ public sealed class InMemorySessionStore : ISessionStore
     }
 
     public Task<int> RemoveAllForAddressAsync(string address, CancellationToken cancellationToken) =>
-        RemoveWhereAsync(s => string.Equals(s.Address, address, StringComparison.OrdinalIgnoreCase), cancellationToken);
+        RemoveWhereAsync(s => Vinette.Core.Mail.MailboxKey.Same(s.Address, address), cancellationToken);
 }

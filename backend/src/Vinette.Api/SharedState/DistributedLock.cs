@@ -69,7 +69,7 @@ public sealed class RedisDistributedLock(IConnectionMultiplexer redis, IOptions<
     public async Task<ILockLease> AcquireAsync(string name, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
-        var key = redisOptions.Value.KeyPrefix + "lock:" + RedisSessionStore.Digest(name.ToLowerInvariant());
+        var key = redisOptions.Value.KeyPrefix + "lock:" + RedisSessionStore.Digest(Vinette.Core.Mail.MailboxKey.Of(name));
         var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
         var settings = options.Value;
         var started = time.GetTimestamp();

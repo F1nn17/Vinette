@@ -58,7 +58,7 @@ public static class KnownDevice
         });
     }
 
-    private static string Normalize(string address) => address.Trim().ToLowerInvariant();
+    private static string Normalize(string address) => Vinette.Core.Mail.MailboxKey.Of(address);
 
     private static IDataProtector Protector(HttpContext http) => http.RequestServices.GetRequiredService<IDataProtectionProvider>().CreateProtector(Purpose);
 }

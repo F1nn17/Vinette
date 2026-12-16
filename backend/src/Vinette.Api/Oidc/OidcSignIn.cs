@@ -193,7 +193,7 @@ internal static partial class OidcSignIn
     internal static string? MailboxOf(System.Security.Claims.ClaimsPrincipal? principal, string claim)
     {
         var value = principal?.FindFirst(claim)?.Value?.Trim();
-        return string.IsNullOrEmpty(value) || value.Length > 254 || value.Any(c => char.IsControl(c) || char.IsWhiteSpace(c)) ? null : value;
+        return string.IsNullOrEmpty(value) || value.Length > 254 || value.Any(c => char.IsControl(c) || char.IsWhiteSpace(c)) ? null : Vinette.Core.Mail.MailboxKey.Of(value);
     }
 
     // The subject is the provider's own opaque id of the person; the address is what the person may have written themselves, so it is not the evidence.
