@@ -26,6 +26,16 @@ public class SenderVerifierTests
         Assert.Equal(SenderVerdict.Verified, Verdict([header]));
     }
 
+    [Fact]
+    public void Without_Any_Trusted_Server_Nothing_Is_Verified_Whatever_The_Header_Says()
+    {
+        // HAI-1154 S5: a header that names the mail host is as easy to write as any other; with nothing configured no name is believed.
+        var nobody = new SenderVerifier([]);
+
+        Assert.Equal(SenderVerdict.Unknown, Verdict(["mail.example.com; dmarc=pass header.from=example.org"], verifier: nobody));
+        Assert.Equal(SenderVerdict.Unknown, Verdict(["mail.example.com; dkim=pass header.d=example.org; dmarc=pass header.from=example.org"], verifier: new SenderVerifier([" ", ""])));
+    }
+
     [Theory]
     [InlineData("mail.example.com; dkim=none; spf=fail smtp.mailfrom=example.org; dmarc=fail (p=reject) header.from=example.org")]
     [InlineData("mail.example.com; dmarc=fail (p=quarantine dis=none) header.from=example.org")]

@@ -43,6 +43,12 @@ data:
   {{- range $i, $cidr := .Values.security.trustedProxies }}
   VINETTE_Security__TrustedProxies__{{ $i }}: {{ $cidr | quote }}
   {{- end }}
+  {{- with .Values.allowedHosts }}
+  VINETTE_AllowedHosts: {{ join ";" . | quote }}
+  {{- end }}
+  {{- range $i, $id := (.Values.senderCheck).trustedAuthservIds }}
+  VINETTE_SenderCheck__TrustedAuthservIds__{{ $i }}: {{ $id | quote }}
+  {{- end }}
   {{- range $i, $origin := .Values.security.trustedOrigins }}
   VINETTE_Security__TrustedOrigins__{{ $i }}: {{ $origin | quote }}
   {{- end }}

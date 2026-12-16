@@ -52,6 +52,14 @@ security:
   # The addresses the site is opened at, when the proxy does not pass the Host header (a rare case).
   trustedOrigins: []
 
+# The names the site is opened at (vinette.example.com): a request with another Host header is refused. Empty: any name is served.
+allowedHosts: []
+
+# What the mail server says about senders. Without a name here no message is shown as "sender verified".
+senderCheck:
+  # The names the mail server that receives the mail starts its Authentication-Results header with (the myhostname of Postfix, usually).
+  trustedAuthservIds: []
+
 # Who may reach the pods (VIN-159). With it on, only the pods you name below may connect to Vinette: without a policy any pod of the cluster can,
 # and a pod that is allowed in as a "trusted proxy" can say any client address it likes. Needs a network plugin that enforces policies.
 # `from` is a list of peers as in a NetworkPolicy, for example the namespace of your ingress controller:

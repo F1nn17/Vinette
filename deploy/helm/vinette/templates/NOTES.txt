@@ -49,3 +49,8 @@ ingress controller (/32 or a range of /24 or less), and set networkPolicy.enable
 NOTE: security.trustedProxies is empty. Behind an ingress the application then sees the address of the controller instead of the clients, and the
 limits on signing in count all users as one. Set it to the pod range of your ingress controller (docs/helm.md).
 {{- end }}
+{{- if not (.Values.senderCheck).trustedAuthservIds }}
+
+NOTE: senderCheck.trustedAuthservIds is empty: no message is shown as "sender verified". Name the server that writes the Authentication-Results header
+on arrival (docs/mail-server.md).
+{{- end }}

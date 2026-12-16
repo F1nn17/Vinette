@@ -47,6 +47,7 @@ builder.Logging.AddJsonConsole(o =>
 
 builder.Services.AddVinetteOptions(builder.Configuration);
 builder.Services.AddVinetteMail();
+builder.Services.AddHostedService<Vinette.Api.Security.AllowedHostsStartupNote>();
 builder.Services.AddVinetteMetrics(builder.Configuration);
 builder.Services.AddVinetteTracing(builder.Configuration);
 builder.Services.AddVinetteSessions();

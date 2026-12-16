@@ -46,7 +46,8 @@ public static class MetricsEndpoint
         var expected = SHA256.HashData(Encoding.UTF8.GetBytes(options.BearerToken!));
         _ = app.Use(async (context, next) =>
         {
-            if (context.Request.Path != Path)
+            // The exporter is mounted with Map, which takes everything below the path as well (/metrics/, /metrics/x): the token is asked for all of it (HAI-1154 L9).
+            if (!context.Request.Path.StartsWithSegments(Path, StringComparison.OrdinalIgnoreCase))
             {
                 await next(context);
                 return;

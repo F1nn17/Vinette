@@ -49,9 +49,9 @@ public static class MailServices
         });
         services.AddSingleton(provider =>
         {
-            var configured = provider.GetRequiredService<IOptions<SenderCheckOptions>>().Value.TrustedAuthservIds;
-            var imap = provider.GetRequiredService<IOptions<ImapOptions>>().Value;
-            return new SenderVerifier(configured.Length > 0 ? configured : [imap.Host]);
+            // Nothing configured: no header is believed, and no sender is shown as verified (HAI-1154 S5). The mail server's own name is not assumed:
+            // when the server that receives the mail adds no header of its own, or leaves the sender's, a header that names this very host would be the sender's.
+            return new SenderVerifier(provider.GetRequiredService<IOptions<SenderCheckOptions>>().Value.TrustedAuthservIds);
         });
         services.AddSingleton<IMessageParser, MimeMessageParser>();
         services.AddSingleton<IMessageComposer, MimeMessageComposer>();
@@ -65,6 +65,7 @@ public static class MailServices
             provider.GetRequiredService<IDnsResolver>(),
             provider.GetRequiredService<ILogger<ExternalImageFetcher>>()));
         services.AddHostedService<MailConnectionCleanupService>();
+        services.AddHostedService<SenderCheckStartupNote>();
         return services;
     }
 }
