@@ -21,6 +21,37 @@ public sealed partial class FileAttachmentStore : IAttachmentStore
 {
     private const int BufferSize = 81920;
 
+    // What others on the machine could read is not left to the umask: files are for the owner of the process alone (0600), directories likewise (0700).
+    private static FileStream CreatePrivateFile(string path)
+    {
+        var options = new FileStreamOptions
+        {
+            Mode = FileMode.CreateNew,
+            Access = FileAccess.Write,
+            Share = FileShare.None,
+            BufferSize = BufferSize,
+            Options = FileOptions.Asynchronous,
+        };
+        if (!OperatingSystem.IsWindows())
+        {
+            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        }
+
+        return new FileStream(path, options);
+    }
+
+    private static void CreatePrivateDirectory(string directory)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            _ = Directory.CreateDirectory(directory);
+            return;
+        }
+
+        // Each level that is made is private (the parent of the owner's directory is the store's own folder); a folder that already exists is left as it is.
+        _ = Directory.CreateDirectory(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+    }
+
     [GeneratedRegex("^[A-Za-z0-9_-]{22}$", RegexOptions.CultureInvariant)]
     private static partial Regex WellFormedId();
 
@@ -56,7 +87,7 @@ public sealed partial class FileAttachmentStore : IAttachmentStore
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            _ = Directory.CreateDirectory(directory);
+            CreatePrivateDirectory(directory);
             var waiting = await ReadAllAsync(directory, cancellationToken).ConfigureAwait(false);
             if (waiting.Count >= Limits.MaxFiles)
             {
@@ -71,7 +102,7 @@ public sealed partial class FileAttachmentStore : IAttachmentStore
             try
             {
                 long size = 0;
-                await using (var file = new FileStream(part, FileMode.CreateNew, FileAccess.Write, FileShare.None, BufferSize, useAsync: true))
+                await using (var file = CreatePrivateFile(part))
                 {
                     var buffer = new byte[BufferSize];
                     int read;
@@ -100,6 +131,11 @@ public sealed partial class FileAttachmentStore : IAttachmentStore
                     time.GetUtcNow());
                 File.Move(part, data);
                 await File.WriteAllTextAsync(meta, JsonSerializer.Serialize(stored, Json), Encoding.UTF8, cancellationToken).ConfigureAwait(false);
+                if (!OperatingSystem.IsWindows())
+                {
+                    File.SetUnixFileMode(meta, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                }
+
                 return stored;
             }
             catch

@@ -1,5 +1,7 @@
 using Vinette.Api.Errors;
+using Vinette.Api.Security;
 using Vinette.Api.Sessions;
+using Vinette.Api.SharedState;
 using Vinette.Core.Mail;
 
 namespace Vinette.Api.Mail;
@@ -24,6 +26,7 @@ public static partial class ReceiptEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
         return api;
     }
@@ -61,6 +64,7 @@ public static partial class ReceiptEndpoints
         IMessageParser parser,
         IMessageComposer composer,
         IMailSender sender,
+        ISendLimiter limiter,
         ILoggerFactory loggers,
         CancellationToken cancellationToken)
     {
@@ -84,6 +88,12 @@ public static partial class ReceiptEndpoints
 
         if (decision.Send)
         {
+            // A receipt is a message that goes out in the reader's name, so it counts against the same limits as one the reader writes.
+            if (await limiter.TryAcquireAsync(credentials.Address, 1, cancellationToken) is { } wait)
+            {
+                return SendRateLimiter.Refusal(wait, http);
+            }
+
             try
             {
                 var receipt = composer.ComposeReceipt(new ReceiptRequest(new MailAddressInfo(string.Empty, credentials.Address), requester, parsed.MessageId, parsed.Subject, parsed.Date));

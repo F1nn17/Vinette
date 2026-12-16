@@ -26,6 +26,32 @@ public partial class MessageHtmlSanitizerTests
     private static void AssertInert(string output) =>
         Assert.False(Active().IsMatch(output), $"Active content is left in: {output}");
 
+    [Theory]
+    [InlineData("<a style=\"margin-top:-40px\" href=\"https://e.example\">Pay</a>", "margin")]
+    [InlineData("<a style=\"margin:0 0 0 -200px;color:red\" href=\"https://e.example\">Pay</a>", "margin")]
+    [InlineData("<a style=\"MARGIN-LEFT : -1.5em\" href=\"https://e.example\">Pay</a>", "margin")]
+    [InlineData("<a style=\"text-indent:-9999px\" href=\"https://e.example\">Pay</a>", "text-indent")]
+    [InlineData("<a style=\"opacity:0\" href=\"https://e.example\">Pay</a>", "opacity")]
+    [InlineData("<a style=\"visibility:hidden\" href=\"https://e.example\">Pay</a>", "visibility")]
+    [InlineData("<style>a{margin-top:-40px;color:red}</style><a href=\"https://e.example\">Pay</a>", "margin")]
+    [InlineData("<style>a{opacity:0}</style><a href=\"https://e.example\">Pay</a>", "opacity")]
+    public void A_Link_Cannot_Be_Slid_Over_Something_Else_Or_Made_Invisible(string html, string property)
+    {
+        var clean = Clean(html);
+
+        Assert.DoesNotContain(property, clean, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Pay", clean, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Ordinary_Margins_Stay()
+    {
+        var clean = Clean("<p style=\"margin:0 auto 12px 4px;text-indent:2em\">x</p>");
+
+        Assert.Contains("margin:", clean, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("text-indent", clean, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public async Task The_Malicious_Fixture_Comes_Out_Without_Anything_Active_And_Keeps_What_Is_Harmless()
     {

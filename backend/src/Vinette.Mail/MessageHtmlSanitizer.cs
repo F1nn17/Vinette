@@ -46,9 +46,9 @@ public sealed partial class MessageHtmlSanitizer : IMessageHtmlSanitizer
         "border-top-color", "border-top-left-radius", "border-top-right-radius", "border-top-style", "border-top-width", "border-width",
         "box-sizing", "clear", "color", "direction", "display", "float", "font", "font-family", "font-size", "font-style",
         "font-variant", "font-weight", "height", "letter-spacing", "line-height", "list-style", "list-style-type", "margin",
-        "margin-bottom", "margin-left", "margin-right", "margin-top", "max-height", "max-width", "min-height", "min-width", "opacity",
+        "margin-bottom", "margin-left", "margin-right", "margin-top", "max-height", "max-width", "min-height", "min-width",
         "overflow", "overflow-wrap", "padding", "padding-bottom", "padding-left", "padding-right", "padding-top", "table-layout",
-        "text-align", "text-decoration", "text-indent", "text-overflow", "text-transform", "vertical-align", "visibility",
+        "text-align", "text-decoration", "text-indent", "text-overflow", "text-transform", "vertical-align",
         "white-space", "width", "word-break", "word-spacing", "word-wrap",
     ];
 
@@ -323,6 +323,11 @@ public sealed partial class MessageHtmlSanitizer : IMessageHtmlSanitizer
                 continue;
             }
 
+            if (OverlayDeclaration().IsMatch(declaration))
+            {
+                continue;
+            }
+
             if (ActiveCss().IsMatch(declaration))
             {
                 if (HasExternalUrl(declaration))
@@ -338,6 +343,16 @@ public sealed partial class MessageHtmlSanitizer : IMessageHtmlSanitizer
 
         return string.Join("; ", kept);
     }
+
+    /// <summary>
+    /// A negative margin or indent pulls a part of the mail over another one (an invisible link over the "Cancel" button, text pushed out of sight): such a
+    /// declaration is dropped. (Hiding by <c>opacity</c> and <c>visibility</c>, and every kind of positioning, is not allowed at all.)
+    /// </summary>
+    [GeneratedRegex(@"(?<![\w-])(margin(-top|-right|-bottom|-left)?|text-indent)\s*:[^;{}]*(?<![\w.])-\s*[\d.]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex OverlayDeclaration();
+
+    [GeneratedRegex(@"(?<![\w-])(margin(-top|-right|-bottom|-left)?|text-indent)\s*:[^;{}]*(?<![\w.])-\s*[\d.][^;{}]*;?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex OverlayDeclarationInSheet();
 
     private static bool HasExternalUrl(string? text) =>
         text is not null && ExternalUrl().IsMatch(text);
@@ -360,6 +375,7 @@ public sealed partial class MessageHtmlSanitizer : IMessageHtmlSanitizer
                 blockedExternal();
                 return string.Empty;
             });
+            cleaned = OverlayDeclarationInSheet().Replace(cleaned, string.Empty);
             return $"{match.Groups["open"].Value}{cleaned}</style>";
         });
     }
@@ -436,6 +452,12 @@ public sealed partial class MessageHtmlSanitizer : IMessageHtmlSanitizer
             if (closing)
             {
                 var at = open.LastIndexOf(name);
+                if (at >= 0 && !IsScopeBoundary(name) && open.Skip(at + 1).Any(IsScopeBoundary))
+                {
+                    // The parser looks for the element only up to the nearest cell, table, caption, object, template ...: further out an end tag closes nothing.
+                    at = -1;
+                }
+
                 if (at >= 0 && IsFormatting(name))
                 {
                     // The parser's "adoption agency": what was opened inside a formatting element when it is closed out of order stays open
@@ -483,6 +505,8 @@ public sealed partial class MessageHtmlSanitizer : IMessageHtmlSanitizer
 
     private static bool IsFormatting(string name) => name is "a" or "b" or "big" or "code" or "em" or "font" or "i" or "nobr" or "s" or "small" or "strike" or "strong" or "tt" or "u";
 
+    private static bool IsScopeBoundary(string name) => name is "table" or "td" or "th" or "caption" or "object" or "template" or "applet" or "marquee" or "html" or "svg" or "math" or "foreignobject";
+
     private static bool IsForeign(string name) => name is "svg" or "math";
 
     /// <summary>Whether the tag that starts before <paramref name="from"/>'s attributes ends with "/&gt;" (only svg and math honour that).</summary>
@@ -495,7 +519,7 @@ public sealed partial class MessageHtmlSanitizer : IMessageHtmlSanitizer
     /// <summary>Whether a start tag <paramref name="next"/> ends the open <paramref name="top"/> by itself (an end tag that HTML lets the author leave out).</summary>
     private static bool ClosesImplicitly(string top, string next) => top switch
     {
-        "p" or "li" or "dt" or "dd" or "option" or "optgroup" or "rt" or "rp" => top == next || (top == "dt" && next == "dd") || (top == "dd" && next == "dt") || (top == "p" && next is "div" or "ul" or "ol" or "table" or "blockquote" or "h1" or "h2" or "h3" or "h4" or "h5" or "h6" or "pre"),
+        "p" or "li" or "dt" or "dd" or "option" or "optgroup" or "rt" or "rp" => top == next || (top == "dt" && next == "dd") || (top == "dd" && next == "dt") || (top == "p" && next is "div" or "ul" or "ol" or "blockquote" or "h1" or "h2" or "h3" or "h4" or "h5" or "h6" or "pre"),
         "td" or "th" => next is "td" or "th" or "tr" or "tbody" or "thead" or "tfoot",
         "tr" => next is "tr" or "tbody" or "thead" or "tfoot",
         "thead" or "tbody" or "tfoot" => next is "tbody" or "thead" or "tfoot",

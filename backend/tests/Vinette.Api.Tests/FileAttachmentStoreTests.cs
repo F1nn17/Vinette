@@ -43,6 +43,27 @@ public sealed class FileAttachmentStoreTests : IDisposable
     private string[] FilesOnDisk() => Directory.Exists(directory) ? [.. Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories)] : [];
 
     [Fact]
+    public async Task Files_And_Folders_Are_Readable_By_Their_Owner_Alone()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return; // Unix permissions: this runs on the Linux build
+        }
+
+        var stored = await Store().SaveAsync(Alice, "a.txt", "text/plain", Bytes(10), Token);
+
+        var all = Directory.EnumerateFileSystemEntries(directory, "*", SearchOption.AllDirectories).ToList();
+        Assert.True(all.Count >= 3, "the folder of the mailbox, the data and the description");
+        foreach (var path in all)
+        {
+            var mode = File.GetUnixFileMode(path);
+            Assert.Equal(UnixFileMode.None, mode & (UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute));
+        }
+
+        Assert.NotNull(stored);
+    }
+
+    [Fact]
     public async Task A_Login_That_Only_Looks_Like_Another_Sees_None_Of_Its_Files()
     {
         var store = Store();
