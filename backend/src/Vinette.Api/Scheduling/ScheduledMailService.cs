@@ -66,7 +66,8 @@ public sealed partial class ScheduledMailService(
     IScheduledMailClaims? scheduledClaims = null,
     IOidcTokenClient? oidcTokens = null,
     IRefreshChains? refreshChains = null,
-    RefreshTurns? refreshTurns = null)
+    RefreshTurns? refreshTurns = null,
+    Vinette.Api.Audit.IAuditLog? audit = null)
 {
     /// <summary>The purpose isolates these passwords from every other use of the key ring (and from the session's).</summary>
     internal const string Purpose = "Vinette.ScheduledMail.Password.v1";
@@ -506,6 +507,7 @@ public sealed partial class ScheduledMailService(
             suggestions.Remember(item.Mailbox, item.To.Concat(item.Cc).Concat(item.Bcc));
             AppMetrics.ScheduledSent();
             Sent(logger);
+            audit?.Record(new Vinette.Api.Audit.AuditEvent("message.send", "succeeded", item.Mailbox, null, new Dictionary<string, string> { ["scheduled"] = "true", ["id"] = item.Id, ["recipients"] = everyone.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) }));
         }
         catch (MailUnavailableException unavailable) when (unavailable.MessageMayHaveBeenSent)
         {

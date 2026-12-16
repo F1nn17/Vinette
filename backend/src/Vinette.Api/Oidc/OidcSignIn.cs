@@ -33,6 +33,8 @@ internal static partial class OidcSignIn
         var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger("Vinette.Api.Auth.Oidc");
         var options = services.GetRequiredService<IOptions<AuthOptions>>().Value.Oidc;
         var time = services.GetRequiredService<TimeProvider>();
+        var audit = services.GetRequiredService<Vinette.Api.Audit.IAuditLog>();
+        var ip = http.Connection.RemoteIpAddress?.ToString();
         context.HandleResponse(); // from here the answer is ours: a redirect to the web client, never the handler's own sign-in
 
         var address = MailboxOf(context.Principal, options.MailboxClaim);
@@ -41,6 +43,7 @@ internal static partial class OidcSignIn
         if (address is null || properties is null || string.IsNullOrEmpty(access))
         {
             NoMailbox(logger, options.MailboxClaim);
+            audit.Record(new Vinette.Api.Audit.AuditEvent("auth.sso", "failed", null, ip, new Dictionary<string, string> { ["reason"] = "no_mailbox" }));
             http.Response.Redirect(FailedLocation);
             return;
         }
@@ -50,6 +53,7 @@ internal static partial class OidcSignIn
         if (VerifiedEmailRequired(options) && !IsTrue(context.Principal?.FindFirst("email_verified")?.Value))
         {
             EmailNotVerified(logger, subject);
+            audit.Record(new Vinette.Api.Audit.AuditEvent("auth.sso", "refused", address, ip, new Dictionary<string, string> { ["reason"] = "email_not_verified", ["subject"] = subject }));
             http.Response.Redirect(UnverifiedLocation);
             return;
         }
@@ -57,6 +61,7 @@ internal static partial class OidcSignIn
         if (!DomainAllowed(address, options))
         {
             DomainNotAllowed(logger, subject);
+            audit.Record(new Vinette.Api.Audit.AuditEvent("auth.sso", "refused", address, ip, new Dictionary<string, string> { ["reason"] = "domain_not_allowed", ["subject"] = subject }));
             http.Response.Redirect(DeniedLocation);
             return;
         }
@@ -81,10 +86,12 @@ internal static partial class OidcSignIn
         {
             case AuthenticationOutcome.InvalidCredentials:
                 MailServerRefused(logger, address, clientIp);
+                audit.Record(new Vinette.Api.Audit.AuditEvent("auth.sso", "refused", address, clientIp, new Dictionary<string, string> { ["reason"] = "mail_server_refused", ["subject"] = subject }));
                 http.Response.Redirect(DeniedLocation);
                 return;
             case AuthenticationOutcome.ServerUnavailable:
                 MailServerUnavailable(logger, address, result.Diagnostic);
+                audit.Record(new Vinette.Api.Audit.AuditEvent("auth.sso", "unavailable", address, clientIp));
                 http.Response.Redirect(UnavailableLocation);
                 return;
         }
@@ -102,6 +109,7 @@ internal static partial class OidcSignIn
         var session = await sessions.CreateAsync(address, tokens, rememberMe: false, clientIp, http.RequestAborted);
         SessionCookie.Write(http.Response, session.Id, rememberMe: false, services.GetRequiredService<IOptions<SessionLifetimeOptions>>().Value, time);
         SignedIn(logger, address, clientIp);
+        audit.Record(new Vinette.Api.Audit.AuditEvent("auth.login", "succeeded", address, clientIp, new Dictionary<string, string> { ["method"] = "sso", ["subject"] = subject }));
         http.Response.Redirect(properties.RedirectUri is { Length: > 0 } target && target.StartsWith('/') && !target.StartsWith("//", StringComparison.Ordinal) ? target : "/");
     }
 
@@ -154,6 +162,7 @@ internal static partial class OidcSignIn
         // The reason (a state that does not match, the person said no at the provider) is the provider's text: logged as a type, not shown or kept.
         var logger = context.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("Vinette.Api.Auth.Oidc");
         SignInFailed(logger, context.Failure?.GetType().Name ?? "unknown");
+        context.HttpContext.RequestServices.GetRequiredService<Vinette.Api.Audit.IAuditLog>().Record(new Vinette.Api.Audit.AuditEvent("auth.sso", "failed", null, context.HttpContext.Connection.RemoteIpAddress?.ToString(), new Dictionary<string, string> { ["reason"] = "provider_error" }));
         context.HandleResponse();
         context.Response.Redirect(FailedLocation);
         return Task.CompletedTask;

@@ -62,7 +62,7 @@ public static class SettingsEndpoints
     private static async Task<IResult> GetAsync(ClaimsPrincipal user, IUserSettingsStore store, CancellationToken cancellationToken) =>
         Results.Ok(ToDto(await store.GetAsync(user.Identity!.Name!, cancellationToken)));
 
-    private static async Task<IResult> PatchAsync(SettingsPatch? patch, ClaimsPrincipal user, IUserSettingsStore store, CancellationToken cancellationToken)
+    private static async Task<IResult> PatchAsync(SettingsPatch? patch, HttpContext http, ClaimsPrincipal user, IUserSettingsStore store, Vinette.Api.Audit.IAuditLog audit, CancellationToken cancellationToken)
     {
         if (patch is null)
         {
@@ -114,6 +114,16 @@ public static class SettingsEndpoints
                     return patch.TrustImagesFrom is null ? changed : changed.WithImageSender(patch.TrustImagesFrom, trusted: true);
                 },
                 cancellationToken);
+            // Which settings were changed, not their values (a signature is text the person wrote).
+            var fields = new List<string>();
+            if (patch.Density is not null) { fields.Add("density"); }
+            if (patch.Language is not null) { fields.Add("language"); }
+            if (patch.LabelColors is not null) { fields.Add("labelColors"); }
+            if (patch.TrustImagesFrom is not null) { fields.Add("trustImagesFrom"); }
+            if (patch.UntrustImagesFrom is not null) { fields.Add("untrustImagesFrom"); }
+            if (patch.Signatures is not null) { fields.Add("signatures"); }
+
+            audit.Record(new Vinette.Api.Audit.AuditEvent("settings.change", "succeeded", user.Identity!.Name, http.Connection.RemoteIpAddress?.ToString(), new Dictionary<string, string> { ["fields"] = string.Join(',', fields) }));
             return Results.Ok(ToDto(saved));
         }
         catch (InvalidSettingsException exception)

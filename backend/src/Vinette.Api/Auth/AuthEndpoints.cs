@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Options;
+using Vinette.Api.Audit;
 using Vinette.Api.Configuration;
 using Vinette.Api.Errors;
 using Vinette.Api.Oidc;
@@ -87,6 +88,7 @@ public static partial class AuthEndpoints
         IOptions<SessionLifetimeOptions> sessionOptions,
         IOptions<AuthOptions> auth,
         TimeProvider time,
+        IAuditLog audit,
         ILoggerFactory loggerFactory,
         CancellationToken cancellationToken)
     {
@@ -109,6 +111,7 @@ public static partial class AuthEndpoints
         if (await attempts.GetRetryAfterAsync(address, clientIp, cancellationToken) is { } wait)
         {
             LogLoginThrottled(logger, address, clientIp, (int)Math.Ceiling(wait.TotalSeconds));
+            audit.Record(new AuditEvent("auth.login", "throttled", address, clientIp));
             await LoginRateLimiting.WriteTooManyRequestsAsync(http, wait, cancellationToken);
             return Results.Empty;
         }
@@ -120,6 +123,7 @@ public static partial class AuthEndpoints
             case AuthenticationOutcome.InvalidCredentials:
                 await attempts.RegisterFailureAsync(address, clientIp, cancellationToken);
                 LogLoginRejected(logger, address, clientIp);
+                audit.Record(new AuditEvent("auth.login", "failed", address, clientIp));
                 return Results.Problem(
                     statusCode: StatusCodes.Status401Unauthorized,
                     title: "The address or password is incorrect.",
@@ -127,6 +131,7 @@ public static partial class AuthEndpoints
 
             case AuthenticationOutcome.ServerUnavailable:
                 LogMailServerUnavailable(logger, address, result.Diagnostic);
+                audit.Record(new AuditEvent("auth.login", "unavailable", address, clientIp));
                 return Results.Problem(
                     statusCode: StatusCodes.Status503ServiceUnavailable,
                     title: "The mail server is temporarily unavailable.",
@@ -158,17 +163,24 @@ public static partial class AuthEndpoints
         var session = await sessions.CreateAsync(address, body.Password, body.RememberMe, clientIp, cancellationToken);
         SessionCookie.Write(http.Response, session.Id, body.RememberMe, sessionOptions.Value, time);
         LogLoginSucceeded(logger, address, clientIp, body.RememberMe);
+        audit.Record(new AuditEvent("auth.login", "succeeded", address, clientIp, new Dictionary<string, string> { ["method"] = "password", ["rememberMe"] = body.RememberMe ? "true" : "false" }));
 
         return Results.Ok(new LoginResponse(session.Address));
     }
 
-    private static async Task<IResult> LogoutAsync(HttpContext http, SessionService sessions, IMailGateway mail, IOptions<AuthOptions> auth, CancellationToken cancellationToken)
+    private static async Task<IResult> LogoutAsync(HttpContext http, SessionService sessions, IMailGateway mail, IOptions<AuthOptions> auth, IAuditLog audit, CancellationToken cancellationToken)
     {
         var sessionId = SessionCookie.Read(http.Request);
         string? providerLogout = null;
         if (sessionId is not null)
         {
-            if (auth.Value.Mode == AuthMode.Oidc && await sessions.PeekAsync(sessionId, cancellationToken) is { } session)
+            var known = await sessions.PeekAsync(sessionId, cancellationToken);
+            if (known is not null)
+            {
+                audit.Record(new AuditEvent("auth.logout", "succeeded", known.Address, http.Connection.RemoteIpAddress?.ToString()));
+            }
+
+            if (auth.Value.Mode == AuthMode.Oidc && known is { } session)
             {
                 if (auth.Value.Oidc.EndProviderSession)
                 {
@@ -190,7 +202,7 @@ public static partial class AuthEndpoints
     }
 
     /// <summary>Signs the mailbox out on every device: all its sessions end and their mail connections are closed (for a lost device or a stolen cookie).</summary>
-    private static async Task<IResult> LogoutEverywhereAsync(HttpContext http, SessionService sessions, IMailGateway mail, ILoggerFactory loggerFactory, CancellationToken cancellationToken)
+    private static async Task<IResult> LogoutEverywhereAsync(HttpContext http, SessionService sessions, IMailGateway mail, IAuditLog audit, ILoggerFactory loggerFactory, CancellationToken cancellationToken)
     {
         var current = http.GetSession() ?? throw new InvalidOperationException("The route requires a session.");
         var logger = loggerFactory.CreateLogger("Vinette.Api.Auth");
@@ -220,6 +232,7 @@ public static partial class AuthEndpoints
         }
 
         LogSignedOutEverywhere(logger, current.Address, ended.Count);
+        audit.Record(new AuditEvent("auth.logout_all", "succeeded", current.Address, http.Connection.RemoteIpAddress?.ToString(), new Dictionary<string, string> { ["sessionsEnded"] = (ended.Count + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) }));
         SessionCookie.Clear(http.Response);
         return Results.NoContent();
     }

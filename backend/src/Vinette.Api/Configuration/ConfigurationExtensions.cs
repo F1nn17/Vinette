@@ -32,6 +32,8 @@ public static class ConfigurationExtensions
         services.AddSingleton<IPostConfigureOptions<BrandingOptions>, AccentContrastPostConfigure>();
         AddValidated<SessionLifetimeOptions>(services, configuration, SessionLifetimeOptions.SectionName);
         AddValidated<MetricsOptions>(services, configuration, MetricsOptions.SectionName);
+        AddValidated<AuditOptions>(services, configuration, AuditOptions.SectionName);
+        services.AddSingleton<Vinette.Api.Audit.IAuditLog, Vinette.Api.Audit.AuditLog>();
         AddValidated<TracingOptions>(services, configuration, TracingOptions.SectionName);
         AddValidated<AuthOptions>(services, configuration, AuthOptions.SectionName);
         services.AddSingleton<IValidateOptions<AuthOptions>, AuthOptionsValidator>();

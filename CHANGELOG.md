@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Audit log (`Audit:Enabled`, `Audit:Path`): a separate record of who signed in (password or SSO, with refusals and throttling), signed out, sent or scheduled a message, cancelled a scheduled one, deleted a message for good and changed which settings. It goes to the application log under the category `Vinette.Audit` and, with `Audit:Path`, to one JSON line per event in a file per day that a log shipper can read. Passwords, tokens, subjects, message text, recipient addresses and setting values are never recorded. See `docs/adr/0020-audit-log.md`.
+
 ### Fixed
 - Scheduled messages: a change that is already published is no longer reported as failed when only the quick-reading copy of the description is late, and a description that is briefly refused to a reader while it is being replaced is no longer taken for a removed message (seen on Windows under heavy contention).
 - Several instances: settings are changed again on what another instance wrote if it wrote while this one stood still (no lost update), a mailbox cannot end up over its limit of scheduled messages when two instances add at the same moment, and the claim on a scheduled message is no longer given up for good when it is looked at while being renewed (the cause of an occasionally failing test). See `docs/adr/0019-recheck-after-write.md`.

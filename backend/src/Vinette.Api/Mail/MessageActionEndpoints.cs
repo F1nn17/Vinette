@@ -118,10 +118,11 @@ public static class MessageActionEndpoints
     /// first moved to the trash, from where it can still be brought back.
     /// </summary>
     /// <param name="id">The message's identifier from the list.</param>
-    private static async Task<IResult> DeleteAsync(MessageId id, HttpContext http, IMailGateway gateway, SessionService sessions, CancellationToken cancellationToken)
+    private static async Task<IResult> DeleteAsync(MessageId id, HttpContext http, IMailGateway gateway, SessionService sessions, Vinette.Api.Audit.IAuditLog audit, CancellationToken cancellationToken)
     {
+        var credentials = http.GetMailCredentials(sessions);
         var outcome = await gateway.ExecuteAsync(
-            http.GetMailCredentials(sessions),
+            credentials,
             async (session, token) =>
             {
                 var folders = FolderRoleGuesser.Complete(await session.GetFoldersAsync(token)); // the same roles as the sidebar shows
@@ -134,6 +135,11 @@ public static class MessageActionEndpoints
                 return Outcome.Deleted;
             },
             cancellationToken);
+
+        if (outcome == Outcome.Deleted)
+        {
+            audit.Record(new Vinette.Api.Audit.AuditEvent("message.delete_permanently", "succeeded", credentials.Address, http.Connection.RemoteIpAddress?.ToString()));
+        }
 
         return outcome == Outcome.Deleted
             ? Results.NoContent()
