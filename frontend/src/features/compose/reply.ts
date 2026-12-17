@@ -31,16 +31,19 @@ const person = (a: { name: string; address: string }): Recipient => ({
 /**
  * Who the new message goes to. An answer goes where the sender asked (Reply-To) or else to the sender; an answer to everybody also
  * takes the other recipients (To, then Cc), never the mailbox itself and nobody twice. When the message was written by the mailbox
- * itself, "answering" it means writing to the people it went to. A forward starts with nobody.
+ * itself, "answering" it means writing to the people it went to. A forward starts with nobody. The other addresses of the user
+ * (`aliases`) count as the mailbox: an answer to everybody does not write to them either.
  */
 export function recipientsFor(
   quote: Quote,
   mode: ReplyMode,
   own: string,
+  aliases: string[] = [],
 ): Pick<ComposeValues, 'to' | 'cc'> {
   if (mode === 'forward') return { to: [], cc: [] };
   const me = own.toLowerCase();
-  const notMe = (r: Recipient) => r.address.toLowerCase() !== me;
+  const mine = new Set([me, ...aliases.map((a) => a.toLowerCase())]);
+  const notMe = (r: Recipient) => !mine.has(r.address.toLowerCase());
   const fromMe = quote.from?.address.toLowerCase() === me;
   // the same rule tells the reader, under an open message, where a quick answer will go
   const main = withoutDuplicates(replyTargets(quote, own).map(person));
@@ -53,6 +56,20 @@ export function recipientsFor(
     .filter(notMe)
     .filter((r) => !taken.has(r.address.toLowerCase()));
   return { to: main, cc: others };
+}
+
+/**
+ * The address an answer goes from: the one of the user's addresses (not the mailbox itself) the message was written to (To, then Cc), so that
+ * an answer to a message for the alias comes from the alias. Empty when the mailbox itself is the best choice.
+ */
+export function senderFor(quote: Quote, own: string, aliases: string[]): string {
+  const mine = new Map(aliases.map((a) => [a.toLowerCase(), a]));
+  mine.delete(own.toLowerCase());
+  for (const r of [...quote.to, ...quote.cc]) {
+    const found = mine.get(r.address.toLowerCase());
+    if (found) return found;
+  }
+  return '';
 }
 
 /** The headers that make the new message part of the conversation (an answer only; a forward starts a new one). */
@@ -143,10 +160,19 @@ export function startOf(
   own: string,
   t: TFunction,
   language: string,
+  /** The other addresses the user may send from (settings); an answer comes from the one the message was written to. */
+  aliases: string[] = [],
 ): ReplyStart {
-  const { to, cc } = recipientsFor(quote, mode, own);
+  const { to, cc } = recipientsFor(quote, mode, own, aliases);
+  const from = mode === 'forward' ? '' : senderFor(quote, own, aliases);
   return {
-    values: { ...EMPTY_COMPOSE, to, cc, subject: subjectFor(quote.subject, mode) },
+    values: {
+      ...EMPTY_COMPOSE,
+      to,
+      cc,
+      subject: subjectFor(quote.subject, mode),
+      ...(from ? { from } : {}),
+    },
     body: bodyFor(quote, mode, t, language),
     ...threadFor(quote, mode),
   };

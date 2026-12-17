@@ -8,7 +8,7 @@ import { describeApiError } from '@/shared/api/describe-error';
 import type { components } from '@/shared/api/schema';
 import { Confirm } from '@/features/mailbox';
 import { SCHEDULED_KEY } from '@/features/scheduled/api';
-import { SignaturesEditor, useSignatures } from '@/features/settings';
+import { SignaturesEditor, useIdentities, useSignatures } from '@/features/settings';
 import { Button, Dialog } from '@/shared/ui';
 import { useToast } from '@/shared/toast';
 import { EMPTY_COMPOSE, type ComposeValues } from './compose-values';
@@ -71,6 +71,7 @@ export function ComposeScreen({ address, start }: ComposeScreenProps) {
   const [problem, setProblem] = useState<string | null>(null);
   const [question, setQuestion] = useState<'subject' | 'delete' | null>(null);
   const signatures = useSignatures();
+  const identities = useIdentities();
   // null: the user has not chosen, so the default signature goes under the message; an empty id is "without a signature".
   const [picked, setPicked] = useState<string | null>(null);
   const signatureId = picked ?? signatures.defaultSignature?.id ?? '';
@@ -197,7 +198,7 @@ export function ComposeScreen({ address, start }: ComposeScreenProps) {
         className="grid min-w-0 flex-1 content-start items-start gap-5 p-7 max-md:p-3 lg:grid-cols-[minmax(0,1fr)_320px]"
         onKeyDown={onKeyDown}
       >
-        <ComposeForm address={address} values={values} onChange={setValues}>
+        <ComposeForm address={address} senders={identities} values={values} onChange={setValues}>
           <MessageEditor value={body} onChange={setBody} autoFocus={start !== undefined} />
           <AttachmentCards items={attachments.items} onRemove={attachments.remove} />
           {problem && (

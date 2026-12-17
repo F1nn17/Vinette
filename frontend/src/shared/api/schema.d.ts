@@ -743,6 +743,7 @@ export interface components {
             references: null | string[];
             /** @default false */
             requestReceipt: boolean;
+            fromAddress?: null | string;
         };
         DraftSavedDto: {
             id: null | string;
@@ -773,6 +774,14 @@ export interface components {
         HealthResponse: {
             status: string;
             version: string;
+        };
+        IdentityDto: {
+            address: string;
+            name: string;
+        };
+        IdentityInput: {
+            address: null | string;
+            name: null | string;
         };
         LabelDto: {
             name: string;
@@ -969,6 +978,7 @@ export interface components {
             draftId: null | string;
             /** @default false */
             requestReceipt: boolean;
+            fromAddress?: null | string;
         };
         ScheduleResponse: {
             item: components["schemas"]["ScheduledDto"];
@@ -992,6 +1002,7 @@ export interface components {
             draftId: null | string;
             /** @default false */
             requestReceipt: boolean;
+            fromAddress?: null | string;
         };
         SentDto: {
             messageId: string;
@@ -1007,6 +1018,7 @@ export interface components {
             };
             trustedImageSenders: string[];
             signatures: components["schemas"]["SignatureDto"][];
+            identities: components["schemas"]["IdentityDto"][];
         };
         SettingsPatch: {
             density: null | string;
@@ -1017,6 +1029,7 @@ export interface components {
             trustImagesFrom?: null | string;
             untrustImagesFrom?: null | string;
             signatures?: null | components["schemas"]["SignatureInput"][];
+            identities?: null | components["schemas"]["IdentityInput"][];
         };
         SignatureDto: {
             id: string;

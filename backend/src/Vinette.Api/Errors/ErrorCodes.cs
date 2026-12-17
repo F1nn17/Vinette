@@ -64,6 +64,9 @@ public static class ErrorCodes
     /// <summary>The service that keeps the passwords could not be reached; nothing was changed (503).</summary>
     public const string PasswordChangeUnavailable = "password_change_unavailable";
 
+    /// <summary>The address «From» is not one the user may send from: not the mailbox and not one of the saved addresses, or its domain is not allowed (400).</summary>
+    public const string IdentityNotAllowed = "identity_not_allowed";
+
     /// <summary>Prefix of the ProblemDetails "type" URI.</summary>
     public const string TypePrefix = "urn:vinette:error:";
 

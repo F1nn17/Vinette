@@ -16,6 +16,11 @@ public enum ListDensity
 /// <param name="Text">The text of the signature; line breaks are kept.</param>
 public sealed record Signature(string Id, string Name, string Text);
 
+/// <summary>An address the user may send from besides the mailbox itself (an alias), with the name shown beside it.</summary>
+/// <param name="Address">The address (as written; compared without regard to case).</param>
+/// <param name="Name">The name shown with the address ("Anna Smith"); may be empty.</param>
+public sealed record Identity(string Address, string Name);
+
 /// <summary>
 /// What a user chose in the interface and what does not belong in the mailbox itself: list density, language, colors of
 /// labels. One document per mailbox. New settings are added as new properties with a default, so documents written by an
@@ -44,6 +49,12 @@ public sealed record UserSettings
     /// <summary>The longest text of a signature, in UTF-16 units.</summary>
     public const int MaxSignatureTextLength = 2000;
 
+    /// <summary>The most addresses «From» a user can add.</summary>
+    public const int MaxIdentities = 10;
+
+    /// <summary>The longest name shown with an address «From», in UTF-16 units.</summary>
+    public const int MaxIdentityNameLength = 100;
+
     /// <summary>The longest label name or color, in UTF-16 units.</summary>
     public const int MaxTextLength = 64;
 
@@ -70,6 +81,9 @@ public sealed record UserSettings
 
     /// <summary>The id of the signature put under new messages unless another is chosen; null if none is.</summary>
     public string? DefaultSignatureId { get; init; }
+
+    /// <summary>The addresses the user may send from besides the mailbox itself, in the order they are listed.</summary>
+    public IReadOnlyList<Identity> Identities { get; init; } = [];
 
     /// <summary>The chosen color of a label (a key of <see cref="LabelPalette"/>), or null if it has none; the name is compared without regard to case.</summary>
     public string? ColorOf(string label) =>
@@ -182,6 +196,18 @@ public sealed record UserSettings
         {
             problem = "Two signatures have the same id.";
         }
+        else if (Identities.Count > MaxIdentities)
+        {
+            problem = $"At most {MaxIdentities} sender addresses can be added.";
+        }
+        else if (Identities.Any(i => !IsAddress(i.Address) || i.Name.Length > MaxIdentityNameLength || i.Name.Any(char.IsControl)))
+        {
+            problem = $"A sender address must be an address (name@domain) without spaces; its name can have at most {MaxIdentityNameLength} characters, without control characters.";
+        }
+        else if (Identities.Select(i => i.Address).Distinct(StringComparer.OrdinalIgnoreCase).Count() != Identities.Count)
+        {
+            problem = "The same sender address is listed twice.";
+        }
         else if (DefaultSignatureId is { } chosen && !Signatures.Any(g => g.Id == chosen))
         {
             problem = "The default signature is not among the signatures.";
@@ -189,6 +215,13 @@ public sealed record UserSettings
 
         return problem is null;
     }
+
+    /// <summary>A plain address: one @ with something on each side, at most 254 characters, no spaces, control characters, quotes or angle brackets.</summary>
+    public static bool IsAddress(string? address) =>
+        address is { Length: > 2 and <= 254 }
+        && address.Count(c => c == '@') == 1
+        && address[0] != '@' && address[^1] != '@'
+        && !address.Any(c => char.IsWhiteSpace(c) || char.IsControl(c) || c is '<' or '>' or '"' or ',' or ';' or '(' or ')' or '\\');
 
     private static bool IsText(string text) =>
         text.Length is > 0 and <= MaxTextLength && !text.Any(char.IsControl) && text.Trim().Length > 0;

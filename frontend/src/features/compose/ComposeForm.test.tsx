@@ -8,9 +8,11 @@ import { ComposeForm } from './ComposeForm';
 function Harness({
   initial = EMPTY_COMPOSE,
   onChange,
+  senders,
 }: {
   initial?: ComposeValues;
   onChange?: (v: ComposeValues) => void;
+  senders?: { address: string; name: string }[];
 }) {
   const [values, setValues] = useState(initial);
   const [client] = useState(() => new QueryClient());
@@ -18,6 +20,7 @@ function Harness({
     <QueryClientProvider client={client}>
       <ComposeForm
         address="user@example.com"
+        senders={senders}
         values={values}
         onChange={(v) => {
           setValues(v);
@@ -105,5 +108,29 @@ describe('ComposeForm', () => {
     await userEvent.type(screen.getByLabelText('Тема'), 'x{Enter}');
 
     expect(screen.getByLabelText('Тема')).toHaveValue('x');
+  });
+});
+
+describe('ComposeForm: the sender (VIN-209)', () => {
+  it('offers the saved addresses and puts the chosen one in the values', async () => {
+    const changes: ComposeValues[] = [];
+    render(
+      <Harness
+        senders={[{ address: 'sales@example.com', name: 'Отдел продаж' }]}
+        onChange={(v) => changes.push(v)}
+      />,
+    );
+
+    await userEvent.selectOptions(screen.getByLabelText('От'), 'sales@example.com');
+    expect(changes.at(-1)?.from).toBe('sales@example.com');
+
+    await userEvent.selectOptions(screen.getByLabelText('От'), 'user@example.com');
+    expect(changes.at(-1)?.from).toBe('');
+  });
+
+  it('keeps an address of an old draft in the list even if it is no longer saved', () => {
+    render(<Harness initial={{ ...EMPTY_COMPOSE, from: 'gone@example.com' }} />);
+
+    expect(screen.getByLabelText('От')).toHaveValue('gone@example.com');
   });
 });

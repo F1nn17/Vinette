@@ -7,11 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.1.6] - 2026-12-16
-
 ### Added
 - Users can change the password of their mailbox in Settings (`PasswordChange:Enabled`, off by default; not in the sign-in-through-the-organization mode). Vinette asks a small service of the administrator over https (`PasswordChange:Url`, `PasswordChange:Secret`) to make the change, because where passwords live (a file, SQL, LDAP) is the administrator's choice; samples in `docs/password-change.md`, decision in ADR-0022. The old password is asked again (a wrong one counts like at sign-in), then every other session of the mailbox ends, scheduled messages go back to Drafts and this browser stays signed in with the new password. `auth.password_change` is recorded in the audit log without passwords.
 - `Branding:Headline` (Helm `branding.headline`): the big heading on the dark panel of the sign-in screen can be set by the organization, like the line under it (`Branding:Tagline`). Empty keeps the built-in text.
+- Addresses «From»: in Settings a user can add other addresses to send from (a shared address of the team, an alias) with the name shown beside each. The editor's "From" row offers them, an answer to a message that was written to such an address comes from it, and a draft or a scheduled message keeps the choice. The server accepts only the mailbox itself and saved addresses on the domain of the mailbox or on `Identities:AllowedDomains` (else 400 `identity_not_allowed`); whether the mail server lets the mailbox send as that address stays its decision (Postfix `smtpd_sender_login_maps`). API: `identities` in `/settings`, `fromAddress` in send, draft and schedule.
+
+### Changed
+- The line "Your password is not saved in the browser." under the "Sign in" button is gone.
+
+### Fixed
+- The body of an open message was shown in a strip a few hundred pixels tall with an empty space under it (the frame took a percentage of a height that was not defined); it now fills the room of the reading pane, at least 55% of the window, and scrolls inside if the message is longer.
+
+## [0.1.6] - 2026-12-16
+
+### Added
 - `docs/pilot-checklist.md`: what an administrator sets and checks before a pilot (the settings that depend on the mail server and the network, with how to check each), and `deploy/helm/values-pilot.example.yaml`, an example of Helm values for it that CI keeps valid.
 - A browser that has signed in to a mailbox before carries a cookie `__Host-vinette_device` (180 days, encrypted with the application keys, signs nobody in). Its owner is let past the lock that wrong passwords from many addresses put on the mailbox as a whole, so strangers can no longer keep the owner out by guessing; the locks of the address and of the pair of address and mailbox still apply to everyone.
 - `Imap:CaseSensitiveLogins` (off by default), `allowedHosts` and `senderCheck.trustedAuthservIds` in the Helm chart, and start-up warnings for an empty `SenderCheck:TrustedAuthservIds` and for `AllowedHosts: *`.
@@ -23,7 +32,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Audit log (`Audit:Enabled`, `Audit:Path`): a separate record of who signed in (password or SSO, with refusals and throttling), signed out, sent or scheduled a message, cancelled a scheduled one, deleted a message for good and changed which settings. It goes to the application log under the category `Vinette.Audit` and, with `Audit:Path`, to one JSON line per event in a file per day that a log shipper can read. Passwords, tokens, subjects, message text, recipient addresses and setting values are never recorded. See `docs/adr/0020-audit-log.md`.
 
 ### Changed
-- The line "Your password is not saved in the browser." under the "Sign in" button is gone.
 - "Sign out everywhere" now puts the messages that wait to be sent later back among the drafts (nothing goes out afterwards in the name of the mailbox, nothing is lost); one that is being sent at that moment cannot be taken back and goes. The audit event `auth.logout_all` carries `scheduledReturned`.
 - `Scheduling:MaxBytesPerMailbox` (default 256 MiB): the scheduled messages of one mailbox, with their attachments, may not be larger together than this; past it the answer is the same as for too many (`too_many_scheduled`).
 - Mail can no longer hide or move a link by style: `opacity`, `visibility` and negative `margin` and `text-indent` are removed from mail styles (only a mail that hid its preheader text by `opacity` will now show it).
@@ -35,7 +43,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - With `Shared:Store=Redis`, `Imap:MaxConnections` and `Imap:MaxIdleConnections` are shared by all instances. If you raised them per instance before, raise them to the total you want.
 
 ### Fixed
-- The body of an open message was shown in a strip a few hundred pixels tall with an empty space under it (the frame took a percentage of a height that was not defined); it now fills the room of the reading pane, at least 55% of the window, and scrolls inside if the message is longer.
 - The check that turns away deeply nested HTML before the parser walks it was off by up to a third on exotic markup (end tags that close nothing outside a table cell, `<p>` before `<table>` in a mail without a doctype); it is now tested against the real parser on random markup, so a mail whose real nesting is twice the limit is always refused.
 - A message of thousands of nested `<div/>` (a parser ignores the slash), of unpaired end tags or of formatting elements closed out of order made the reader work for minutes; nesting is now counted the way a parser builds the tree, a message of that kind is refused at once, and at most as many messages as the machine has cores are prepared at a time (a request that gives up leaves its worker, and its place, until the work has really ended). Found in the HAI-1154 review.
 - `/metrics/` and `/metrics/x` answered without the token (only `/metrics` was checked).

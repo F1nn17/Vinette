@@ -6,6 +6,7 @@ import { Chip, IconButton, Select } from '@/shared/ui';
 import { LANGUAGES } from '@/shared/i18n/language';
 import { useSettings, useUntrustImageSender, useUpdateSettings, type ListDensity } from './api';
 import { useCanChangePassword } from '@/features/auth';
+import { IdentitiesEditor } from './IdentitiesEditor';
 import { PasswordCard } from './PasswordCard';
 import { SignaturesEditor } from './SignaturesEditor';
 
@@ -115,6 +116,14 @@ export function SettingsScreen() {
         hint={t('settings.signatures.hint')}
       >
         <SignaturesEditor />
+      </Section>
+
+      <Section
+        id="settings-identities"
+        title={t('identities.title')}
+        hint={t('settings.identities.hint')}
+      >
+        <IdentitiesEditor />
       </Section>
 
       <Section

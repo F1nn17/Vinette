@@ -23,6 +23,7 @@ namespace Vinette.Api.Scheduling;
 /// <param name="References">The Message-IDs of the conversation so far.</param>
 /// <param name="DraftId">The draft this message was written from: deleted once the message is in the queue.</param>
 /// <param name="RequestReceipt">Ask the recipients for a read receipt.</param>
+/// <param name="FromAddress">The address to send from: the mailbox itself (the default) or one of the addresses saved in the settings (<c>identities</c>); anything else is 400 <c>identity_not_allowed</c>.</param>
 public sealed record ScheduleRequest(
     DateTimeOffset? SendAt,
     string? FromName,
@@ -36,7 +37,8 @@ public sealed record ScheduleRequest(
     string? InReplyTo,
     IReadOnlyList<string>? References,
     string? DraftId,
-    bool RequestReceipt = false);
+    bool RequestReceipt = false,
+    string? FromAddress = null);
 
 /// <summary>A message that is sent later.</summary>
 /// <param name="Id">The id, for cancelling it.</param>
@@ -116,6 +118,8 @@ public static class ScheduleEndpoints
         ISendLimiter limiter,
         MailboxGate gate,
         Vinette.Api.Audit.IAuditLog audit,
+        Vinette.Core.Settings.IUserSettingsStore settings,
+        Microsoft.Extensions.Options.IOptions<Vinette.Api.Configuration.IdentityOptions> identities,
         ILoggerFactory loggers,
         CancellationToken cancellationToken)
     {
@@ -136,6 +140,11 @@ public static class ScheduleEndpoints
         }
 
         var credentials = http.GetMailCredentials(sessions);
+        var from = await SendEndpoints.ResolveFromAsync(request.FromAddress, credentials, settings, identities.Value, cancellationToken);
+        if (from is null)
+        {
+            return SendEndpoints.NotAllowedSender();
+        }
 
         // The same order as when sending now: one at a time per mailbox, the limit before the files are read.
         using var turn = await gate.EnterAsync(SendEndpoints.TurnKey(credentials.Address), cancellationToken);
@@ -156,10 +165,11 @@ public static class ScheduleEndpoints
         }
 
         var message = SendEndpoints.ToMessage(
-            new SendRequest(request.FromName, request.To, request.Cc, request.Bcc, request.Subject, request.Text, request.Html, request.AttachmentIds, request.InReplyTo, request.References, request.DraftId, request.RequestReceipt),
+            new SendRequest(request.FromName, request.To, request.Cc, request.Bcc, request.Subject, request.Text, request.Html, request.AttachmentIds, request.InReplyTo, request.References, request.DraftId, request.RequestReceipt, from),
             credentials,
             files,
-            html);
+            html,
+            from);
 
         // A message put off counts when it is put off (the user is told at once), not when its time comes: the same limits as for sending now.
         if (await limiter.TryAcquireAsync(credentials.Address, SendEndpoints.SendRecipients(message), cancellationToken) is { } wait)

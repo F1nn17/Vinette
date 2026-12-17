@@ -18,13 +18,24 @@ public sealed record SignatureDto(string Id, string Name, string Text, bool Defa
 /// <param name="Default">Makes it the signature for new messages; if several say so, the first counts.</param>
 public sealed record SignatureInput(string? Id, string? Name, string? Text, bool Default = false);
 
+/// <summary>An address «From» as the client sees it.</summary>
+/// <param name="Address">The address.</param>
+/// <param name="Name">The name shown with it; may be empty.</param>
+public sealed record IdentityDto(string Address, string Name);
+
+/// <summary>An address «From» as the client sends it.</summary>
+/// <param name="Address">The address; it must be on the domain of the mailbox or on an allowed one.</param>
+/// <param name="Name">The name shown with it.</param>
+public sealed record IdentityInput(string? Address, string? Name);
+
 /// <summary>What the user has chosen in the interface.</summary>
 /// <param name="Density"><c>comfortable</c> (a row has the preview) or <c>compact</c> (without it).</param>
 /// <param name="Language">The interface language ("ru", "en"); absent follows the browser.</param>
 /// <param name="LabelColors">The color of each label by its name; a color is a key of the design's palette.</param>
 /// <param name="TrustedImageSenders">The sender addresses (lower case) whose pictures from the web are shown without asking, when the sender check says "verified".</param>
 /// <param name="Signatures">The signatures, in the order they are listed.</param>
-public sealed record SettingsDto(string Density, string? Language, IReadOnlyDictionary<string, string> LabelColors, IReadOnlyList<string> TrustedImageSenders, IReadOnlyList<SignatureDto> Signatures);
+/// <param name="Identities">The addresses «From» the user added besides the mailbox itself.</param>
+public sealed record SettingsDto(string Density, string? Language, IReadOnlyDictionary<string, string> LabelColors, IReadOnlyList<string> TrustedImageSenders, IReadOnlyList<SignatureDto> Signatures, IReadOnlyList<IdentityDto> Identities);
 
 /// <summary>A change of settings: only the members that are present are changed.</summary>
 /// <param name="Density"><c>comfortable</c> or <c>compact</c>.</param>
@@ -33,13 +44,15 @@ public sealed record SettingsDto(string Density, string? Language, IReadOnlyDict
 /// <param name="TrustImagesFrom">An address to add to the senders whose pictures are shown without asking.</param>
 /// <param name="UntrustImagesFrom">An address to remove from them.</param>
 /// <param name="Signatures">Replaces all signatures (send the whole list, the ones to keep with their ids); the one marked <c>default</c> becomes the default, none marked means no default.</param>
+/// <param name="Identities">Replaces all addresses «From» (the whole list); each must be on the domain of the mailbox or an allowed one, else 400 <c>identity_not_allowed</c>.</param>
 public sealed record SettingsPatch(
     string? Density,
     string? Language,
     Dictionary<string, string>? LabelColors,
     string? TrustImagesFrom = null,
     string? UntrustImagesFrom = null,
-    List<SignatureInput>? Signatures = null);
+    List<SignatureInput>? Signatures = null,
+    List<IdentityInput>? Identities = null);
 
 public static class SettingsEndpoints
 {
@@ -62,7 +75,7 @@ public static class SettingsEndpoints
     private static async Task<IResult> GetAsync(ClaimsPrincipal user, IUserSettingsStore store, CancellationToken cancellationToken) =>
         Results.Ok(ToDto(await store.GetAsync(user.Identity!.Name!, cancellationToken)));
 
-    private static async Task<IResult> PatchAsync(SettingsPatch? patch, HttpContext http, ClaimsPrincipal user, IUserSettingsStore store, Vinette.Api.Audit.IAuditLog audit, CancellationToken cancellationToken)
+    private static async Task<IResult> PatchAsync(SettingsPatch? patch, HttpContext http, ClaimsPrincipal user, IUserSettingsStore store, Vinette.Api.Audit.IAuditLog audit, Microsoft.Extensions.Options.IOptions<Vinette.Api.Configuration.IdentityOptions> identityOptions, CancellationToken cancellationToken)
     {
         if (patch is null)
         {
@@ -89,6 +102,31 @@ public static class SettingsEndpoints
             return Bad("An address to trust or to stop trusting must not be empty.");
         }
 
+        List<Identity>? identities = null;
+        if (patch.Identities is not null)
+        {
+            identities = [];
+            foreach (var input in patch.Identities)
+            {
+                var address = (input.Address ?? string.Empty).Trim();
+                if (!UserSettings.IsAddress(address))
+                {
+                    return Bad("A sender address must be an address (name@domain) without spaces.");
+                }
+
+                if (!SenderIdentity.DomainAllowed(address, user.Identity!.Name!, identityOptions.Value))
+                {
+                    return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "This address is on a domain you may not send from.", extensions: new Dictionary<string, object?> { ["code"] = ErrorCodes.IdentityNotAllowed });
+                }
+
+                // The mailbox itself is always there: it is not kept in the list.
+                if (!string.Equals(address, user.Identity.Name, StringComparison.OrdinalIgnoreCase))
+                {
+                    identities.Add(new Identity(address, (input.Name ?? string.Empty).Trim()));
+                }
+            }
+        }
+
         try
         {
             var saved = await store.UpdateAsync(
@@ -104,6 +142,11 @@ public static class SettingsEndpoints
                     if (patch.Signatures is not null)
                     {
                         changed = WithSignatures(changed, patch.Signatures);
+                    }
+
+                    if (identities is not null)
+                    {
+                        changed = changed with { Identities = identities };
                     }
 
                     if (patch.UntrustImagesFrom is not null)
@@ -122,6 +165,7 @@ public static class SettingsEndpoints
             if (patch.TrustImagesFrom is not null) { fields.Add("trustImagesFrom"); }
             if (patch.UntrustImagesFrom is not null) { fields.Add("untrustImagesFrom"); }
             if (patch.Signatures is not null) { fields.Add("signatures"); }
+            if (patch.Identities is not null) { fields.Add("identities"); }
 
             audit.Record(new Vinette.Api.Audit.AuditEvent("settings.change", "succeeded", user.Identity!.Name, http.Connection.RemoteIpAddress?.ToString(), new Dictionary<string, string> { ["fields"] = string.Join(',', fields) }));
             return Results.Ok(ToDto(saved));
@@ -168,7 +212,8 @@ public static class SettingsEndpoints
         settings.Language,
         settings.LabelColors,
         settings.TrustedImageSenders,
-        [.. settings.Signatures.Select(g => new SignatureDto(g.Id, g.Name, g.Text, g.Id == settings.DefaultSignatureId))]);
+        [.. settings.Signatures.Select(g => new SignatureDto(g.Id, g.Name, g.Text, g.Id == settings.DefaultSignatureId))],
+        [.. settings.Identities.Select(i => new IdentityDto(i.Address, i.Name))]);
 
     private static IResult Bad(string title) =>
         Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: title, extensions: new Dictionary<string, object?> { ["code"] = ErrorCodes.BadRequest });

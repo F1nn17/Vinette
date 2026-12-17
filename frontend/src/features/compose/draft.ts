@@ -45,6 +45,7 @@ export function buildDraftContent(
   if (empty) return null;
   return {
     fromName: null,
+    ...(values.from ? { fromAddress: values.from } : {}),
     to: addresses(values.to),
     cc: addresses(values.cc),
     bcc: addresses(values.bcc),

@@ -2,6 +2,7 @@ import type { TFunction } from 'i18next';
 import {
   bodyFor,
   recipientsFor,
+  senderFor,
   startOf,
   subjectFor,
   threadFor,
@@ -200,5 +201,31 @@ describe('withTypedText', () => {
     const start = startOf(quote(), 'reply', me, t, 'en');
 
     expect(withTypedText(start, '  \n ')).toBe(start);
+  });
+});
+
+describe('answering from an address of the user (VIN-209)', () => {
+  const sales = 'sales@vinette.test';
+
+  it('answers from the address the message was written to, and not to oneself', () => {
+    const q = quote({
+      to: [
+        { name: '', address: 'Sales@Vinette.test' },
+        { name: '', address: me },
+      ],
+    });
+
+    expect(senderFor(q, me, [sales])).toBe(sales);
+    expect(recipientsFor(q, 'replyAll', me, [sales]).cc).toEqual([
+      { name: '', address: 'carol@example.org' },
+    ]);
+    expect(startOf(q, 'reply', me, t, 'ru', [sales]).values.from).toBe(sales);
+  });
+
+  it('stays with the mailbox when the message was not written to an alias, and a forward is never changed', () => {
+    expect(senderFor(quote(), me, [sales])).toBe('');
+    expect('from' in startOf(quote(), 'reply', me, t, 'ru', [sales]).values).toBe(false);
+    const q = quote({ to: [{ name: '', address: sales }] });
+    expect('from' in startOf(q, 'forward', me, t, 'ru', [sales]).values).toBe(false);
   });
 });

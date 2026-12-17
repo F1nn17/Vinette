@@ -69,3 +69,13 @@ describe('startOfDraft', () => {
     expect(body.html).toBe('<p>&lt;script&gt;alert(1)&lt;/script&gt;</p>');
   });
 });
+
+describe('startOfDraft: the sender (VIN-209)', () => {
+  it('keeps the address of an alias, and leaves the mailbox itself as the default', () => {
+    const alias = draft({ from: { name: '', address: 'sales@vinette.test' } });
+
+    expect(startOfDraft(alias, 'me@vinette.test').values.from).toBe('sales@vinette.test');
+    expect(startOfDraft(draft(), 'ME@vinette.test').values).not.toHaveProperty('from');
+    expect(startOfDraft(alias).values).not.toHaveProperty('from');
+  });
+});
