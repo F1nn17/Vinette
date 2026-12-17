@@ -39,6 +39,18 @@ public static class MailServices
             var smtp = provider.GetRequiredService<IOptions<SmtpOptions>>().Value;
             return new SmtpMailSender(new SmtpConnectionSettings(smtp.Host, smtp.Port, smtp.Security, smtp.Timeout, smtp.AllowInvalidCertificate));
         });
+        services.AddSingleton<Vinette.Core.Filters.IMailFilters>(provider =>
+        {
+            var filters = provider.GetRequiredService<IOptions<FiltersOptions>>().Value;
+            if (!filters.Enabled)
+            {
+                return new ManageSieveFilters(null);
+            }
+
+            var imap = provider.GetRequiredService<IOptions<ImapOptions>>().Value;
+            var host = string.IsNullOrWhiteSpace(filters.Host) ? imap.Host : filters.Host;
+            return new ManageSieveFilters(new ManageSieveSettings(host, filters.Port, filters.Security, filters.Timeout, filters.AllowInvalidCertificate));
+        });
         services.AddSingleton<IMailboxWatcher>(provider =>
         {
             var imap = provider.GetRequiredService<IOptions<ImapOptions>>().Value;

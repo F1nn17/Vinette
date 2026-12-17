@@ -71,6 +71,15 @@ submission inet n - n - - smtpd
 - Размер письма: у сервера свой предел (`message_size_limit` в Postfix). Вложения растут примерно на треть при отправке; держите `Attachments:MaxTotalBytes` ниже предела сервера, делённого на 1,4.
 - Тот же сертификат, та же проверка: `Smtp:Security` и `Smtp:AllowInvalidCertificate`, как у IMAP.
 
+## Фильтры, автоответ и пересылка (ManageSieve)
+
+Нужны, только если вы включили `Filters:Enabled` ([ADR-0024](adr/0024-filters-managesieve.md)). Правила хранятся на сервере как Sieve-скрипт ящика и выполняются при доставке, поэтому им нужен Dovecot с Pigeonhole и служба ManageSieve (порт 4190, STARTTLS, вход тем же паролем, что и IMAP). У docker-mailserver это `ENABLE_MANAGESIEVE=1` и порт 4190; у обычного Dovecot — пакет `dovecot-managesieved` и `protocols = ... sieve`.
+
+- Vinette пишет один скрипт `vinette` и делает его активным. Если в ящике уже есть активный скрипт (написанный руками или другой программой), Vinette показывает его текст и ничего не меняет; пользователь должен сначала убрать его на сервере.
+- Автоответ — расширение `vacation` (в Pigeonhole включено), период — расширения `date` и `relational`, «переместить в папку» — `fileinto`, пометки — `imap4flags`, копия — `copy`, отказ — `reject`. Если вы выключили часть расширений через `sieve_extensions`, соответствующие действия сервер не примет, и пользователь увидит «сервер не принял правила».
+- Автоответ уходит через почтовую систему сервера (`sendmail` Postfix), не через Vinette: он работает, даже когда Vinette остановлен.
+- Тестовый сервер (`make dev-mail`) уже запускает ManageSieve на `localhost:4190` с самоподписанным сертификатом: `VINETTE_Filters__Enabled=true VINETTE_Filters__Host=localhost VINETTE_Filters__AllowInvalidCertificate=true`.
+
 ## Проверка отправителей (Rspamd)
 
 Метка «Подтверждён» рядом с адресом отправителя и предупреждение «Письмо может быть не от того, за кого себя выдаёт» строятся по заголовку `Authentication-Results`, который добавляет **ваш** сервер при приёме письма (RFC 8601). Vinette верит ему, только если:

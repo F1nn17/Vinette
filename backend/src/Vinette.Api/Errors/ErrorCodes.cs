@@ -73,6 +73,24 @@ public static class ErrorCodes
     /// <summary>The address book server could not be reached or did not take the mailbox's login (503).</summary>
     public const string ContactsUnavailable = "contacts_unavailable";
 
+    /// <summary>The filters (rules, automatic answer, forwarding) are not set up on this installation, or not possible in its sign-in mode (404).</summary>
+    public const string FiltersDisabled = "filters_disabled";
+
+    /// <summary>The ManageSieve service could not be reached or did not take the mailbox's login (503).</summary>
+    public const string FiltersUnavailable = "filters_unavailable";
+
+    /// <summary>The mailbox has a script that Vinette did not write; it is not replaced (409).</summary>
+    public const string FiltersForeignScript = "filters_foreign_script";
+
+    /// <summary>The rules, the answer or the forwarding are not valid, or the mail server did not accept the script (400).</summary>
+    public const string FiltersInvalid = "filters_invalid";
+
+    /// <summary>The administrator does not allow sending mail on to other addresses (400).</summary>
+    public const string ForwardingDisabled = "forwarding_disabled";
+
+    /// <summary>The forwarding was not confirmed by the user (400).</summary>
+    public const string ForwardingNotConfirmed = "forwarding_not_confirmed";
+
     /// <summary>The contact was changed by someone else since the version a change started from (409).</summary>
     public const string ContactChanged = "contact_changed";
 

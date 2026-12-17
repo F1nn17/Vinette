@@ -30,8 +30,9 @@ public sealed record LogoutResponse(string ProviderLogoutUrl);
 
 /// <summary>The current user, as returned by <c>GET /api/v1/me</c>.</summary>
 /// <param name="CanChangePassword">Whether this installation lets the user change the password here (<c>PasswordChange:Enabled</c>, password sign-in).</param>
+/// <param name="CanUseFilters">Whether the filters (rules, automatic answer, forwarding) are set up and can be used in this sign-in mode (<c>Filters:Enabled</c>, password sign-in): the client shows them only then.</param>
 /// <param name="CanUseContacts">Whether the address book is set up and can be used in this sign-in mode (<c>Contacts:Enabled</c>, password sign-in): the client shows "Contacts" only then.</param>
-public sealed record MeResponse(string Address, bool CanChangePassword = false, bool CanUseContacts = false);
+public sealed record MeResponse(string Address, bool CanChangePassword = false, bool CanUseContacts = false, bool CanUseFilters = false);
 
 /// <summary>Body of <c>POST /api/v1/auth/password</c>.</summary>
 public sealed record ChangePasswordBody

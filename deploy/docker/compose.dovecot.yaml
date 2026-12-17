@@ -41,6 +41,7 @@ services:
       ENABLE_RSPAMD: "0"
       ENABLE_CLAMAV: "0"
       ENABLE_FAIL2BAN: "0"
+      ENABLE_MANAGESIEVE: "1"
       ENABLE_POSTGREY: "0"
       ENABLE_AMAVIS: "0"
       ENABLE_SPAMASSASSIN: "0"
@@ -53,6 +54,7 @@ services:
       - "127.0.0.1:3465:465"   # SMTPS
       - "127.0.0.1:3587:587"   # submission (STARTTLS)
       - "127.0.0.1:3993:993"   # IMAPS
+      - "127.0.0.1:4190:4190"  # ManageSieve (STARTTLS): the filters of a mailbox
     volumes:
       - dev-mail-ssl:/etc/dev-mail-ssl:ro
       - ./dev-mail/postfix-accounts.cf:/tmp/docker-mailserver/postfix-accounts.cf:ro
