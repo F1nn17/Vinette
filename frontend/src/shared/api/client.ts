@@ -139,11 +139,19 @@ export async function apiRequest<T>(
   return settle<T>(response, path, changesState);
 }
 
+/** The calls of signing in: a 401 there means a wrong password or code (or a sign-in step that ran out), not a session that ended. */
+const SIGN_IN_PATHS = new Set([
+  '/api/v1/auth/login',
+  '/api/v1/auth/2fa/verify',
+  '/api/v1/auth/2fa/passkey/options',
+  '/api/v1/auth/2fa/passkey/verify',
+]);
+
 /** Turns the answer into the result, or into the `ApiError` it carries (and tells the handlers what the error means for the whole app). */
 async function settle<T>(response: Response, path: string, changesState: boolean): Promise<T> {
   if (!response.ok) {
     const error = await toApiError(response);
-    if (response.status === 401 && path !== '/api/v1/auth/login') unauthorizedHandler?.(error.code);
+    if (response.status === 401 && !SIGN_IN_PATHS.has(path)) unauthorizedHandler?.(error.code);
     if (response.status === 409 && error.code === 'uid_validity_changed') mailOutdatedHandler?.();
     throw error;
   }

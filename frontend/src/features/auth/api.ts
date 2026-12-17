@@ -22,7 +22,21 @@ export async function fetchMe(signal?: AbortSignal): Promise<Me | null> {
   }
 }
 
-export const login = (body: LoginBody) => apiPost<Me>('/api/v1/auth/login', body);
+/** The answer to signing in: the mailbox, or `secondFactorRequired` when the password was right and a second step comes next. */
+export type LoginResult = components['schemas']['LoginResponse'];
+
+export const login = (body: LoginBody) => apiPost<LoginResult>('/api/v1/auth/login', body);
+
+/** The second step of signing in with a code of the authenticator app, or a recovery code. */
+export const verifySecondFactorCode = (code: string) =>
+  apiPost<LoginResult>('/api/v1/auth/2fa/verify', { code });
+
+/** The options the browser signs in with a passkey by, and the ticket that goes back with its answer. */
+export const fetchPasskeySignInOptions = () =>
+  apiPost<components['schemas']['PasskeyOptionsResponse']>('/api/v1/auth/2fa/passkey/options');
+
+export const verifySecondFactorPasskey = (ticket: string, response: unknown) =>
+  apiPost<LoginResult>('/api/v1/auth/2fa/passkey/verify', { ticket, response });
 
 export type LogoutResult = components['schemas']['LogoutResponse'] | undefined;
 

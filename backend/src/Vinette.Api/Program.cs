@@ -14,6 +14,7 @@ using Vinette.Api.Security;
 using Vinette.Api.Sessions;
 using Vinette.Api.Settings;
 using Vinette.Api.Spa;
+using Vinette.Api.TwoFactor;
 
 // Container HEALTHCHECK: chiseled images ship no curl, so the app probes itself.
 if (args.Contains("--healthcheck"))
@@ -54,6 +55,7 @@ builder.Services.AddVinetteMetrics(builder.Configuration);
 builder.Services.AddVinetteTracing(builder.Configuration);
 builder.Services.AddVinetteSessions();
 builder.Services.AddVinetteSettings();
+builder.Services.AddVinetteTwoFactor();
 builder.Services.AddVinetteAttachments();
 builder.Services.AddVinetteScheduling();
 builder.Services.AddVinetteAuthentication(builder.Configuration);
@@ -140,6 +142,7 @@ api.MapQuote();
 api.MapRecipientSuggestions();
 api.MapContacts();
 api.MapFilters();
+api.MapTwoFactor();
 app.MapHub<MailHub>("/hubs/mail");
 app.MapBranding();
 app.MapManifest();

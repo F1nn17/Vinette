@@ -23,6 +23,9 @@ export function describeApiError(error: unknown, t: Translate): string {
       case 'attachments_too_large':
       case 'too_many_attachments':
       case 'identity_not_allowed':
+      case 'two_factor_disabled':
+      case 'two_factor_unavailable':
+      case 'two_factor_conflict':
       case 'filters_disabled':
       case 'filters_unavailable':
       case 'filters_foreign_script':

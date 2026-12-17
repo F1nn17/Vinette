@@ -24,6 +24,33 @@ public sealed class SessionService(
         CancellationToken cancellationToken) =>
         AddAsync(address, protector.Protect(password), SessionSecretKind.Password, rememberMe, clientIp, cancellationToken);
 
+    /// <summary>A sign-in that has passed the password and waits for the second factor: it opens nothing (<see cref="GetValidAsync"/> and <see cref="PeekAsync"/> do not see it).</summary>
+    public Task<Session> CreatePendingAsync(string address, string password, bool rememberMe, string? clientIp, CancellationToken cancellationToken) =>
+        AddAsync(address, protector.Protect(password), SessionSecretKind.PasswordAwaitingSecondFactor, rememberMe, clientIp, cancellationToken);
+
+    /// <summary>The sign-in that waits for its second factor, for the cookie value; null when there is none, or it has run out.</summary>
+    public async Task<Session?> PeekPendingAsync(string? sessionId, CancellationToken cancellationToken)
+    {
+        if (!SessionId.IsWellFormed(sessionId))
+        {
+            return null;
+        }
+
+        var session = await store.GetAsync(sessionId!, cancellationToken);
+        if (session is not { Kind: SessionSecretKind.PasswordAwaitingSecondFactor })
+        {
+            return null;
+        }
+
+        if (IsExpired(session, time.GetUtcNow()))
+        {
+            await store.RemoveAsync(session.Id, cancellationToken);
+            return null;
+        }
+
+        return session;
+    }
+
     /// <summary>A session of the SSO mode: it keeps the tokens of the identity provider (encrypted) in place of a password.</summary>
     public Task<Session> CreateAsync(
         string address,
@@ -65,7 +92,7 @@ public sealed class SessionService(
         }
 
         var session = await store.GetAsync(sessionId!, cancellationToken);
-        if (session is null)
+        if (session is null or { Kind: SessionSecretKind.PasswordAwaitingSecondFactor })
         {
             return null;
         }
@@ -93,7 +120,7 @@ public sealed class SessionService(
         }
 
         var session = await store.GetAsync(sessionId, cancellationToken);
-        return session is null || IsExpired(session, time.GetUtcNow()) ? null : session;
+        return session is null || session.Kind == SessionSecretKind.PasswordAwaitingSecondFactor || IsExpired(session, time.GetUtcNow()) ? null : session;
     }
 
     /// <summary>
@@ -140,7 +167,8 @@ public sealed class SessionService(
     }
 
     /// <summary>The sessions of a mailbox, in no particular order.</summary>
-    public Task<IReadOnlyList<Session>> ListAsync(string address, CancellationToken cancellationToken) => store.ListForAddressAsync(address, cancellationToken);
+    public async Task<IReadOnlyList<Session>> ListAsync(string address, CancellationToken cancellationToken) =>
+        [.. (await store.ListForAddressAsync(address, cancellationToken)).Where(s => s.Kind != SessionSecretKind.PasswordAwaitingSecondFactor)];
 
     /// <summary>
     /// Ends the sessions of a mailbox that <paramref name="select"/> picks and returns their ids (so that their mail connections can be let go).
@@ -195,6 +223,11 @@ public sealed class SessionService(
 
     internal bool IsExpired(Session session, DateTimeOffset now)
     {
+        if (session.Kind == SessionSecretKind.PasswordAwaitingSecondFactor)
+        {
+            return now - session.CreatedAt > TwoFactor.TwoFactorTickets.Lifetime;
+        }
+
         var settings = options.Value;
         var idleLimit = session.RememberMe ? settings.RememberMeLifetime : settings.IdleTimeout;
         var absoluteLimit = session.RememberMe ? settings.RememberMeLifetime : settings.MaxLifetime;

@@ -50,6 +50,9 @@ export default defineConfig({
             VINETTE_Filters__Host: 'localhost',
             VINETTE_Filters__Port: '4190',
             VINETTE_Filters__AllowInvalidCertificate: 'true',
+            // Passkeys: the page is opened at the Vite address (the proxy changes the Host) or at the backend's own.
+            VINETTE_TwoFactor__Origins__0: frontendUrl,
+            VINETTE_TwoFactor__Origins__1: backendUrl,
           },
           reuseExistingServer: !process.env.CI,
           timeout: 120_000,

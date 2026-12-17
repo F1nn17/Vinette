@@ -35,6 +35,32 @@
       "validation_failed": "Check that the address and password are complete and have no stray characters.",
       "network": "No connection. Check your internet connection and try again.",
       "unknown": "Could not sign in. Try again."
+    },
+    "secondStep": {
+      "lead": "The password is right. One more step to confirm it is you.",
+      "code": {
+        "label": "Code from the app",
+        "hint": "The six digits from your authenticator app."
+      },
+      "recovery": {
+        "label": "Recovery code",
+        "hint": "One of the codes you saved when you turned this on. Each works once."
+      },
+      "submit": "Confirm",
+      "submitting": "Checking…",
+      "passkey": "Sign in with a passkey",
+      "passkey_cancelled": "The passkey was not confirmed. Try again or enter a code.",
+      "passkey_unsupported": "This browser or device could not use a passkey. Enter a code.",
+      "useRecovery": "Use a recovery code",
+      "useCode": "Enter the code from the app",
+      "back": "Back",
+      "errors": {
+        "empty": "Enter the code.",
+        "second_factor_invalid": "That code did not work. Check it and try again.",
+        "expired": "The confirmation took too long. Sign in again.",
+        "two_factor_unavailable": "The sign-in cannot be confirmed right now, and nothing was opened. Try again later.",
+        "unknown": "The sign-in could not be confirmed. Try again."
+      }
     }
   },
   "mailbox": {
@@ -267,6 +293,66 @@
       "light": "Light",
       "dark": "Dark",
       "hint": "The choice is kept in this browser only. Messages are always shown on a light page, so that their own colors stay readable."
+    },
+    "twoFactor": {
+      "title": "Second step of sign-in",
+      "hint": "After the password, Vinette asks to confirm the sign-in with a code from an app or a passkey. That keeps the mailbox closed even to someone who learns the password.",
+      "password": "Your password",
+      "next": "Continue",
+      "passkey_cancelled": "The passkey was not confirmed. Try again.",
+      "passkey_unsupported": "This browser or device could not create a passkey.",
+      "authenticator": {
+        "title": "Authenticator app",
+        "hint": "An app on your phone (for example Google Authenticator, Aegis or 2FAS) shows a new six-digit code every 30 seconds.",
+        "on": "Connected.",
+        "add": "Connect an app",
+        "disable": "Turn off",
+        "disableTitle": "Turn off the app",
+        "disableBody": "Signing in goes back to the password alone, unless passkeys remain. Enter your password to confirm.",
+        "setupTitle": "Connect an app",
+        "setupIntro": "Enter your password to begin. You will then get a key for the app.",
+        "setupSteps": "Open your authenticator app, add a new account and enter this key (or open the link on your phone). Then enter the code the app shows.",
+        "key": "Key for the app",
+        "openInApp": "Open in the app",
+        "code": "Code from the app",
+        "codeHint": "Six digits. It changes every 30 seconds.",
+        "enable": "Turn on"
+      },
+      "passkeys": {
+        "title": "Passkeys",
+        "hint": "A passkey is a fingerprint, the unlock of your phone or computer, or a hardware key. It confirms the sign-in without typing a code.",
+        "add": "Add a passkey",
+        "addTitle": "New passkey",
+        "addIntro": "Give it a name so you can tell it apart in the list. The browser will then ask you to confirm.",
+        "name": "Name",
+        "nameHint": "For example \"Phone\" or \"Laptop\".",
+        "added": "Added {{date}}",
+        "lastUsed": "Used {{date}}",
+        "remove": "Remove the passkey \"{{name}}\"",
+        "removeTitle": "Remove \"{{name}}\"",
+        "removeBody": "This passkey can no longer confirm a sign-in. Enter your password to confirm.",
+        "removeConfirm": "Remove"
+      },
+      "codes": {
+        "heading": "Recovery codes",
+        "left_one": "{{count}} code left. You need them if you lose your phone or key.",
+        "left_other": "{{count}} codes left. You need them if you lose your phone or key.",
+        "make": "Make new codes",
+        "makeTitle": "New recovery codes",
+        "makeBody": "The old codes will stop working. Enter your password to confirm.",
+        "title": "Save your recovery codes",
+        "intro": "If you lose your phone or key, any one of these codes opens the mailbox, once. Write them down and keep them apart from your password. They will not be shown again.",
+        "copy": "Copy",
+        "copied": "Copied.",
+        "saved": "I have saved the codes",
+        "done": "Done"
+      },
+      "errors": {
+        "wrong_password": "The password is incorrect.",
+        "second_factor_invalid": "That did not work. Check the code and try again.",
+        "two_factor_conflict": "Connect an app or a passkey first: recovery codes stand in for them.",
+        "two_factor_unavailable": "The sign-in settings could not be changed right now, and nothing changed. Try again later."
+      }
     }
   },
   "account": {
@@ -346,7 +432,10 @@
     "filters_foreign_script": "This mailbox has filters that were set up elsewhere; they cannot be changed here.",
     "filters_invalid": "The mail system did not accept these settings. Check the rules, the text and the dates and try again.",
     "forwarding_disabled": "Your administrator does not allow forwarding mail to other addresses.",
-    "forwarding_not_confirmed": "Confirm that your mail is to be forwarded, then save again."
+    "forwarding_not_confirmed": "Confirm that your mail is to be forwarded, then save again.",
+    "two_factor_disabled": "The second step of sign-in cannot be turned on here.",
+    "two_factor_unavailable": "The sign-in settings are not available right now. Try again later.",
+    "two_factor_conflict": "Connect an app or a passkey first."
   },
   "folders": {
     "inbox": "Inbox",
