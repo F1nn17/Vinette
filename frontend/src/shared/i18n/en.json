@@ -730,7 +730,10 @@
       "remove": "Delete rule {{name}}",
       "removeTitle": "Delete the rule “{{name}}”?",
       "removeBody": "Mail will no longer be sorted by this rule. Mail that is already sorted stays where it is.",
-      "removeConfirm": "Delete rule"
+      "removeConfirm": "Delete rule",
+      "passwordTitle": "Confirm with your password",
+      "passwordBody": "This rule sends copies of mail to an address that mail has not been sent to before. The rule keeps working after the password is changed, so it needs the password of the mailbox.",
+      "passwordConfirm": "Save the rule"
     },
     "rule": {
       "newTitle": "New rule",
@@ -799,6 +802,15 @@
       "title": "Filters set up elsewhere",
       "hint": "This mailbox already has its own set of filters (“{{name}}”) that was not made here. It is shown below and works as before; it cannot be changed from here. To use rules from here, ask your administrator to switch it off.",
       "script": "The filters of this mailbox"
+    },
+    "password": {
+      "label": "Your password",
+      "hint": "Forwarding keeps working after the password is changed, so it can be turned on only with the password.",
+      "wrong": "The password is incorrect."
+    },
+    "notice": {
+      "body": "Your mail is sent on to {{address}}. This goes on after a password change and after a second step is turned on. If this address is not yours, turn it off.",
+      "off": "Turn forwarding off"
     }
   }
 }

@@ -23,6 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The hint of the second step in Settings now says that it protects signing in to Vinette and that mail programs connected to the mail directly do not ask for it. The administrator guide, the pilot checklist and the threat model explain how to close that gap (close the ports, separate passwords for mail programs, or accept it), tell how to check that Postfix refuses a foreign sender, and the Helm guide lists the ports (ManageSieve 4190, CardDAV, password service) to add to `networkPolicy.extraPorts` when egress is restricted.
 - The line "Your password is not saved in the browser." under the "Sign in" button is gone.
 
+### Security
+- Turning on the forwarding of mail, changing its address, or saving a rule "send a copy to" with a new address now asks for the password of the mailbox (a wrong one counts like a wrong password at sign-in). Turning it off needs none. After the password is changed or a second step is turned on, Settings show where the mail is sent on to and offer to turn it off. The audit log records the domain of the address (and whether it is outside the domain of the mailbox), never the address.
+
 ### Fixed
 - Second step of sign-in: a secret of the authenticator app that cannot be decrypted (the encryption keys were changed or lost) now ends the sign-in with the "cannot be completed now" answer, like a damaged document, instead of a server error. A passkey sign-in request is now good only for the sign-in it was made for, so one cannot be replayed within its five minutes.
 - When the mail server does not let a mailbox send from the chosen "From" address (Postfix `smtpd_sender_login_maps`), the message says so (`sender_rejected`: choose another address) instead of blaming a recipient. The same for a scheduled message.

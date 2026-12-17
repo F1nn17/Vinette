@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '@/shared/api/client';
 import { describeApiError, type Translate } from '@/shared/api/describe-error';
+import { ForwardingNotice } from '@/features/filters/ForwardingNotice';
 import { PasskeyError, createPasskey, passkeysSupported } from '@/shared/lib/webauthn';
 import { Button, Checkbox, Dialog, IconButton, TextField } from '@/shared/ui';
 import {
@@ -351,6 +352,7 @@ export function TwoFactorCard() {
   const status = useTwoFactor();
   const actions = useTwoFactorActions();
   const [flow, setFlow] = useState<Flow | null>(null);
+  const [justTurnedOn, setJustTurnedOn] = useState(false);
   const close = () => setFlow(null);
 
   if (status.isPending) {
@@ -455,16 +457,24 @@ export function TwoFactorCard() {
         </div>
       )}
 
+      {justTurnedOn && <ForwardingNotice />}
+
       {flow?.kind === 'setupAuthenticator' && (
         <SetupAuthenticatorDialog
           onClose={close}
-          onDone={(codes) => setFlow(codes.length > 0 ? { kind: 'codes', codes } : null)}
+          onDone={(codes) => {
+            setJustTurnedOn(true);
+            setFlow(codes.length > 0 ? { kind: 'codes', codes } : null);
+          }}
         />
       )}
       {flow?.kind === 'addPasskey' && (
         <AddPasskeyDialog
           onClose={close}
-          onDone={(codes) => setFlow(codes.length > 0 ? { kind: 'codes', codes } : null)}
+          onDone={(codes) => {
+            setJustTurnedOn(true);
+            setFlow(codes.length > 0 ? { kind: 'codes', codes } : null);
+          }}
         />
       )}
       {flow?.kind === 'disableAuthenticator' && (

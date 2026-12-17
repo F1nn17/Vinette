@@ -40,12 +40,18 @@ function useSavePart<TBody>(path: string) {
   });
 }
 
-export const useSaveRules = () => useSavePart<{ rules: FilterRule[] }>('rules');
+/** `currentPassword` is asked for when the rules send mail on to an address that is new (the server asks for it too). */
+export const useSaveRules = () =>
+  useSavePart<{ rules: FilterRule[]; currentPassword?: string }>('rules');
 export const useSaveVacation = () => useSavePart<Vacation>('vacation');
 export const useSaveForwarding = () =>
-  useSavePart<{ enabled: boolean; address: string; keepCopy: boolean; confirmed: boolean }>(
-    'forwarding',
-  );
+  useSavePart<{
+    enabled: boolean;
+    address: string;
+    keepCopy: boolean;
+    confirmed: boolean;
+    currentPassword?: string;
+  }>('forwarding');
 
 /** A date field (`2026-12-20`, as the browser's date input gives it) as the instant its day begins in the user's time zone. */
 export function startOfDay(date: string): string | null {

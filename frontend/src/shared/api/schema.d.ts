@@ -1181,6 +1181,7 @@ export interface components {
         };
         FilterRulesBody: {
             rules: null | components["schemas"]["FilterRuleDto"][];
+            currentPassword?: null | string;
         };
         FiltersResponse: {
             rules: components["schemas"]["FilterRuleDto"][];
@@ -1216,6 +1217,7 @@ export interface components {
             address: null | string;
             keepCopy: boolean;
             confirmed: boolean;
+            currentPassword?: null | string;
         };
         ForwardingDto: {
             enabled: boolean;
@@ -4619,6 +4621,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Service Unavailable */
             503: {
                 headers: {
@@ -4732,6 +4743,15 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

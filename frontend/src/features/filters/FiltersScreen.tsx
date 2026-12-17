@@ -1,7 +1,8 @@
 import { ArrowDown, ArrowUp, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { describeApiError } from '@/shared/api/describe-error';
+import { ApiError } from '@/shared/api/client';
+import { describeApiError, type Translate } from '@/shared/api/describe-error';
 import { Button, Checkbox, Dialog, IconButton, TextArea, TextField } from '@/shared/ui';
 import {
   dayOf,
@@ -15,8 +16,31 @@ import {
   type FilterRule,
   type Filters,
 } from './api';
+import { PasswordConfirmDialog } from './PasswordConfirmDialog';
 import { RuleDialog } from './RuleDialog';
 import { EMPTY_RULE, summarize } from './rule-summary';
+
+/** The words for a refusal; a wrong password has its own, the rest are the common ones. */
+function failureText(error: unknown, t: Translate): string {
+  if (error instanceof ApiError && error.code === 'wrong_password') {
+    return t('filters.password.wrong');
+  }
+  return describeApiError(error, t);
+}
+
+/** Whether the new list sends mail on to an address the saved list does not (the server then asks for the password). */
+function addsForwardAddress(current: FilterRule[], next: FilterRule[]): boolean {
+  const addresses = (rules: FilterRule[]) =>
+    new Set(
+      rules.flatMap((r) =>
+        r.actions
+          .filter((a) => a.type === 'forwardCopy' && (a.value ?? '').trim() !== '')
+          .map((a) => (a.value ?? '').trim().toLowerCase()),
+      ),
+    );
+  const known = addresses(current);
+  return [...addresses(next)].some((a) => !known.has(a));
+}
 
 function Card({
   id,
@@ -50,10 +74,18 @@ function RulesCard({ filters }: { filters: Filters }) {
   const save = useSaveRules();
   const [editing, setEditing] = useState<{ index: number | null; rule: FilterRule } | null>(null);
   const [removing, setRemoving] = useState<number | null>(null);
+  const [asking, setAsking] = useState<{ next: FilterRule[]; then?: () => void } | null>(null);
   const rules = filters.rules;
 
-  const put = (next: FilterRule[], then?: () => void) =>
+  // Mail sent on to a new address outlives the session, so the server wants the password for it.
+  const put = (next: FilterRule[], then?: () => void) => {
+    if (addsForwardAddress(rules, next)) {
+      save.reset();
+      setAsking({ next, then });
+      return;
+    }
     save.mutate({ rules: next }, { onSuccess: then });
+  };
 
   const move = (index: number, by: -1 | 1) => {
     const next = [...rules];
@@ -146,7 +178,7 @@ function RulesCard({ filters }: { filters: Filters }) {
           initial={editing.rule}
           allowForwarding={filters.allowForwarding}
           saving={save.isPending}
-          error={save.isError ? describeApiError(save.error, t) : null}
+          error={save.isError && !asking ? describeApiError(save.error, t) : null}
           onClose={() => setEditing(null)}
           onSave={(rule) =>
             put(
@@ -154,6 +186,27 @@ function RulesCard({ filters }: { filters: Filters }) {
                 ? [...rules, rule]
                 : rules.map((r, i) => (i === editing.index ? rule : r)),
               () => setEditing(null),
+            )
+          }
+        />
+      )}
+      {asking && (
+        <PasswordConfirmDialog
+          title={t('filters.rules.passwordTitle')}
+          body={t('filters.rules.passwordBody')}
+          confirm={t('filters.rules.passwordConfirm')}
+          pending={save.isPending}
+          error={save.isError ? failureText(save.error, t) : null}
+          onClose={() => setAsking(null)}
+          onConfirm={(currentPassword) =>
+            save.mutate(
+              { rules: asking.next, currentPassword },
+              {
+                onSuccess: () => {
+                  setAsking(null);
+                  asking.then?.();
+                },
+              },
             )
           }
         />
@@ -332,9 +385,9 @@ function ForwardingCard({ filters }: { filters: Filters }) {
   const unchanged =
     enabled === f.enabled && address.trim() === f.address && keepCopy === f.keepCopy;
 
-  const send = (confirmed: boolean) =>
+  const send = (confirmed: boolean, currentPassword?: string) =>
     save.mutate(
-      { enabled, address: address.trim(), keepCopy, confirmed },
+      { enabled, address: address.trim(), keepCopy, confirmed, currentPassword },
       {
         onSuccess: () => {
           setDone(true);
@@ -382,7 +435,7 @@ function ForwardingCard({ filters }: { filters: Filters }) {
           />
           {save.isError && !confirming && (
             <p role="alert" className="text-secondary text-warning">
-              {describeApiError(save.error, t)}
+              {failureText(save.error, t)}
             </p>
           )}
           {done && (
@@ -403,36 +456,27 @@ function ForwardingCard({ filters }: { filters: Filters }) {
             </Button>
           </div>
           {confirming && (
-            <Dialog
-              open
-              onClose={() => setConfirming(false)}
+            <PasswordConfirmDialog
               title={t('filters.forwarding.confirmTitle')}
-              closeLabel={t('common.close')}
-            >
-              <div className="flex flex-col gap-4">
-                <p className="text-base text-text-2">
-                  {t('filters.forwarding.confirmBody', { address: address.trim() })}
-                </p>
-                <p className="text-secondary text-muted">
-                  {keepCopy
-                    ? t('filters.forwarding.confirmKeep')
-                    : t('filters.forwarding.confirmMove')}
-                </p>
-                {save.isError && (
-                  <p role="alert" className="text-secondary text-warning">
-                    {describeApiError(save.error, t)}
+              body={
+                <>
+                  <p className="text-base text-text-2">
+                    {t('filters.forwarding.confirmBody', { address: address.trim() })}
                   </p>
-                )}
-                <div className="flex justify-end gap-2">
-                  <Button variant="ghost" onClick={() => setConfirming(false)}>
-                    {t('common.cancel')}
-                  </Button>
-                  <Button disabled={save.isPending} onClick={() => send(true)}>
-                    {t('filters.forwarding.confirm')}
-                  </Button>
-                </div>
-              </div>
-            </Dialog>
+                  <p className="text-secondary text-muted">
+                    {keepCopy
+                      ? t('filters.forwarding.confirmKeep')
+                      : t('filters.forwarding.confirmMove')}
+                  </p>
+                </>
+              }
+              hint={t('filters.password.hint')}
+              confirm={t('filters.forwarding.confirm')}
+              pending={save.isPending}
+              error={save.isError ? failureText(save.error, t) : null}
+              onClose={() => setConfirming(false)}
+              onConfirm={(password) => send(true, password)}
+            />
           )}
         </>
       )}

@@ -225,7 +225,11 @@ describe('FiltersScreen: forwarding', () => {
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByText(/me@example.org/)).toBeInTheDocument();
     expect(puts).toHaveLength(0);
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Да, пересылать мою почту' }));
+    const confirm = within(dialog).getByRole('button', { name: 'Да, пересылать мою почту' });
+    // Without the password there is nothing to send.
+    expect(confirm).toBeDisabled();
+    await userEvent.type(within(dialog).getByLabelText('Ваш пароль'), 'pw');
+    await userEvent.click(confirm);
 
     await waitFor(() => expect(puts).toHaveLength(1));
     expect(puts[0]!.body).toEqual({
@@ -233,7 +237,62 @@ describe('FiltersScreen: forwarding', () => {
       address: 'me@example.org',
       keepCopy: true,
       confirmed: true,
+      currentPassword: 'pw',
     });
+  });
+
+  it('says a wrong password in words and keeps the question open', async () => {
+    refuse = { status: 400, code: 'wrong_password' };
+    open();
+    const card = (await screen.findByRole('heading', { name: 'Пересылка' })).closest('section')!;
+    await userEvent.click(
+      within(card).getByRole('checkbox', { name: 'Пересылать входящую почту' }),
+    );
+    await userEvent.type(within(card).getByLabelText('Отправлять на'), 'me@example.org');
+    await userEvent.click(within(card).getByRole('button', { name: 'Сохранить' }));
+    const dialog = screen.getByRole('dialog');
+    await userEvent.type(within(dialog).getByLabelText('Ваш пароль'), 'bad');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Да, пересылать мою почту' }));
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Пароль указан неверно.');
+  });
+
+  it('asks for the password when a rule sends mail on to a new address', async () => {
+    open();
+    await userEvent.click(await screen.findByRole('button', { name: 'Добавить правило' }));
+    const dialog = screen.getByRole('dialog');
+    await userEvent.type(within(dialog).getByLabelText('Название правила'), 'Копия');
+    await userEvent.type(within(dialog).getByLabelText('Текст'), 'invoice');
+    await userEvent.selectOptions(within(dialog).getByLabelText('Действие'), 'forwardCopy');
+    await userEvent.type(within(dialog).getByLabelText('Адрес'), 'me@example.org');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Сохранить правило' }));
+
+    // Nothing is sent until the password is given.
+    const ask = await screen.findByRole('dialog', { name: 'Подтвердите паролем' });
+    expect(puts).toHaveLength(0);
+    await userEvent.type(within(ask).getByLabelText('Ваш пароль'), 'pw');
+    await userEvent.click(within(ask).getByRole('button', { name: 'Сохранить правило' }));
+
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0]!.body.currentPassword).toBe('pw');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('does not ask for the password when no new address is sent to', async () => {
+    state = {
+      ...base(),
+      rules: [
+        rule,
+        { ...rule, name: 'Копия', actions: [{ type: 'forwardCopy', value: 'old@example.org' }] },
+      ],
+    };
+    open();
+
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Рассылка' }));
+
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0]!.body).not.toHaveProperty('currentPassword');
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('turns forwarding off without a question', async () => {

@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { accounts, signIn, signOutViaApi } from './helpers';
 
 // Filters (VIN-211, VIN-212): a rule is made, switched off and deleted; the automatic reply and the forwarding are saved (the forwarding only after the
-// confirmation) and switched off again. Bob's script on the dev mail server is left as it was found (empty).
+// confirmation and the password of the mailbox, VNT-15) and switched off again. Bob's script on the dev mail server is left as it was found (empty).
 
 test('rules, automatic reply and forwarding are made and taken back', async ({ page }) => {
   const name = `Рассылка ${Date.now()}`;
@@ -52,6 +52,11 @@ test('rules, automatic reply and forwarding are made and taken back', async ({ p
   await forwarding.getByRole('button', { name: 'Сохранить' }).click();
   const confirm = page.getByRole('dialog');
   await expect(confirm.getByText(/someone@example.org/)).toBeVisible();
+  // A wrong password does not turn it on; the right one does
+  await confirm.getByLabel('Ваш пароль').fill('not-the-password');
+  await confirm.getByRole('button', { name: 'Да, пересылать мою почту' }).click();
+  await expect(confirm.getByText('Пароль указан неверно.')).toBeVisible();
+  await confirm.getByLabel('Ваш пароль').fill(accounts.bob.password);
   await confirm.getByRole('button', { name: 'Да, пересылать мою почту' }).click();
   await expect(forwarding.getByText('Пересылка сохранена.')).toBeVisible();
   await forwarding.getByRole('checkbox', { name: 'Пересылать входящую почту' }).uncheck();

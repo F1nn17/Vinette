@@ -4,6 +4,7 @@ import { ApiError } from '@/shared/api/client';
 import { describeApiError } from '@/shared/api/describe-error';
 import { Button, TextField } from '@/shared/ui';
 import { useChangePassword } from '@/features/auth';
+import { ForwardingNotice } from '@/features/filters/ForwardingNotice';
 
 type Problem = 'repeat' | 'same' | 'empty' | null;
 
@@ -86,6 +87,7 @@ export function PasswordCard() {
           {t('settings.password.done')}
         </p>
       )}
+      {done && <ForwardingNotice />}
       <div>
         <Button type="submit" disabled={change.isPending} aria-busy={change.isPending}>
           {change.isPending ? t('settings.password.saving') : t('settings.password.submit')}
