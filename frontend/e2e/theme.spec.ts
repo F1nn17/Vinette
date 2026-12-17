@@ -1,0 +1,77 @@
+import { expect, test, type Page } from '@playwright/test';
+import { expectAccessible } from './a11y-helpers';
+import { accounts, signIn, signOutViaApi, waitForAppReady } from './helpers';
+
+// The dark theme (VIN-214): the choice in the settings, kept in this browser; "as in the system" follows the browser; every key screen passes axe
+// (AA contrast) in the dark theme; the body of a mail stays on its own light page.
+
+const dark = (page: Page) => expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+const light = (page: Page) =>
+  expect(page.locator('html')).not.toHaveAttribute('data-theme', 'dark');
+
+test.describe('theme: the choice', () => {
+  test.beforeEach(async ({ page }) => {
+    await signIn(page, accounts.bob);
+  });
+
+  test.afterEach(async ({ page }) => {
+    await signOutViaApi(page);
+  });
+
+  test('"Тёмная" applies at once, survives a reload, and "Как в системе" goes back to the browser', async ({
+    page,
+  }) => {
+    await page.goto('/settings');
+    await expect(page.getByRole('heading', { level: 1, name: 'Настройки' })).toBeVisible();
+    await light(page);
+
+    await page.getByRole('button', { name: 'Тёмная', exact: true }).click();
+    await dark(page);
+    await page.reload();
+    await waitForAppReady(page);
+    await dark(page);
+
+    await page.getByRole('button', { name: 'Как в системе', exact: true }).click();
+    await light(page);
+  });
+
+  test('a message is on a light page in the dark theme', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.goto('/mail/inbox');
+    await dark(page);
+    await page.getByRole('checkbox').first().waitFor();
+    await page.locator('a[href^="/mail/inbox/"]').first().click();
+    const frame = page.locator('iframe');
+    await expect(frame).toBeVisible();
+    const paper = await frame.evaluate((el) => (el as HTMLIFrameElement).srcdoc);
+    expect(paper).toContain('background:#ffffff');
+  });
+});
+
+test.describe('theme: accessibility in the dark theme', () => {
+  test.use({ colorScheme: 'dark' });
+
+  test('the sign-in screen', async ({ page }) => {
+    await page.goto('/login');
+    await waitForAppReady(page);
+    await dark(page);
+    await expect(page.getByRole('button', { name: 'Войти', exact: true })).toBeVisible();
+    await expectAccessible(page, 'dark: sign-in');
+  });
+
+  test('the list, the new message and the settings', async ({ page }) => {
+    await signIn(page, accounts.bob);
+    await dark(page);
+    await expect(page.getByRole('checkbox').first()).toBeVisible();
+    await expectAccessible(page, 'dark: the list');
+
+    await page.goto('/compose');
+    await expect(page.getByRole('button', { name: 'Отправить', exact: true })).toBeVisible();
+    await expectAccessible(page, 'dark: the new message');
+
+    await page.goto('/settings');
+    await expect(page.getByRole('heading', { level: 1, name: 'Настройки' })).toBeVisible();
+    await expectAccessible(page, 'dark: the settings');
+    await signOutViaApi(page);
+  });
+});

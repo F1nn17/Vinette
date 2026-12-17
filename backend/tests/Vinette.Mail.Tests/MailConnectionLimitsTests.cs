@@ -41,6 +41,16 @@ public sealed class MailConnectionLimitsTests
         public Task<LabeledMessages> ListLabeledMessagesAsync(string label, int limit, bool includePreview, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<int> DeleteMessagesPermanentlyAsync(IReadOnlyList<MessageId> ids, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<int> EmptyFolderAsync(string folder, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<string> CreateFolderAsync(string? parentPath, string name, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<string> MoveFolderAsync(string path, string? newParentPath, string newName, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task DeleteFolderAsync(string path, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task SetFolderSubscribedAsync(string path, bool subscribed, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<int> MarkFolderReadAsync(string path, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task WatchInboxAsync(Func<MailboxEvent, ValueTask> onChange, TimeSpan restartAfter, MailboxWatchState state, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<MessageId?> AppendMessageAsync(string folder, ReadOnlyMemory<byte> message, bool seen, bool draft, DateTimeOffset sentAt, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<int> RenameLabelAsync(string oldName, string? newName, CancellationToken cancellationToken) => throw new NotSupportedException();

@@ -99,6 +99,34 @@ public interface IMailSession : IAsyncDisposable
     Task<int> EmptyFolderAsync(string folder, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Makes a folder named <paramref name="name"/> inside <paramref name="parentPath"/> (the top level if null) and returns its path, built with the
+    /// server's separator. The new folder is subscribed.
+    /// </summary>
+    /// <exception cref="MailFolderNotFoundException">The parent does not exist.</exception>
+    /// <exception cref="MailFolderExistsException">There is a folder with this name there already.</exception>
+    Task<string> CreateFolderAsync(string? parentPath, string name, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Renames a folder and/or moves it inside another (<paramref name="newParentPath"/>, the top level if null); the folders inside it go with it. Returns
+    /// the new path. The ids of its messages change with the path.
+    /// </summary>
+    /// <exception cref="MailFolderNotFoundException">The folder or the new parent does not exist.</exception>
+    /// <exception cref="MailFolderExistsException">There is a folder with that name at the target.</exception>
+    Task<string> MoveFolderAsync(string path, string? newParentPath, string newName, CancellationToken cancellationToken);
+
+    /// <summary>Deletes a folder with all its messages. There is no way back: callers allow it only for folders of the user's own, without folders inside.</summary>
+    /// <exception cref="MailFolderNotFoundException">There is no such folder.</exception>
+    Task DeleteFolderAsync(string path, CancellationToken cancellationToken);
+
+    /// <summary>Subscribes to a folder (it is listed by default) or unsubscribes from it (hidden from the sidebar; its mail stays).</summary>
+    /// <exception cref="MailFolderNotFoundException">There is no such folder.</exception>
+    Task SetFolderSubscribedAsync(string path, bool subscribed, CancellationToken cancellationToken);
+
+    /// <summary>Marks every message of a folder as read and returns how many were unread.</summary>
+    /// <exception cref="MailFolderNotFoundException">There is no such folder, or it cannot hold messages.</exception>
+    Task<int> MarkFolderReadAsync(string path, CancellationToken cancellationToken);
+
+    /// <summary>
     /// The labels that messages of the inbox carry now (by the names the keywords stand for), without the system ones; the labels of messages in
     /// other folders are not found this way (the user's own list, kept in the settings, has those that were put on in Vinette).
     /// </summary>

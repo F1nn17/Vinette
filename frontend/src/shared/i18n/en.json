@@ -256,6 +256,17 @@
     },
     "identities": {
       "hint": "You can send mail from these addresses too and choose one in the message itself. Which addresses are allowed is up to your mail administrator."
+    },
+    "folders": {
+      "hint": "Make your own folders, rename and move them, hide the ones you do not need in the sidebar.",
+      "title": "Folders"
+    },
+    "theme": {
+      "title": "Theme",
+      "system": "As in the system",
+      "light": "Light",
+      "dark": "Dark",
+      "hint": "The choice is kept in this browser only. Messages are always shown on a light page, so that their own colors stay readable."
     }
   },
   "account": {
@@ -326,7 +337,10 @@
     "identity_not_allowed": "You cannot send from this address. Add it in the settings; if it cannot be added there, ask your administrator.",
     "contacts_unavailable": "The address book is not available right now. Try again later.",
     "contact_changed": "The contact was changed somewhere else. Open it again and repeat your change.",
-    "contacts_disabled": "The address book is not set up here."
+    "contacts_disabled": "The address book is not set up here.",
+    "folder_exists": "A folder with this name already exists there. Pick another name.",
+    "folder_protected": "This folder is needed for the mail to work, so it cannot be renamed, moved or deleted.",
+    "folder_has_subfolders": "There are folders inside. Move or delete them first."
   },
   "folders": {
     "inbox": "Inbox",
@@ -554,5 +568,31 @@
       "all": "Export",
       "group": "Export group"
     }
+  },
+  "folderManager": {
+    "list": "Folders",
+    "add": "New folder",
+    "hidden": "hidden",
+    "createTitle": "New folder",
+    "editTitle": "Rename or move folder",
+    "name": "Name",
+    "parent": "Inside",
+    "topLevel": "At the top level",
+    "renameNote": "The messages stay with the folder. Links to its messages that were copied earlier will stop working.",
+    "create": "Create",
+    "save": "Save",
+    "problem": {
+      "empty": "Enter a name.",
+      "characters": "The name cannot contain / \\ . * % and cannot be “INBOX”."
+    },
+    "markRead": "Mark all in {{name}} as read",
+    "hide": "Hide {{name}} from the sidebar",
+    "show": "Show {{name}} in the sidebar",
+    "edit": "Rename or move {{name}}",
+    "remove": "Delete {{name}}",
+    "deleteTitle": "Delete “{{name}}”?",
+    "deleteBody_one": "The folder and its {{count}} message will be deleted for good. This cannot be undone.",
+    "deleteBody_other": "The folder and its {{count}} messages will be deleted for good. This cannot be undone.",
+    "delete": "Delete folder"
   }
 }

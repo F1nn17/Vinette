@@ -92,3 +92,21 @@ public sealed class MailFolderNotFoundException : Exception
     {
     }
 }
+
+/// <summary>A folder with that name already exists where it is to be made or moved to.</summary>
+public sealed class MailFolderExistsException : Exception
+{
+    public MailFolderExistsException()
+    {
+    }
+
+    public MailFolderExistsException(string message)
+        : base(message)
+    {
+    }
+
+    public MailFolderExistsException(string message, Exception innerException)
+        : base(message, innerException)
+    {
+    }
+}

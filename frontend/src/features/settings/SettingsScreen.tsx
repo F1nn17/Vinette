@@ -4,8 +4,10 @@ import { useTranslation } from 'react-i18next';
 import { describeApiError } from '@/shared/api/describe-error';
 import { Chip, IconButton, Select } from '@/shared/ui';
 import { LANGUAGES } from '@/shared/i18n/language';
+import { setThemePreference, THEME_PREFERENCES, useThemePreference } from '@/shared/theme';
 import { useSettings, useUntrustImageSender, useUpdateSettings, type ListDensity } from './api';
 import { useCanChangePassword } from '@/features/auth';
+import { FoldersEditor } from '@/features/mailbox/FoldersEditor';
 import { IdentitiesEditor } from './IdentitiesEditor';
 import { PasswordCard } from './PasswordCard';
 import { SignaturesEditor } from './SignaturesEditor';
@@ -50,6 +52,7 @@ export function SettingsScreen() {
   const update = useUpdateSettings();
   const untrust = useUntrustImageSender();
   const canChangePassword = useCanChangePassword();
+  const theme = useThemePreference();
 
   if (settings.isPending) {
     return (
@@ -90,6 +93,23 @@ export function SettingsScreen() {
           </div>
           <p className="text-secondary text-muted">{t('settings.density.hint')}</p>
         </div>
+        <div role="group" aria-labelledby="settings-theme" className="flex flex-col gap-2">
+          <p id="settings-theme" className="text-secondary font-medium text-text-2">
+            {t('settings.theme.title')}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {THEME_PREFERENCES.map((preference) => (
+              <Chip
+                key={preference}
+                pressed={theme === preference}
+                onClick={() => setThemePreference(preference)}
+              >
+                {t(`settings.theme.${preference}`)}
+              </Chip>
+            ))}
+          </div>
+          <p className="text-secondary text-muted">{t('settings.theme.hint')}</p>
+        </div>
         <Select
           label={t('settings.language.title')}
           value={language}
@@ -108,6 +128,14 @@ export function SettingsScreen() {
             {describeApiError(update.error, t)}
           </p>
         )}
+      </Section>
+
+      <Section
+        id="settings-folders"
+        title={t('settings.folders.title')}
+        hint={t('settings.folders.hint')}
+      >
+        <FoldersEditor />
       </Section>
 
       <Section

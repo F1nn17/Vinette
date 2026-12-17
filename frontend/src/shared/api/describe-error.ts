@@ -23,6 +23,9 @@ export function describeApiError(error: unknown, t: Translate): string {
       case 'attachments_too_large':
       case 'too_many_attachments':
       case 'identity_not_allowed':
+      case 'folder_exists':
+      case 'folder_protected':
+      case 'folder_has_subfolders':
       case 'contacts_unavailable':
       case 'contact_changed':
       case 'contacts_disabled':

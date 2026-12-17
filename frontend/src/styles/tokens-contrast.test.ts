@@ -5,9 +5,18 @@ import css from './tokens.css?inline';
 // screens it is shown; this checks every pair, also those of states a scenario does not reach (hints, errors, labels, the dark panel).
 // The accent a server sets (Branding:Accent) is checked by the backend (AccentContrast).
 
-const tokens = new Map(
-  [...css.matchAll(/--([a-z0-9-]+):\s*(#[0-9a-f]{6})\s*;/g)].map((m) => [m[1], m[2]]),
-);
+// The dark theme (VIN-214) overrides the same variables under `:root[data-theme='dark']`; what it does not override (the dark panel of the
+// sign-in screen) keeps the value of the light block. Both themes pass the same pairs.
+const DARK_AT = css.indexOf(":root[data-theme='dark'] {");
+const read = (source: string) =>
+  [...source.matchAll(/--([a-z0-9-]+):\s*(#[0-9a-f]{6})\s*;/g)].map((m): [string, string] => [
+    m[1]!,
+    m[2]!,
+  ]);
+const lightTokens = new Map(read(css.slice(0, DARK_AT)));
+const darkTokens = new Map([...lightTokens, ...read(css.slice(DARK_AT))]);
+const themes = { light: lightTokens, dark: darkTokens } as const;
+type Theme = keyof typeof themes;
 
 function luminance(hex: string): number {
   const [r, g, b] = [1, 3, 5].map((i) => {
@@ -17,7 +26,8 @@ function luminance(hex: string): number {
   return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
 }
 
-function contrast(foreground: string, background: string): number {
+function contrast(theme: Theme, foreground: string, background: string): number {
+  const tokens = themes[theme];
   const f = tokens.get(foreground);
   const b = tokens.get(background);
   if (!f || !b) throw new Error(`No token --${f ? background : foreground} in tokens.css`);
@@ -45,9 +55,9 @@ const pairs: [string, string][] = [
   ['panel-text-3', 'panel-bg'],
 ];
 
-describe('the text colors of the design tokens', () => {
+describe.each(['light', 'dark'] as const)('the text colors of the %s design tokens', (theme) => {
   it.each(pairs)('%s on %s has a contrast of at least 4.5 : 1', (foreground, background) => {
-    expect(contrast(foreground, background)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(theme, foreground, background)).toBeGreaterThanOrEqual(4.5);
   });
 });
 
@@ -59,8 +69,11 @@ const edges: [string, string][] = [
   ['border-control', 'bg'],
 ];
 
-describe('the edges of controls in the design tokens', () => {
-  it.each(edges)('%s on %s has a contrast of at least 3 : 1', (edge, background) => {
-    expect(contrast(edge, background)).toBeGreaterThanOrEqual(3);
-  });
-});
+describe.each(['light', 'dark'] as const)(
+  'the edges of controls in the %s design tokens',
+  (theme) => {
+    it.each(edges)('%s on %s has a contrast of at least 3 : 1', (edge, background) => {
+      expect(contrast(theme, edge, background)).toBeGreaterThanOrEqual(3);
+    });
+  },
+);

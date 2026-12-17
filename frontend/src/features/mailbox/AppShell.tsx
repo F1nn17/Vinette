@@ -91,7 +91,7 @@ export function AppShell({ nav, list, reader, messageOpen }: AppShellProps) {
         {drawerOpen && (
           <div
             data-testid="nav-backdrop"
-            className="fixed inset-0 z-10 bg-ink/40"
+            className="fixed inset-0 z-10 bg-scrim"
             onClick={() => setNavOpen(false)}
           />
         )}
