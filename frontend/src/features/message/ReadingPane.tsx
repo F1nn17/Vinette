@@ -341,7 +341,7 @@ export function ReadingPane({
               )}
             </div>
           )}
-          <div className="flex min-h-80 flex-1 flex-col">
+          <div className="flex min-h-[max(20rem,55vh)] flex-1 flex-col">
             {message.bodyFormat === 'empty' ? (
               <p className="text-muted">{t('reader.emptyBody')}</p>
             ) : (

@@ -51,6 +51,21 @@ test.describe('reading', () => {
     ).toBeVisible();
   });
 
+  test('the body of a message is given the room of the pane, not a strip with an empty space under it', async ({
+    page,
+  }) => {
+    await openMessage(page, 'Unicode attachment names');
+
+    const frame = page.locator('iframe[title="Unicode attachment names"]');
+    await expect(frame).toBeVisible();
+    const box = await frame.boundingBox();
+    const viewport = page.viewportSize();
+    expect(box).not.toBeNull();
+    expect(viewport).not.toBeNull();
+    // A body that does not fit scrolls inside its frame, so the frame has to be tall: at least half of the window.
+    expect(box!.height).toBeGreaterThanOrEqual(viewport!.height * 0.5);
+  });
+
   test('attached files are listed and are downloaded, never opened in the page', async ({
     page,
   }) => {
