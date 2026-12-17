@@ -223,6 +223,7 @@ IMAP: основной путь — `MOVE` (RFC 6851); если сервера �
 - В браузере — httpOnly-cookie с непрозрачным идентификатором сессии; пароль и токены доступа в браузер не попадают.
 - Время жизни сессии ограничено двумя параметрами: простой (`Session:IdleTimeout`) и абсолютный максимум (`Session:MaxLifetime`).
 - Ключи Data Protection должны храниться персистентно (`DataProtection:KeysPath`), иначе после перезапуска все сессии теряются.
+- **Второй шаг при входе (VIN-213, [ADR-0025](adr/0025-two-factor-sign-in.md)).** Если у ящика включён второй фактор, верный пароль создаёт не сессию, а «ожидающий вход» (`SessionSecretKind.PasswordAwaitingSecondFactor`, живёт 5 минут): он держит зашифрованный пароль на сервере, ничего не открывает (`SessionService.GetValidAsync` и `PeekAsync` его не видят) и не входит в список сессий. `POST /auth/2fa/verify` и `/auth/2fa/passkey/verify` (`SecondStep`) проверяют код приложения, код восстановления или ключ доступа тем же порядком и теми же счётчиками (`ILoginAttempts`), что и пароль, и только после этого `AuthEndpoints.FinishSignInAsync` делает обычную сессию с новым идентификатором. Данные второго фактора — документ на ящик в `<Settings:Path>/two-factor` (`FileTwoFactorStore`; секреты зашифрованы Data Protection); не читается документ — вход отвечает 503. TOTP — `Vinette.Core.TwoFactor.Totp`, ключи доступа — библиотека Fido2 в `PasskeyService`.
 
 ### Контракты входа (Vinette.Core)
 
