@@ -210,7 +210,9 @@
   },
   "settings": {
     "title": "Settings",
-    "look": { "title": "Appearance" },
+    "look": {
+      "title": "Appearance"
+    },
     "density": {
       "title": "List density",
       "comfortable": "Comfortable",
@@ -231,6 +233,27 @@
       "hint": "Pictures from these senders are shown without asking. For all others they stay hidden until you allow them.",
       "none": "No such senders yet. You can allow pictures in the message itself.",
       "remove": "Stop showing pictures from {{address}}"
+    },
+    "password": {
+      "title": "Password",
+      "hint": "After the change you will have to sign in again on every other device, and scheduled messages go back to Drafts.",
+      "current": "Current password",
+      "next": "New password",
+      "repeat": "Repeat the new password",
+      "submit": "Change password",
+      "saving": "Changing…",
+      "done": "Password changed. Sign in again on your other devices.",
+      "problems": {
+        "empty": "Enter the current and the new password.",
+        "repeat": "The passwords do not match.",
+        "same": "The new password must differ from the current one."
+      },
+      "errors": {
+        "wrong_password": "The current password is wrong.",
+        "password_too_weak": "The new password is too short or the same as the old one. Make it longer.",
+        "password_refused": "The mail system did not accept this password. Try another, longer and harder one.",
+        "password_change_unavailable": "The password could not be changed now and nothing was changed. Try again later."
+      }
     }
   },
   "account": {

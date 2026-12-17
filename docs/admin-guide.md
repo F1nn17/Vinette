@@ -240,10 +240,12 @@ passdb oauth2 {
 
 | Ключ | По умолчанию | Что делает |
 | --- | --- | --- |
+| `PasswordChange:Enabled` | `false` | Дать пользователям менять пароль ящика в «Настройках»: Vinette вызывает ваш сервис ([docs/password-change.md](password-change.md), [ADR-0022](adr/0022-password-change.md)). Нужны `PasswordChange:Url` (https) и `PasswordChange:Secret` (не короче 16 знаков); в режиме `Oidc` не работает |
+| `PasswordChange:Timeout`, `PasswordChange:MinLength` | `00:00:15`, `10` | Сколько ждать сервис; какой самый короткий новый пароль принимает сам Vinette |
 | `Audit:Enabled` | `true` | Вести журнал аудита |
 | `Audit:Path` | пусто | Каталог для файлов `audit-ГГГГ-ММ-ДД.jsonl` (одна JSON-строка на событие; файл на каждые сутки). Пусто — события идут только в общий журнал приложения под категорией `Vinette.Audit` |
 
-Строка файла: `{"time":"…","type":"auth.login","outcome":"failed","actor":"alice@example.org","clientIp":"203.0.113.5","details":{…}}`. Виды событий: `auth.login` (`succeeded`, `failed`, `throttled`, `unavailable`), `auth.sso` (`refused`, `failed`, `unavailable`; в `details.reason` причина), `auth.logout`, `auth.logout_all`, `message.send`, `message.schedule`, `message.schedule_cancel`, `message.delete_permanently`, `settings.change`. Файлы собирайте в SIEM любым сборщиком журналов (Filebeat, Vector, Fluent Bit); сроки хранения и ротацию задаёте вы (Vinette старые файлы не удаляет). Если файл нельзя записать, приложение продолжает работать, пишет предупреждение (не чаще раза в минуту), а события остаются в общем журнале. При нескольких экземплярах у каждого свой каталог или общий том с разными подкаталогами. IP-адрес клиента верен, только если настроены доверенные прокси (`Security:TrustedProxies`).
+Строка файла: `{"time":"…","type":"auth.login","outcome":"failed","actor":"alice@example.org","clientIp":"203.0.113.5","details":{…}}`. Виды событий: `auth.login` (`succeeded`, `failed`, `throttled`, `unavailable`), `auth.sso` (`refused`, `failed`, `unavailable`; в `details.reason` причина), `auth.logout`, `auth.logout_all`, `auth.password_change` (`succeeded`, `failed`, `refused`, `unavailable`, `throttled`), `message.send`, `message.schedule`, `message.schedule_cancel`, `message.delete_permanently`, `settings.change`. Файлы собирайте в SIEM любым сборщиком журналов (Filebeat, Vector, Fluent Bit); сроки хранения и ротацию задаёте вы (Vinette старые файлы не удаляет). Если файл нельзя записать, приложение продолжает работать, пишет предупреждение (не чаще раза в минуту), а события остаются в общем журнале. При нескольких экземплярах у каждого свой каталог или общий том с разными подкаталогами. IP-адрес клиента верен, только если настроены доверенные прокси (`Security:TrustedProxies`).
 
 ### Метрики: `Metrics`
 

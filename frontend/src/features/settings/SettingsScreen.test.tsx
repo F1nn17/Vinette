@@ -20,6 +20,8 @@ interface State {
   fail?: boolean;
 }
 
+let canChangePassword = false;
+
 function mockApi(overrides: Partial<State['settings']> = {}): State {
   const state: State = {
     settings: {
@@ -37,6 +39,8 @@ function mockApi(overrides: Partial<State['settings']> = {}): State {
     vi.fn<typeof fetch>((input, init) => {
       const url = String(input);
       if (url === '/api/v1/csrf') return Promise.resolve(json({ token: 't' }));
+      if (url === '/api/v1/me')
+        return Promise.resolve(json({ address: 'alice@example.org', canChangePassword }));
       if (url === '/api/v1/settings') {
         if (init?.method === 'PATCH') {
           const body = JSON.parse(String(init.body)) as Record<string, string | null>;
@@ -70,12 +74,26 @@ function show() {
 }
 
 afterEach(async () => {
+  canChangePassword = false;
   localStorage.clear();
   vi.unstubAllGlobals();
   await i18n.changeLanguage('ru');
 });
 
 describe('SettingsScreen', () => {
+  it('offers the password only where the installation lets the user change it', async () => {
+    mockApi();
+    const { unmount } = show();
+    await screen.findByRole('heading', { name: 'Внешний вид' });
+    expect(screen.queryByRole('heading', { name: 'Пароль' })).not.toBeInTheDocument();
+    unmount();
+
+    canChangePassword = true;
+    mockApi();
+    show();
+    expect(await screen.findByRole('heading', { name: 'Пароль' })).toBeInTheDocument();
+  });
+
   it('shows what is chosen now (and speaks the chosen language)', async () => {
     mockApi({ density: 'compact', language: 'en' });
     show();

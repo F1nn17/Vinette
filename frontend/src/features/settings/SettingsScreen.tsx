@@ -5,6 +5,8 @@ import { describeApiError } from '@/shared/api/describe-error';
 import { Chip, IconButton, Select } from '@/shared/ui';
 import { LANGUAGES } from '@/shared/i18n/language';
 import { useSettings, useUntrustImageSender, useUpdateSettings, type ListDensity } from './api';
+import { useCanChangePassword } from '@/features/auth';
+import { PasswordCard } from './PasswordCard';
 import { SignaturesEditor } from './SignaturesEditor';
 
 const DENSITIES: ListDensity[] = ['comfortable', 'compact'];
@@ -46,6 +48,7 @@ export function SettingsScreen() {
   const settings = useSettings();
   const update = useUpdateSettings();
   const untrust = useUntrustImageSender();
+  const canChangePassword = useCanChangePassword();
 
   if (settings.isPending) {
     return (
@@ -146,6 +149,16 @@ export function SettingsScreen() {
           </p>
         )}
       </Section>
+
+      {canChangePassword && (
+        <Section
+          id="settings-password"
+          title={t('settings.password.title')}
+          hint={t('settings.password.hint')}
+        >
+          <PasswordCard />
+        </Section>
+      )}
     </div>
   );
 }
