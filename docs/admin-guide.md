@@ -242,6 +242,7 @@ passdb oauth2 {
 | --- | --- | --- |
 | `PasswordChange:Enabled` | `false` | Дать пользователям менять пароль ящика в «Настройках»: Vinette вызывает ваш сервис ([docs/password-change.md](password-change.md), [ADR-0022](adr/0022-password-change.md)). Нужны `PasswordChange:Url` (https) и `PasswordChange:Secret` (не короче 16 знаков); в режиме `Oidc` не работает |
 | `PasswordChange:Timeout`, `PasswordChange:MinLength` | `00:00:15`, `10` | Сколько ждать сервис; какой самый короткий новый пароль принимает сам Vinette |
+| `Identities:AllowedDomains` | пусто | Домены, чьи адреса пользователь может добавить в «Настройках» как адрес «От». Пусто — только домен самого ящика. Vinette проверяет лишь домен; можно ли ящику писать с адреса, решает Postfix (`smtpd_sender_login_maps`), иначе письмо будет отклонено при отправке |
 | `Audit:Enabled` | `true` | Вести журнал аудита |
 | `Audit:Path` | пусто | Каталог для файлов `audit-ГГГГ-ММ-ДД.jsonl` (одна JSON-строка на событие; файл на каждые сутки). Пусто — события идут только в общий журнал приложения под категорией `Vinette.Audit` |
 
