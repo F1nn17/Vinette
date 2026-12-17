@@ -40,6 +40,7 @@ public static class ConfigurationExtensions
         AddValidated<IdentityOptions>(services, configuration, IdentityOptions.SectionName);
         AddValidated<ContactsOptions>(services, configuration, ContactsOptions.SectionName);
         AddValidated<FiltersOptions>(services, configuration, FiltersOptions.SectionName);
+        AddValidated<TwoFactorOptions>(services, configuration, TwoFactorOptions.SectionName);
         _ = services.AddMemoryCache();
         services.AddSingleton<Vinette.Core.Contacts.IContactBook, Vinette.Api.Contacts.CardDavContactBook>();
         _ = services.AddHttpClient(Vinette.Api.Contacts.CardDavContactBook.ClientName)

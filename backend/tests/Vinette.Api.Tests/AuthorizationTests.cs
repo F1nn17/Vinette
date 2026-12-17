@@ -39,6 +39,9 @@ public sealed class AuthorizationTests : IDisposable
         "GET /manifest.webmanifest", // generated from the branding
         "GET /openapi/{documentName}.json", // Development only
         "POST /api/v1/auth/login",
+        "POST /api/v1/auth/2fa/passkey/options", // the second step of a sign-in that has passed the password: the waiting sign-in has a cookie but no session yet
+        "POST /api/v1/auth/2fa/passkey/verify", // (same)
+        "POST /api/v1/auth/2fa/verify", // (same)
         "POST /api/v1/auth/logout",
     ];
 

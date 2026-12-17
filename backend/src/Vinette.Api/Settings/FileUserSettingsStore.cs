@@ -145,7 +145,7 @@ public sealed partial class FileUserSettingsStore : IUserSettingsStore, IDisposa
         }
     }
 
-    private static string ResolveDirectory(string? configured) =>
+    internal static string ResolveDirectory(string? configured) =>
         string.IsNullOrWhiteSpace(configured) ? DefaultDirectory : System.IO.Path.GetFullPath(configured);
 
     private string PathOf(string mailbox, out SemaphoreSlim gate)
@@ -217,7 +217,7 @@ public sealed partial class FileUserSettingsStore : IUserSettingsStore, IDisposa
         LogDamaged();
     }
 
-    private static async Task WriteAsync(string path, byte[] document, CancellationToken cancellationToken)
+    internal static async Task WriteAsync(string path, byte[] document, CancellationToken cancellationToken)
     {
         var temporary = $"{path}.{Guid.NewGuid():N}.tmp";
         try

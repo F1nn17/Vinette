@@ -9,8 +9,10 @@ using Vinette.Api.Oidc;
 using Vinette.Api.Security;
 using Vinette.Api.Sessions;
 using Vinette.Api.SharedState;
+using Vinette.Api.TwoFactor;
 using Vinette.Core.Authentication;
 using Vinette.Core.Mail;
+using Vinette.Core.Sessions;
 
 namespace Vinette.Api.Auth;
 
@@ -20,8 +22,8 @@ public static partial class AuthEndpoints
 
     public static IEndpointRouteBuilder MapAuth(this IEndpointRouteBuilder api)
     {
-        api.MapGet("/me", (ClaimsPrincipal user, IPasswordChanger passwords, IOptions<AuthOptions> authOptions, Vinette.Core.Contacts.IContactBook contacts, Vinette.Core.Filters.IMailFilters filters) =>
-                new MeResponse(user.Identity!.Name!, passwords.Enabled && authOptions.Value.Mode == AuthMode.Password, contacts.Enabled && authOptions.Value.Mode == AuthMode.Password, filters.Enabled && authOptions.Value.Mode == AuthMode.Password))
+        api.MapGet("/me", (ClaimsPrincipal user, IPasswordChanger passwords, IOptions<AuthOptions> authOptions, Vinette.Core.Contacts.IContactBook contacts, Vinette.Core.Filters.IMailFilters filters, TwoFactorService twoFactor) =>
+                new MeResponse(user.Identity!.Name!, passwords.Enabled && authOptions.Value.Mode == AuthMode.Password, contacts.Enabled && authOptions.Value.Mode == AuthMode.Password, filters.Enabled && authOptions.Value.Mode == AuthMode.Password, twoFactor.Enabled && authOptions.Value.Mode == AuthMode.Password))
             .WithName("GetMe")
             .WithTags("Auth")
             .Produces<MeResponse>()
@@ -103,6 +105,8 @@ public static partial class AuthEndpoints
         IMailGateway mail,
         IOptions<SessionLifetimeOptions> sessionOptions,
         IOptions<AuthOptions> auth,
+        Vinette.Api.TwoFactor.TwoFactorService twoFactor,
+        Vinette.Api.TwoFactor.PasskeyService passkeys,
         TimeProvider time,
         IAuditLog audit,
         ILoggerFactory loggerFactory,
@@ -190,6 +194,53 @@ public static partial class AuthEndpoints
                     extensions: new Dictionary<string, object?> { ["code"] = ErrorCodes.MailUnavailable });
         }
 
+        // The password is right. Where the mailbox has a second factor, nothing opens yet: the password waits, encrypted, in a sign-in that opens nothing
+        // (VIN-213), and the failures counted so far are not wiped by this success (a thief who knows the password must not reset the count by it).
+        if (auth.Value.Mode == AuthMode.Password && await RequiresSecondFactorAsync(twoFactor, address, logger, cancellationToken) is { } secondFactor)
+        {
+            if (secondFactor.Unavailable)
+            {
+                audit.Record(new AuditEvent("auth.login", "unavailable", address, clientIp));
+                return Problem(StatusCodes.Status503ServiceUnavailable, "The sign-in cannot be completed now.", ErrorCodes.TwoFactorUnavailable);
+            }
+
+            if (SessionCookie.Read(http.Request) is { } stale)
+            {
+                await sessions.EndAsync(stale, cancellationToken);
+                await mail.ReleaseAsync(stale, cancellationToken);
+            }
+
+            var pending = await sessions.CreatePendingAsync(address, body.Password, body.RememberMe, clientIp, cancellationToken);
+            SessionCookie.Write(http.Response, pending.Id, rememberMe: false, sessionOptions.Value, time);
+            audit.Record(new AuditEvent("auth.login", "second_factor_required", address, clientIp));
+            return Results.Ok(new LoginResponse(address, SecondFactorRequired: true, SecondFactorMethods: secondFactor.Methods(passkeysAvailable: passkeys.Available)));
+        }
+
+        return await FinishSignInAsync(http, address, body.Password, body.RememberMe, "password", sessions, mail, attempts, sessionOptions.Value, time, audit, logger, cancellationToken);
+    }
+
+    /// <summary>
+    /// The end of a sign-in, once everything it asks for has been shown (the password, and the second factor where there is one): a new id (no session fixation),
+    /// the mailbox's counters start clean, the sessions that hold an outdated password end, the session and its cookie are made.
+    /// </summary>
+    internal static async Task<IResult> FinishSignInAsync(
+        HttpContext http,
+        string address,
+        string password,
+        bool rememberMe,
+        string method,
+        SessionService sessions,
+        IMailGateway mail,
+        ILoginAttempts attempts,
+        SessionLifetimeOptions sessionOptions,
+        TimeProvider time,
+        IAuditLog audit,
+        ILogger logger,
+        CancellationToken cancellationToken,
+        string? secondFactor = null)
+    {
+        var clientIp = http.Connection.RemoteIpAddress?.ToString();
+
         // A new id on every login (no session fixation); a session the browser still holds is ended.
         var previous = SessionCookie.Read(http.Request);
         if (previous is not null)
@@ -202,7 +253,7 @@ public static partial class AuthEndpoints
 
         // The mail server has just accepted this password. Another session of the mailbox that holds a different one holds a password that is no longer
         // the mailbox's (it was changed): it is ended now, and its mail connection let go, instead of waiting for the server to refuse it one day.
-        var outdated = await sessions.EndSessionsAsync(address, s => !sessions.HoldsPassword(s, body.Password), cancellationToken);
+        var outdated = await sessions.EndSessionsAsync(address, s => s.Kind != SessionSecretKind.PasswordAwaitingSecondFactor && !sessions.HoldsPassword(s, password), cancellationToken);
         foreach (var id in outdated)
         {
             await mail.ReleaseAsync(id, cancellationToken);
@@ -213,15 +264,64 @@ public static partial class AuthEndpoints
             LogOutdatedSessionsEnded(logger, address, outdated.Count);
         }
 
-        var session = await sessions.CreateAsync(address, body.Password, body.RememberMe, clientIp, cancellationToken);
-        SessionCookie.Write(http.Response, session.Id, body.RememberMe, sessionOptions.Value, time);
+        var session = await sessions.CreateAsync(address, password, rememberMe, clientIp, cancellationToken);
+        SessionCookie.Write(http.Response, session.Id, rememberMe, sessionOptions, time);
         KnownDevice.Remember(http, address, time);
         _ = await SessionLimit.EnforceAsync(http, session, cancellationToken);
-        LogLoginSucceeded(logger, address, clientIp, body.RememberMe);
-        audit.Record(new AuditEvent("auth.login", "succeeded", address, clientIp, new Dictionary<string, string> { ["method"] = "password", ["rememberMe"] = body.RememberMe ? "true" : "false" }));
+        LogLoginSucceeded(logger, address, clientIp, rememberMe);
+        var details = new Dictionary<string, string> { ["method"] = method, ["rememberMe"] = rememberMe ? "true" : "false" };
+        if (secondFactor is not null)
+        {
+            details["secondFactor"] = secondFactor;
+        }
+
+        audit.Record(new AuditEvent("auth.login", "succeeded", address, clientIp, details));
 
         return Results.Ok(new LoginResponse(session.Address));
     }
+
+    private static async Task<SecondFactorNeed?> RequiresSecondFactorAsync(TwoFactorService twoFactor, string address, ILogger logger, CancellationToken cancellationToken)
+    {
+        if (!twoFactor.Enabled)
+        {
+            return null;
+        }
+
+        try
+        {
+            var record = await twoFactor.GetAsync(address, cancellationToken);
+            return record.HasSecondFactor ? new SecondFactorNeed(false, record.ProtectedTotpSecret is not null, record.Passkeys.Count > 0) : null;
+        }
+        catch (Vinette.Core.TwoFactor.TwoFactorUnavailableException)
+        {
+            // Not "no second factor": a document that cannot be read must not open the mailbox with the password alone.
+            LogTwoFactorUnreadable(logger, address);
+            return new SecondFactorNeed(true, false, false);
+        }
+    }
+
+    private sealed record SecondFactorNeed(bool Unavailable, bool Authenticator, bool Passkey)
+    {
+        public List<string> Methods(bool passkeysAvailable)
+        {
+            var methods = new List<string>(3);
+            if (Authenticator)
+            {
+                methods.Add("authenticator");
+            }
+
+            if (Passkey && passkeysAvailable)
+            {
+                methods.Add("passkey");
+            }
+
+            methods.Add("recovery");
+            return methods;
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "The second-factor document of {Address} cannot be read: signing in is refused until it can")]
+    private static partial void LogTwoFactorUnreadable(ILogger logger, string address);
 
     private static async Task<IResult> LogoutAsync(HttpContext http, SessionService sessions, IMailGateway mail, IOptions<AuthOptions> auth, IAuditLog audit, CancellationToken cancellationToken)
     {

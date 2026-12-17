@@ -103,6 +103,18 @@ public static class ErrorCodes
     /// <summary>The folder has folders inside it: move or delete those first (409).</summary>
     public const string FolderHasSubfolders = "folder_has_subfolders";
 
+    /// <summary>The second-factor code, passkey or recovery code is wrong (or the sign-in step has run out).</summary>
+    public const string SecondFactorInvalid = "second_factor_invalid";
+
+    /// <summary>The second factor is not offered here (not enabled, or the sign-in is through the organization).</summary>
+    public const string TwoFactorDisabled = "two_factor_disabled";
+
+    /// <summary>The second-factor data cannot be read or written now.</summary>
+    public const string TwoFactorUnavailable = "two_factor_unavailable";
+
+    /// <summary>The second factor to turn on is already on, or the passkey limit is reached.</summary>
+    public const string TwoFactorConflict = "two_factor_conflict";
+
     /// <summary>Prefix of the ProblemDetails "type" URI.</summary>
     public const string TypePrefix = "urn:vinette:error:";
 

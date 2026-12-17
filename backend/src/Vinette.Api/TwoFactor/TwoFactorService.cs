@@ -1,0 +1,180 @@
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.Options;
+using Vinette.Api.Configuration;
+using Vinette.Core.TwoFactor;
+
+namespace Vinette.Api.TwoFactor;
+
+/// <summary>How a second step was passed.</summary>
+public enum SecondFactorKind
+{
+    None,
+    Authenticator,
+    RecoveryCode,
+    Passkey,
+}
+
+/// <summary>What the authenticator app and the recovery codes of a mailbox do (VIN-213, ADR-0025). The passkeys are in <see cref="PasskeyService"/>.</summary>
+public sealed class TwoFactorService(ITwoFactorStore store, IDataProtectionProvider provider, TwoFactorTickets tickets, IOptions<TwoFactorOptions> options, IOptions<BrandingOptions> branding, TimeProvider time)
+{
+    private const string SetupPurpose = "totp-setup";
+
+    private readonly IDataProtector protector = provider.CreateProtector("Vinette.TwoFactor.Secrets.v1");
+
+    public bool Enabled => options.Value.Enabled;
+
+    public Task<TwoFactorRecord> GetAsync(string mailbox, CancellationToken cancellationToken) => store.GetAsync(mailbox, cancellationToken);
+
+    /// <summary>Whether signing in to this mailbox asks for more than the password.</summary>
+    public async Task<bool> IsRequiredAsync(string mailbox, CancellationToken cancellationToken) =>
+        Enabled && (await store.GetAsync(mailbox, cancellationToken).ConfigureAwait(false)).HasSecondFactor;
+
+    /// <summary>A new secret for the authenticator app to take; nothing is kept until a code from the app proves it has it.</summary>
+    public TotpSetup BeginTotp(string mailbox)
+    {
+        var secret = Totp.NewSecret();
+        var issuer = string.IsNullOrWhiteSpace(options.Value.Issuer) ? ProductName() : options.Value.Issuer.Trim();
+        return new TotpSetup(Totp.ToBase32(secret), Totp.ProvisioningUri(issuer, mailbox, secret), tickets.Issue(SetupPurpose, mailbox, Convert.ToBase64String(secret)));
+    }
+
+    /// <summary>Turns the authenticator on when <paramref name="code"/> comes from the secret of the setup. Returns the recovery codes if this was the first factor (they are shown once), otherwise none; null when the code or the setup is wrong.</summary>
+    public async Task<EnableResult?> EnableTotpAsync(string mailbox, string setupTicket, string code, CancellationToken cancellationToken)
+    {
+        if (tickets.Read(setupTicket, SetupPurpose, mailbox) is not { } payload)
+        {
+            return null;
+        }
+
+        var secret = Convert.FromBase64String(payload);
+        if (!Totp.Verify(secret, code, time.GetUtcNow(), lastUsedStep: 0, out var step))
+        {
+            return null;
+        }
+
+        IReadOnlyList<string>? issued = null;
+        var record = await store.UpdateAsync(mailbox, current =>
+        {
+            issued = null;
+            var next = current with
+            {
+                ProtectedTotpSecret = Convert.ToBase64String(protector.Protect(secret)),
+                TotpLastStep = step,
+                TotpEnabledAt = time.GetUtcNow(),
+            };
+            return WithRecoveryCodesIfNone(next, out issued);
+        }, cancellationToken).ConfigureAwait(false);
+        return new EnableResult(issued ?? [], record);
+    }
+
+    /// <summary>Turns the authenticator off. When it was the last factor the recovery codes go too (there is nothing left for them to replace).</summary>
+    public Task<TwoFactorRecord> DisableTotpAsync(string mailbox, CancellationToken cancellationToken) =>
+        store.UpdateAsync(mailbox, current => WithoutRecoveryIfLast(current with { ProtectedTotpSecret = null, TotpEnabledAt = null, TotpLastStep = 0 }), cancellationToken);
+
+    /// <summary>Makes a new set of recovery codes (the old ones stop working); null when there is no second factor to recover.</summary>
+    public async Task<IReadOnlyList<string>?> RegenerateRecoveryCodesAsync(string mailbox, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<string>? issued = null;
+        _ = await store.UpdateAsync(mailbox, current =>
+        {
+            if (!current.HasSecondFactor)
+            {
+                return current;
+            }
+
+            issued = RecoveryCodes.Generate();
+            return current with { ProtectedRecoveryCodes = [.. issued.Select(c => Protect(RecoveryCodes.Normalize(c)!))] };
+        }, cancellationToken).ConfigureAwait(false);
+        return issued;
+    }
+
+    /// <summary>
+    /// Checks what the person typed as the second step: the code of the authenticator app, or a recovery code (which is then used up). The check and the
+    /// bookkeeping (the period of the code, the code used) are one step of the store, so two requests with the same code cannot both pass.
+    /// </summary>
+    public async Task<SecondFactorKind> VerifyCodeAsync(string mailbox, string? typed, CancellationToken cancellationToken)
+    {
+        var kind = SecondFactorKind.None;
+        _ = await store.UpdateAsync(mailbox, current =>
+        {
+            kind = SecondFactorKind.None;
+            if (current.ProtectedTotpSecret is { } sealedSecret && Totp.Normalize(typed) is not null)
+            {
+                var secret = protector.Unprotect(Convert.FromBase64String(sealedSecret));
+                if (Totp.Verify(secret, typed, time.GetUtcNow(), current.TotpLastStep, out var step))
+                {
+                    kind = SecondFactorKind.Authenticator;
+                    return current with { TotpLastStep = step };
+                }
+
+                return current;
+            }
+
+            if (RecoveryCodes.Normalize(typed) is { } code)
+            {
+                // Every code is compared, so the time taken does not tell which one matched.
+                string? used = null;
+                foreach (var candidate in current.ProtectedRecoveryCodes)
+                {
+                    if (RecoveryCodes.Same(code, Unprotect(candidate)) && used is null)
+                    {
+                        used = candidate;
+                    }
+                }
+
+                if (used is not null)
+                {
+                    kind = SecondFactorKind.RecoveryCode;
+                    return current with { ProtectedRecoveryCodes = [.. current.ProtectedRecoveryCodes.Where(c => !ReferenceEquals(c, used))] };
+                }
+            }
+
+            return current;
+        }, cancellationToken).ConfigureAwait(false);
+        return kind;
+    }
+
+    /// <summary>How many recovery codes are left (shown in the settings, so that a person knows when to make new ones).</summary>
+    public static int RecoveryCodesLeft(TwoFactorRecord record) => record.ProtectedRecoveryCodes.Count;
+
+    /// <summary>A set of recovery codes when the record has none (the first second factor was just added); <paramref name="issued"/> holds them in clear text, to be shown once.</summary>
+    internal TwoFactorRecord WithRecoveryCodesIfNone(TwoFactorRecord record, out IReadOnlyList<string>? issued)
+    {
+        if (record.ProtectedRecoveryCodes.Count > 0)
+        {
+            issued = null;
+            return record;
+        }
+
+        issued = RecoveryCodes.Generate();
+        return record with { ProtectedRecoveryCodes = [.. issued.Select(c => Protect(RecoveryCodes.Normalize(c)!))] };
+    }
+
+    internal static TwoFactorRecord WithoutRecoveryIfLast(TwoFactorRecord record) =>
+        record.HasSecondFactor ? record : record with { ProtectedRecoveryCodes = [] };
+
+    private string Protect(string value) => Convert.ToBase64String(protector.Protect(Encoding.UTF8.GetBytes(value)));
+
+    private string Unprotect(string sealedValue)
+    {
+        try
+        {
+            return Encoding.UTF8.GetString(protector.Unprotect(Convert.FromBase64String(sealedValue)));
+        }
+        catch (CryptographicException exception)
+        {
+            throw new TwoFactorUnavailableException("A second-factor secret cannot be decrypted (the keys changed?).", exception);
+        }
+    }
+
+    private string ProductName() => string.IsNullOrWhiteSpace(branding.Value.Name) ? "Vinette" : branding.Value.Name.Trim();
+}
+
+/// <summary>What the browser needs to add the account to an authenticator app.</summary>
+/// <param name="Secret">The secret as letters and digits, for typing in.</param>
+/// <param name="Uri">The <c>otpauth://</c> address that an app opens.</param>
+/// <param name="Ticket">Goes back with the first code.</param>
+public sealed record TotpSetup(string Secret, string Uri, string Ticket);
+
+public sealed record EnableResult(IReadOnlyList<string> RecoveryCodes, TwoFactorRecord Record);
