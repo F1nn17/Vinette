@@ -29,4 +29,16 @@ public sealed record AuthConfigResponse(string Mode, string? DisplayName);
 public sealed record LogoutResponse(string ProviderLogoutUrl);
 
 /// <summary>The current user, as returned by <c>GET /api/v1/me</c>.</summary>
-public sealed record MeResponse(string Address);
+/// <param name="CanChangePassword">Whether this installation lets the user change the password here (<c>PasswordChange:Enabled</c>, password sign-in).</param>
+public sealed record MeResponse(string Address, bool CanChangePassword = false);
+
+/// <summary>Body of <c>POST /api/v1/auth/password</c>.</summary>
+public sealed record ChangePasswordBody
+{
+    /// <summary>The password in use now; it is asked for again so that a stolen open session cannot change it.</summary>
+    [Required, StringLength(1024)]
+    public string CurrentPassword { get; init; } = string.Empty;
+
+    [Required, StringLength(1024)]
+    public string NewPassword { get; init; } = string.Empty;
+}

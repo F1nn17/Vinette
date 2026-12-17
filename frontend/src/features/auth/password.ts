@@ -1,0 +1,26 @@
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { apiPost } from '@/shared/api/client';
+import { fetchMe, type Me } from './api';
+import { ME_KEY } from './session-context';
+
+/** Whether this installation lets the user change the mailbox password here (the server says so in `GET /api/v1/me`). */
+export function useCanChangePassword(): boolean {
+  const { data } = useQuery<Me | null>({
+    queryKey: ME_KEY,
+    queryFn: ({ signal }) => fetchMe(signal),
+    retry: false,
+    staleTime: 5 * 60_000,
+  });
+  return data?.canChangePassword === true;
+}
+
+/**
+ * Changes the password. The server ends every session of the mailbox and gives this browser a new one with the new password
+ * (the answer sets the cookie), so nothing here has to be re-fetched.
+ */
+export function useChangePassword() {
+  return useMutation({
+    mutationFn: (body: { currentPassword: string; newPassword: string }) =>
+      apiPost<void>('/api/v1/auth/password', body),
+  });
+}

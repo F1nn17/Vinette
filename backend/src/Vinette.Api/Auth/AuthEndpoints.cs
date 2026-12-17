@@ -20,7 +20,8 @@ public static partial class AuthEndpoints
 
     public static IEndpointRouteBuilder MapAuth(this IEndpointRouteBuilder api)
     {
-        api.MapGet("/me", (ClaimsPrincipal user) => new MeResponse(user.Identity!.Name!))
+        api.MapGet("/me", (ClaimsPrincipal user, IPasswordChanger passwords, IOptions<AuthOptions> authOptions) =>
+                new MeResponse(user.Identity!.Name!, passwords.Enabled && authOptions.Value.Mode == AuthMode.Password))
             .WithName("GetMe")
             .WithTags("Auth")
             .Produces<MeResponse>()
@@ -56,6 +57,16 @@ public static partial class AuthEndpoints
             .WithName("Logout")
             .Produces(StatusCodes.Status204NoContent)
             .Produces<LogoutResponse>();
+
+        auth.MapPost("/password", ChangePasswordAsync)
+            .WithName("ChangePassword")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
         auth.MapPost("/logout-all", LogoutEverywhereAsync)
             .WithName("LogoutEverywhere")

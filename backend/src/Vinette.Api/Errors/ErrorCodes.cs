@@ -49,6 +49,21 @@ public static class ErrorCodes
     /// <summary>The sign-in way asked for is not the one this installation uses (<c>Auth:Mode</c>): a password where only SSO is allowed, or the reverse (404).</summary>
     public const string LoginMethodDisabled = "login_method_disabled";
 
+    /// <summary>Changing the password is not set up on this installation, or not possible in its sign-in mode (404).</summary>
+    public const string PasswordChangeDisabled = "password_change_disabled";
+
+    /// <summary>The old password given for a change of password is wrong (400).</summary>
+    public const string WrongPassword = "wrong_password";
+
+    /// <summary>The new password is too short, or the same as the old one (422).</summary>
+    public const string PasswordTooWeak = "password_too_weak";
+
+    /// <summary>The service that keeps the passwords refused the new one (422).</summary>
+    public const string PasswordRefused = "password_refused";
+
+    /// <summary>The service that keeps the passwords could not be reached; nothing was changed (503).</summary>
+    public const string PasswordChangeUnavailable = "password_change_unavailable";
+
     /// <summary>Prefix of the ProblemDetails "type" URI.</summary>
     public const string TypePrefix = "urn:vinette:error:";
 
