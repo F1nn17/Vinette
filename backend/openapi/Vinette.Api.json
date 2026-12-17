@@ -3406,6 +3406,12 @@
           "requestReceipt": {
             "type": "boolean",
             "default": false
+          },
+          "fromAddress": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -3530,6 +3536,42 @@
           },
           "version": {
             "type": "string"
+          }
+        }
+      },
+      "IdentityDto": {
+        "required": [
+          "address",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "IdentityInput": {
+        "required": [
+          "address",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -4484,6 +4526,12 @@
           "requestReceipt": {
             "type": "boolean",
             "default": false
+          },
+          "fromAddress": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -4620,6 +4668,12 @@
           "requestReceipt": {
             "type": "boolean",
             "default": false
+          },
+          "fromAddress": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -4655,7 +4709,8 @@
           "language",
           "labelColors",
           "trustedImageSenders",
-          "signatures"
+          "signatures",
+          "identities"
         ],
         "type": "object",
         "properties": {
@@ -4684,6 +4739,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/SignatureDto"
+            }
+          },
+          "identities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IdentityDto"
             }
           }
         }
@@ -4736,6 +4797,15 @@
             ],
             "items": {
               "$ref": "#/components/schemas/SignatureInput"
+            }
+          },
+          "identities": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/IdentityInput"
             }
           }
         }

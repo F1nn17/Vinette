@@ -37,6 +37,7 @@ public static class ConfigurationExtensions
         AddValidated<TracingOptions>(services, configuration, TracingOptions.SectionName);
         AddValidated<AuthOptions>(services, configuration, AuthOptions.SectionName);
         AddValidated<PasswordChangeOptions>(services, configuration, PasswordChangeOptions.SectionName);
+        AddValidated<IdentityOptions>(services, configuration, IdentityOptions.SectionName);
         services.AddSingleton<Vinette.Api.Auth.IPasswordChanger, Vinette.Api.Auth.HttpPasswordChanger>();
         _ = services.AddHttpClient(Vinette.Api.Auth.HttpPasswordChanger.ClientName)
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false });

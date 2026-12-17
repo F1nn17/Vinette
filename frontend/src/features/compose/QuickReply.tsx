@@ -6,7 +6,7 @@ import { useNavigate } from 'react-router';
 import { apiPost } from '@/shared/api/client';
 import { describeApiError } from '@/shared/api/describe-error';
 import type { components } from '@/shared/api/schema';
-import { useSignatures } from '@/features/settings';
+import { useSettings, useSignatures } from '@/features/settings';
 import { Button } from '@/shared/ui';
 import { useToast } from '@/shared/toast';
 import { answersGoElsewhere, cn } from '@/shared/lib';
@@ -47,6 +47,7 @@ export function QuickReply({
   const toast = useToast();
   const queryClient = useQueryClient();
   const signatures = useSignatures();
+  const aliases = (useSettings().data?.identities ?? []).map((i) => i.address);
   const fieldId = useId();
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -63,13 +64,17 @@ export function QuickReply({
     setProblem(null);
     try {
       const quote = await queryClient.fetchQuery(quoteQuery('reply', messageId));
-      const start = withTypedText(startOf(quote, 'reply', address, t, i18n.language), text);
+      const start = withTypedText(
+        startOf(quote, 'reply', address, t, i18n.language, aliases),
+        text,
+      );
       if (sendBlocker(start.values, []) !== null) {
         setProblem(t('quickReply.noRecipient'));
         return;
       }
       const sent = await apiPost<Sent>('/api/v1/messages', {
         fromName: null,
+        fromAddress: start.values.from || null,
         to: start.values.to,
         cc: [],
         bcc: [],

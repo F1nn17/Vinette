@@ -22,6 +22,7 @@ export function describeApiError(error: unknown, t: Translate): string {
       case 'attachment_too_large':
       case 'attachments_too_large':
       case 'too_many_attachments':
+      case 'identity_not_allowed':
       case 'send_refused':
       case 'send_too_large':
       case 'send_uncertain':

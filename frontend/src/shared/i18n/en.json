@@ -253,6 +253,9 @@
         "password_refused": "The mail system did not accept this password. Try another, longer and harder one.",
         "password_change_unavailable": "The password could not be changed now and nothing was changed. Try again later."
       }
+    },
+    "identities": {
+      "hint": "You can send mail from these addresses too and choose one in the message itself. Which addresses are allowed is up to your mail administrator."
     }
   },
   "account": {
@@ -319,7 +322,8 @@
     "schedule_too_late": "A message cannot be put off that far. Pick a nearer time.",
     "scheduled_being_sent": "The message is just being sent and can no longer be taken back. Look in Sent.",
     "too_many_scheduled": "Too many messages are put off. Cancel one or wait until it goes.",
-    "send_uncertain": "The connection broke while the message was being handed over: it may have gone already. Look in Sent before sending again."
+    "send_uncertain": "The connection broke while the message was being handed over: it may have gone already. Look in Sent before sending again.",
+    "identity_not_allowed": "You cannot send from this address. Add it in the settings; if it cannot be added there, ask your administrator."
   },
   "folders": {
     "inbox": "Inbox",
@@ -471,5 +475,16 @@
     "emptyText": "All messages in this folder will be deleted forever. This cannot be undone.",
     "trashEmptied": "The trash is empty",
     "spamEmptied": "Spam is empty"
+  },
+  "identities": {
+    "title": "Sender addresses",
+    "none": "Only the main address of the mailbox so far. Add another one, for example a shared address of your team.",
+    "address": "Address",
+    "name": "Name shown with the address",
+    "remove": "Remove address {{number}}",
+    "add": "Add address",
+    "save": "Save",
+    "saved": "Addresses saved.",
+    "addressNeeded": "Every address must look like name@domain."
   }
 }

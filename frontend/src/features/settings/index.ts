@@ -17,3 +17,5 @@ export {
   type SignatureInput,
   type Signatures,
 } from './signatures';
+export { IdentitiesEditor } from './IdentitiesEditor';
+export { useIdentities, useSaveIdentities, type Identity, type IdentityInput } from './identities';

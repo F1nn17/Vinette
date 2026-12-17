@@ -10,7 +10,10 @@ export type OpenedDraft = components['schemas']['DraftDto'];
  * plain if it has only text), the conversation it belongs to and whether it asks for a read receipt. The draft's files are already among the
  * uploaded ones (the server put them there), so the screen finds them by itself. The signature is not in the text: it is added when the message goes.
  */
-export function startOfDraft(draft: OpenedDraft): ReplyStart {
+export function startOfDraft(draft: OpenedDraft, own = ''): ReplyStart {
+  // The address the draft goes from, if it is not the mailbox itself (an alias).
+  const from =
+    own && draft.from.address.toLowerCase() !== own.toLowerCase() ? draft.from.address : '';
   const rich = draft.html !== null && draft.html.trim() !== '';
   const text = draft.text ?? '';
   return {
@@ -20,6 +23,7 @@ export function startOfDraft(draft: OpenedDraft): ReplyStart {
       cc: draft.cc.map((a) => ({ name: a.name, address: a.address })),
       bcc: draft.bcc.map((a) => ({ name: a.name, address: a.address })),
       subject: draft.subject,
+      ...(from ? { from } : {}),
     },
     body: rich
       ? { plain: false, html: draft.html ?? '', text }

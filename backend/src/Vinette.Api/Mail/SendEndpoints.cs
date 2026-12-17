@@ -20,6 +20,7 @@ namespace Vinette.Api.Mail;
 /// <param name="References">The Message-IDs of the conversation so far.</param>
 /// <param name="DraftId">The draft this message was written from (its last <c>id</c> from <c>POST /drafts</c>): deleted once the message is out.</param>
 /// <param name="RequestReceipt">Ask the recipients for a read receipt (a Disposition-Notification-To header naming the sender). Off by default.</param>
+/// <param name="FromAddress">The address to send from: the mailbox itself (the default) or one of the addresses saved in the settings (<c>identities</c>); anything else is 400 <c>identity_not_allowed</c>.</param>
 public sealed record SendRequest(
     string? FromName,
     IReadOnlyList<AddressDto>? To,
@@ -32,7 +33,8 @@ public sealed record SendRequest(
     string? InReplyTo,
     IReadOnlyList<string>? References,
     string? DraftId,
-    bool RequestReceipt = false);
+    bool RequestReceipt = false,
+    string? FromAddress = null);
 
 /// <summary>A message that went out.</summary>
 /// <param name="MessageId">The Message-ID of the message that was sent.</param>
@@ -66,6 +68,20 @@ public static partial class SendEndpoints
         return api;
     }
 
+    /// <summary>The address to send from (VIN-209): the mailbox, or a saved address on an allowed domain; null if the user may not send from the one asked for.</summary>
+    internal static async Task<string?> ResolveFromAsync(string? requested, MailCredentials credentials, Vinette.Core.Settings.IUserSettingsStore settings, Vinette.Api.Configuration.IdentityOptions options, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(requested))
+        {
+            return credentials.Address;
+        }
+
+        return Vinette.Api.Settings.SenderIdentity.Resolve(requested, credentials.Address, await settings.GetAsync(credentials.Address, cancellationToken), options);
+    }
+
+    internal static IResult NotAllowedSender() =>
+        Problem(StatusCodes.Status400BadRequest, "You cannot send from this address: add it in the settings first.", ErrorCodes.IdentityNotAllowed);
+
     internal static MailAddressInfo ToInfo(AddressDto a) => new(a.Name ?? string.Empty, a.Address ?? string.Empty);
 
     private static string CopyName(SentCopyOutcome outcome) => outcome switch
@@ -93,6 +109,8 @@ public static partial class SendEndpoints
         ISendLimiter limiter,
         MailboxGate gate,
         Vinette.Api.Audit.IAuditLog audit,
+        Vinette.Core.Settings.IUserSettingsStore settings,
+        Microsoft.Extensions.Options.IOptions<Vinette.Api.Configuration.IdentityOptions> identities,
         ILoggerFactory loggers,
         CancellationToken cancellationToken)
     {
@@ -108,6 +126,11 @@ public static partial class SendEndpoints
         }
 
         var credentials = http.GetMailCredentials(sessions);
+        var from = await ResolveFromAsync(request.FromAddress, credentials, settings, identities.Value, cancellationToken);
+        if (from is null)
+        {
+            return NotAllowedSender();
+        }
 
         // One send of a mailbox at a time, and the limit is asked BEFORE the uploaded files (up to 25 MB, copied again to build the MIME) are read into
         // memory: a hundred parallel requests with a stolen session, however they end, must not hold gigabytes.
@@ -129,7 +152,7 @@ public static partial class SendEndpoints
             return refused;
         }
 
-        var message = ToMessage(request, credentials, files, html);
+        var message = ToMessage(request, credentials, files, html, from);
 
         // What one mailbox may send is limited (a stolen session must not become a spammer); a send that is refused here is not counted.
         if (await limiter.TryAcquireAsync(credentials.Address, SendRecipients(message), cancellationToken) is { } wait)
@@ -166,9 +189,9 @@ public static partial class SendEndpoints
     }
 
     /// <summary>The message as the user wrote it, from the mailbox that is signed in.</summary>
-    internal static OutgoingMessage ToMessage(SendRequest request, MailCredentials credentials, List<OutgoingAttachment> files, string? cleanHtml) =>
+    internal static OutgoingMessage ToMessage(SendRequest request, MailCredentials credentials, List<OutgoingAttachment> files, string? cleanHtml, string? fromAddress = null) =>
         new(
-            new MailAddressInfo(request.FromName ?? string.Empty, credentials.Address),
+            new MailAddressInfo(request.FromName ?? string.Empty, fromAddress ?? credentials.Address),
             [.. (request.To ?? []).Select(ToInfo)],
             [.. (request.Cc ?? []).Select(ToInfo)],
             [.. (request.Bcc ?? []).Select(ToInfo)],

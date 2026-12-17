@@ -8,6 +8,8 @@ import { RecipientField } from './RecipientField';
 export interface ComposeFormProps {
   /** The mailbox the message goes from. */
   address: string;
+  /** The other addresses the user may send from (settings); the "From" row offers them besides the mailbox. */
+  senders?: { address: string; name: string }[];
   values: ComposeValues;
   onChange: (values: ComposeValues) => void;
   /** More of the screen under the fields: the editor, attachments and the footer. */
@@ -24,14 +26,29 @@ const toggleClass =
 
 /**
  * The fields of a new message (DESIGN.md §6): "From", "To" with the "Cc" and "Bcc" rows that open on demand, and the subject. The "From" row
- * offers the signed-in mailbox only: a mailbox has no other sending addresses yet.
+ * offers the signed-in mailbox and the other addresses the user saved in the settings (VIN-209).
  */
-export function ComposeForm({ address, values, onChange, children }: ComposeFormProps) {
+export function ComposeForm({
+  address,
+  senders = [],
+  values,
+  onChange,
+  children,
+}: ComposeFormProps) {
   const { t } = useTranslation();
   const ids = { from: useId(), to: useId(), cc: useId(), bcc: useId(), subject: useId() };
   // A row stays open when it holds something: closing it would hide recipients the user cannot see anymore.
   const [ccOpen, setCcOpen] = useState(values.cc.length > 0);
   const [bccOpen, setBccOpen] = useState(values.bcc.length > 0);
+  // The mailbox first; an address that is chosen but no longer saved (an old draft) stays in the list so that it is not changed silently.
+  const options = [{ address, name: '' }, ...senders];
+  const current = values.from?.toLowerCase();
+  if (current && !options.some((o) => o.address.toLowerCase() === current)) {
+    options.push({ address: values.from as string, name: '' });
+  }
+  const chosenFrom =
+    options.find((o) => o.address.toLowerCase() === (current ?? address.toLowerCase()))?.address ??
+    address;
   const set = (patch: Partial<ComposeValues>) => onChange({ ...values, ...patch });
 
   const extraRow = (key: 'cc' | 'bcc', close: () => void, removeLabel: string): ReactNode => (
@@ -69,8 +86,17 @@ export function ComposeForm({ address, values, onChange, children }: ComposeForm
         <label htmlFor={ids.from} className={labelClass}>
           {t('compose.from')}
         </label>
-        <select id={ids.from} defaultValue={address} className={cn(inputClass, 'appearance-none')}>
-          <option value={address}>{address}</option>
+        <select
+          id={ids.from}
+          value={chosenFrom}
+          onChange={(e) => set({ from: e.target.value === address ? '' : e.target.value })}
+          className={cn(inputClass, 'appearance-none')}
+        >
+          {options.map((o) => (
+            <option key={o.address} value={o.address}>
+              {o.name ? `${o.name} <${o.address}>` : o.address}
+            </option>
+          ))}
         </select>
       </div>
 

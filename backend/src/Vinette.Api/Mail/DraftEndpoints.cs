@@ -20,6 +20,7 @@ namespace Vinette.Api.Mail;
 /// <param name="InReplyTo">The Message-ID of the message this is a reply to.</param>
 /// <param name="References">The Message-IDs of the conversation so far.</param>
 /// <param name="RequestReceipt">Ask for a read receipt when the message is sent (kept in the draft).</param>
+/// <param name="FromAddress">The address to send from: the mailbox itself (the default) or one of the addresses saved in the settings (<c>identities</c>); anything else is 400 <c>identity_not_allowed</c>.</param>
 public sealed record DraftRequest(
     string? PreviousId,
     string? MessageId,
@@ -33,7 +34,8 @@ public sealed record DraftRequest(
     IReadOnlyList<string>? AttachmentIds,
     string? InReplyTo,
     IReadOnlyList<string>? References,
-    bool RequestReceipt = false);
+    bool RequestReceipt = false,
+    string? FromAddress = null);
 
 /// <summary>A draft that was kept.</summary>
 /// <param name="Id">The draft's id now (the earlier one is gone); absent if the mail server does not say what it is.</param>
@@ -129,6 +131,8 @@ public static class DraftEndpoints
         IAttachmentStore store,
         IMessageHtmlSanitizer sanitizer,
         MailboxGate gate,
+        Vinette.Core.Settings.IUserSettingsStore settings,
+        Microsoft.Extensions.Options.IOptions<Vinette.Api.Configuration.IdentityOptions> identities,
         CancellationToken cancellationToken)
     {
         MessageId? previous = null;
@@ -143,6 +147,11 @@ public static class DraftEndpoints
         }
 
         var credentials = http.GetMailCredentials(sessions);
+        var from = await SendEndpoints.ResolveFromAsync(request.FromAddress, credentials, settings, identities.Value, cancellationToken);
+        if (from is null)
+        {
+            return SendEndpoints.NotAllowedSender();
+        }
 
         // Saving a draft has no limit of its own, so the only bound on the files held in memory is one save of a mailbox at a time.
         using var turn = await gate.EnterAsync(SendEndpoints.TurnKey(credentials.Address), cancellationToken);
@@ -158,7 +167,7 @@ public static class DraftEndpoints
         }
 
         var message = new OutgoingMessage(
-            new MailAddressInfo(request.FromName ?? string.Empty, credentials.Address),
+            new MailAddressInfo(request.FromName ?? string.Empty, from),
             [.. (request.To ?? []).Select(ToInfo)],
             [.. (request.Cc ?? []).Select(ToInfo)],
             [.. (request.Bcc ?? []).Select(ToInfo)],
