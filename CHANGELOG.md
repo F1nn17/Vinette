@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The line "Your password is not saved in the browser." under the "Sign in" button is gone.
 
 ### Fixed
+- Second step of sign-in: a secret of the authenticator app that cannot be decrypted (the encryption keys were changed or lost) now ends the sign-in with the "cannot be completed now" answer, like a damaged document, instead of a server error. A passkey sign-in request is now good only for the sign-in it was made for, so one cannot be replayed within its five minutes.
 - When the mail server does not let a mailbox send from the chosen "From" address (Postfix `smtpd_sender_login_maps`), the message says so (`sender_rejected`: choose another address) instead of blaming a recipient. The same for a scheduled message.
 - Right after signing in, the sidebar did not show "Contacts" (and the settings did not show "Password") until the page was reloaded.
 - The body of an open message was shown in a strip a few hundred pixels tall with an empty space under it (the frame took a percentage of a height that was not defined); it now fills the room of the reading pane, at least 55% of the window, and scrolls inside if the message is longer.

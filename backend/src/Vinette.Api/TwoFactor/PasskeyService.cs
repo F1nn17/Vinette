@@ -15,7 +15,7 @@ namespace Vinette.Api.TwoFactor;
 public sealed class PasskeyService(ITwoFactorStore store, TwoFactorService twoFactor, TwoFactorTickets tickets, IOptions<TwoFactorOptions> options, IOptions<BrandingOptions> branding, TimeProvider time)
 {
     private const string RegisterPurpose = "passkey-register";
-    private const string SignInPurpose = "passkey-signin";
+    private const string SignInPurpose = "passkey-signin:";
 
     public bool Available => options.Value.Enabled && options.Value.PasskeysEnabled;
 
@@ -88,8 +88,11 @@ public sealed class PasskeyService(ITwoFactorStore store, TwoFactorService twoFa
         }
     }
 
-    /// <summary>The options the browser asks for a signature with (only the passkeys of this mailbox), and the ticket; null when the mailbox has no passkey.</summary>
-    public async Task<(string Options, string Ticket)?> BeginSignInAsync(string mailbox, HttpContext http, CancellationToken cancellationToken)
+    /// <summary>
+    /// The options the browser asks for a signature with (only the passkeys of this mailbox), and the ticket; null when the mailbox has no passkey. The ticket
+    /// belongs to one pending sign-in (<paramref name="pendingId"/>), which is used up by a success, so a ticket cannot be played twice.
+    /// </summary>
+    public async Task<(string Options, string Ticket)?> BeginSignInAsync(string mailbox, string pendingId, HttpContext http, CancellationToken cancellationToken)
     {
         var record = await store.GetAsync(mailbox, cancellationToken).ConfigureAwait(false);
         if (record.Passkeys.Count == 0)
@@ -103,13 +106,13 @@ public sealed class PasskeyService(ITwoFactorStore store, TwoFactorService twoFa
             UserVerification = UserVerificationRequirement.Preferred,
         });
         var json = created.ToJson();
-        return (json, tickets.Issue(SignInPurpose, mailbox, json));
+        return (json, tickets.Issue(SignInPurpose + pendingId, mailbox, json));
     }
 
     /// <summary>Whether the signature is a good one by a passkey of this mailbox; a good one moves the counter of the passkey on.</summary>
-    public async Task<bool> VerifySignInAsync(string mailbox, string ticket, JsonElement response, HttpContext http, CancellationToken cancellationToken)
+    public async Task<bool> VerifySignInAsync(string mailbox, string pendingId, string ticket, JsonElement response, HttpContext http, CancellationToken cancellationToken)
     {
-        if (tickets.Read(ticket, SignInPurpose, mailbox) is not { } optionsJson)
+        if (tickets.Read(ticket, SignInPurpose + pendingId, mailbox) is not { } optionsJson)
         {
             return false;
         }
