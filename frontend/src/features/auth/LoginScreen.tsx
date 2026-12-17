@@ -128,8 +128,6 @@ function LoginForm() {
       <Button type="submit" size="xl" fullWidth disabled={submitting} aria-busy={submitting}>
         {submitting ? t('login.submitting') : t('login.submit')}
       </Button>
-
-      <p className="text-meta text-muted">{t('login.passwordNote')}</p>
     </form>
   );
 }
@@ -189,7 +187,7 @@ const POWERED_BY_URL = 'https://github.com/F1nn17/Vinette';
 export function LoginScreen() {
   const { t } = useTranslation();
   useDocumentTitle(t('login.title'));
-  const { name, tagline, poweredBy } = getBranding();
+  const { name, headline, tagline, poweredBy } = getBranding();
   // Which way to sign in. The server writes it into the page, so it is known at the first render; without that (the dev server) it is asked for,
   // and until the answer comes nothing is shown (no flash of the wrong form). A failed answer falls back to the password form.
   const authConfig = useQuery({
@@ -207,7 +205,7 @@ export function LoginScreen() {
         <Logo size={40} variant="dark" />
         <div className="flex flex-col gap-5">
           <p className="text-display leading-[1.15] font-bold tracking-[-0.02em] whitespace-pre-line">
-            {t('login.headline')}
+            {headline?.trim() ? headline : t('login.headline')}
           </p>
           <p className="max-w-[44ch] text-lead leading-relaxed text-panel-text-2">
             {tagline?.trim() ? tagline : t('login.tagline')}

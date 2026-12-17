@@ -96,7 +96,7 @@ describe('login screen', () => {
       screen.getByRole('checkbox', { name: 'Оставаться в системе 30 дней' }),
     ).not.toBeChecked();
     expect(screen.getByRole('button', { name: 'Войти' })).toHaveAttribute('type', 'submit');
-    expect(screen.getByText('Пароль не сохраняется в браузере.')).toBeInTheDocument();
+    expect(screen.queryByText(/не сохраняется в браузере/)).not.toBeInTheDocument();
   });
 
   it('explains on the login screen that the mailbox password changed when the session was ended for that', async () => {
@@ -180,6 +180,18 @@ describe('login screen', () => {
     expect(screen.queryByText('Работает на Vinette')).not.toBeInTheDocument();
     expect(screen.getByText('Почта Acme для всех')).toBeInTheDocument();
     expect(screen.getByText('© Acme Mail')).toBeInTheDocument();
+  });
+
+  it('shows the headline of the organization, keeping its line break', async () => {
+    configure({ name: 'Acme Mail', headline: 'Почта Acme\nдля своих' });
+    mockServer();
+
+    renderLogin();
+
+    const heading = await screen.findByText(/Почта Acme/);
+    expect(heading.textContent).toBe('Почта Acme\nдля своих');
+    expect(heading).toHaveClass('whitespace-pre-line');
+    expect(screen.queryByText(/которая принадлежит вам/)).not.toBeInTheDocument();
   });
 
   it('falls back to the built-in tagline when the configured one is blank', async () => {

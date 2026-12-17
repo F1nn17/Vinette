@@ -13,7 +13,6 @@
     "remember": "Stay signed in for 30 days",
     "submit": "Sign in",
     "submitting": "Signing in…",
-    "passwordNote": "Your password is not saved in the browser.",
     "ssoSubtitle": "Sign in with your organization's account.",
     "sso": "Sign in with your organization",
     "ssoNamed": "Sign in with {{name}}",
