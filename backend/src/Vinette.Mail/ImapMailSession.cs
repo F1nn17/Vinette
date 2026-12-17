@@ -471,8 +471,33 @@ internal sealed class ImapMailSession(ImapClient client, bool previewExtension =
             await folder.CloseAsync(expunge: false, cancellationToken).ConfigureAwait(false);
         }
 
+        // A server does not carry subscriptions over to the new name (RFC 3501 6.3.5), and a folder that is not subscribed disappears from the sidebar.
+        var oldName = folder.FullName;
+        var wasSubscribed = await SubscribedInsideAsync(oldName, folder.DirectorySeparator, cancellationToken).ConfigureAwait(false);
         await folder.RenameAsync(parent, newName, cancellationToken).ConfigureAwait(false);
-        return folder.FullName;
+        var renamedTo = folder.FullName;
+        foreach (var name in wasSubscribed)
+        {
+            try
+            {
+                var moved = await client.GetFolderAsync(renamedTo + name[oldName.Length..], cancellationToken).ConfigureAwait(false);
+                await moved.SubscribeAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is ImapCommandException or FolderNotFoundException)
+            {
+                // The folder stays listed by the server's own rules; not being subscribed is only a missing row in the sidebar, the user can show it again.
+            }
+        }
+
+        return renamedTo;
+    }
+
+    /// <summary>The subscribed folders at <paramref name="root"/> and inside it (full names).</summary>
+    private async Task<List<string>> SubscribedInsideAsync(string root, char separator, CancellationToken cancellationToken)
+    {
+        var ns = client.PersonalNamespaces.Count > 0 ? client.PersonalNamespaces[0] : new FolderNamespace(separator, string.Empty);
+        var subscribed = await client.GetFoldersAsync(ns, StatusItems.None, subscribedOnly: true, cancellationToken).ConfigureAwait(false);
+        return [.. subscribed.Select(f => f.FullName).Where(n => string.Equals(n, root, StringComparison.Ordinal) || n.StartsWith(root + separator, StringComparison.Ordinal))];
     }
 
     public async Task DeleteFolderAsync(string path, CancellationToken cancellationToken)

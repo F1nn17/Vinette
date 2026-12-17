@@ -68,10 +68,12 @@ public sealed class FolderManagementIntegrationTests(DovecotFixture dovecot)
 
         Assert.Equal("New", renamed);
         var folders = await session.GetFoldersAsync(Token);
+        Assert.True(folders.Single(f => f.Path == renamed).Subscribed); // the sidebar lists subscribed folders only
         Assert.DoesNotContain(folders, f => f.Path == path);
         Assert.Equal(1, Assert.Single(folders, f => f.Path == renamed).Total);
         var innerNow = Assert.Single(folders, f => f.ParentPath == renamed);
         Assert.Equal("Inner", innerNow.Name);
+        Assert.True(innerNow.Subscribed);
         Assert.Equal(1, innerNow.Total);
     }
 
