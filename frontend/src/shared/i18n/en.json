@@ -297,7 +297,7 @@
     },
     "twoFactor": {
       "title": "Second step of sign-in",
-      "hint": "After the password, Vinette asks to confirm the sign-in with a code from an app or a passkey. That keeps the mailbox closed even to someone who learns the password.",
+      "hint": "After the password, Vinette asks to confirm the sign-in with a code from an app or a passkey. This protects signing in to Vinette: mail programs connected to the mail directly do not ask for it.",
       "password": "Your password",
       "next": "Continue",
       "passkey_cancelled": "The passkey was not confirmed. Try again.",

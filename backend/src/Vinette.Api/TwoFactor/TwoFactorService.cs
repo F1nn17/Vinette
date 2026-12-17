@@ -101,7 +101,7 @@ public sealed class TwoFactorService(ITwoFactorStore store, IDataProtectionProvi
             kind = SecondFactorKind.None;
             if (current.ProtectedTotpSecret is { } sealedSecret && Totp.Normalize(typed) is not null)
             {
-                var secret = protector.Unprotect(Convert.FromBase64String(sealedSecret));
+                var secret = UnprotectBytes(sealedSecret);
                 if (Totp.Verify(secret, typed, time.GetUtcNow(), current.TotpLastStep, out var step))
                 {
                     kind = SecondFactorKind.Authenticator;
@@ -156,13 +156,15 @@ public sealed class TwoFactorService(ITwoFactorStore store, IDataProtectionProvi
 
     private string Protect(string value) => Convert.ToBase64String(protector.Protect(Encoding.UTF8.GetBytes(value)));
 
-    private string Unprotect(string sealedValue)
+    private string Unprotect(string sealedValue) => Encoding.UTF8.GetString(UnprotectBytes(sealedValue));
+
+    private byte[] UnprotectBytes(string sealedValue)
     {
         try
         {
-            return Encoding.UTF8.GetString(protector.Unprotect(Convert.FromBase64String(sealedValue)));
+            return protector.Unprotect(Convert.FromBase64String(sealedValue));
         }
-        catch (CryptographicException exception)
+        catch (Exception exception) when (exception is CryptographicException or FormatException)
         {
             throw new TwoFactorUnavailableException("A second-factor secret cannot be decrypted (the keys changed?).", exception);
         }

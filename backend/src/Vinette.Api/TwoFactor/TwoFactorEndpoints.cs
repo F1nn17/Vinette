@@ -175,8 +175,8 @@ public static partial class TwoFactorEndpoints
     // ---- The second step of signing in -------------------------------------------------------------------------------------------------------------
 
     private static Task<IResult> VerifyCodeAsync(SecondFactorCodeBody body, HttpContext http, SecondStep step, TwoFactorService twoFactor, CancellationToken cancellationToken) =>
-        step.RunAsync(http, async (address, token) =>
-            await twoFactor.VerifyCodeAsync(address, body.Code, token) switch
+        step.RunAsync(http, async (pending, token) =>
+            await twoFactor.VerifyCodeAsync(pending.Address, body.Code, token) switch
             {
                 SecondFactorKind.Authenticator => "authenticator",
                 SecondFactorKind.RecoveryCode => "recovery",
@@ -193,7 +193,7 @@ public static partial class TwoFactorEndpoints
 
         try
         {
-            if (!passkeys.Available || await passkeys.BeginSignInAsync(pending.Address, http, cancellationToken) is not { } begun)
+            if (!passkeys.Available || await passkeys.BeginSignInAsync(pending.Address, pending.Id, http, cancellationToken) is not { } begun)
             {
                 return Problem(StatusCodes.Status404NotFound, "There is no passkey to sign in with.", ErrorCodes.TwoFactorDisabled);
             }
@@ -207,8 +207,8 @@ public static partial class TwoFactorEndpoints
     }
 
     private static Task<IResult> VerifyPasskeyAsync(PasskeyAnswerBody body, HttpContext http, SecondStep step, PasskeyService passkeys, CancellationToken cancellationToken) =>
-        step.RunAsync(http, async (address, token) =>
-            passkeys.Available && await passkeys.VerifySignInAsync(address, body.Ticket, body.Response, http, token) ? "passkey" : null, cancellationToken);
+        step.RunAsync(http, async (pending, token) =>
+            passkeys.Available && await passkeys.VerifySignInAsync(pending.Address, pending.Id, body.Ticket, body.Response, http, token) ? "passkey" : null, cancellationToken);
 
     // ---- Settings ----------------------------------------------------------------------------------------------------------------------------------
 
@@ -452,7 +452,7 @@ public sealed partial class SecondStep(
     private static readonly TimeSpan TurnWait = TimeSpan.FromSeconds(10);
 
     /// <param name="check">Looks at what the person gave; returns the name of the factor that passed, or null.</param>
-    public async Task<IResult> RunAsync(HttpContext http, Func<string, CancellationToken, Task<string?>> check, CancellationToken cancellationToken)
+    public async Task<IResult> RunAsync(HttpContext http, Func<Session, CancellationToken, Task<string?>> check, CancellationToken cancellationToken)
     {
         var pending = await sessions.PeekPendingAsync(SessionCookie.Read(http.Request), cancellationToken);
         if (pending is null || auth.Value.Mode != AuthMode.Password || !twoFactor.Enabled)
@@ -497,7 +497,7 @@ public sealed partial class SecondStep(
             string? passed;
             try
             {
-                passed = await check(address, cancellationToken);
+                passed = await check(pending, cancellationToken);
             }
             catch (TwoFactorUnavailableException)
             {

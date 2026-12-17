@@ -131,4 +131,9 @@ describe('interface texts', () => {
       expect(BANNED.test(word), word).toBe(false);
     }
   });
+
+  it('the hint of the second step says that mail programs connected directly do not ask for it', () => {
+    expect(ru.settings.twoFactor.hint).toMatch(/почтовые программы/i);
+    expect(en.settings.twoFactor.hint).toMatch(/mail programs/i);
+  });
 });

@@ -393,4 +393,61 @@ public sealed class TwoFactorApiTests : IDisposable
         Assert.Equal(HttpStatusCode.BadRequest, status);
         Assert.Equal("second_factor_invalid", Code(problem));
     }
+
+    private void RewriteDocument(Func<System.Text.Json.Nodes.JsonObject, System.Text.Json.Nodes.JsonObject> change)
+    {
+        foreach (var file in Directory.EnumerateFiles(Path.Combine(directory, "settings", "two-factor"), "*.json"))
+        {
+            var document = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(file))!.AsObject();
+            File.WriteAllText(file, change(document).ToJsonString());
+        }
+    }
+
+    [Fact]
+    public async Task A_Secret_That_Cannot_Be_Decrypted_Is_Unavailable_Not_A_Server_Error()
+    {
+        var user = await SignInAsync(factory);
+        var (secret, _) = await EnableAuthenticatorAsync(user);
+        // As if the keys had changed: the sealed secret is no longer one these keys made.
+        RewriteDocument(d =>
+        {
+            d["protectedTotpSecret"] = Convert.ToBase64String(new byte[64]);
+            return d;
+        });
+        var (http, pending, _) = await LoginAsync(factory);
+        var step = new User(http, SessionOf(pending));
+        var (status, problem) = await step.SendAsync(HttpMethod.Post, "/api/v1/auth/2fa/verify", new { code = CodeAt(secret, 0) });
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, status);
+        Assert.Equal("two_factor_unavailable", Code(problem));
+    }
+
+    [Fact]
+    public async Task A_Passkey_Ticket_Belongs_To_The_Sign_In_It_Was_Made_For()
+    {
+        _ = await EnableAuthenticatorAsync(await SignInAsync(factory));
+        // A passkey is added to the document directly: the browser's own part cannot be played here, and the ticket is checked before the library is.
+        RewriteDocument(d =>
+        {
+            d["passkeys"] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject
+            {
+                ["id"] = "AAAA",
+                ["name"] = "Phone",
+                ["publicKey"] = Convert.ToBase64String(new byte[32]),
+                ["signCount"] = 0,
+                ["createdAt"] = DateTimeOffset.UtcNow,
+            });
+            return d;
+        });
+        var (firstHttp, first, _) = await LoginAsync(factory);
+        var firstStep = new User(firstHttp, SessionOf(first));
+        var (optionsStatus, options) = await firstStep.SendAsync(HttpMethod.Post, "/api/v1/auth/2fa/passkey/options");
+        Assert.Equal(HttpStatusCode.OK, optionsStatus);
+        var (secondHttp, second, _) = await LoginAsync(factory);
+        var secondStep = new User(secondHttp, SessionOf(second));
+        var (status, problem) = await secondStep.SendAsync(HttpMethod.Post, "/api/v1/auth/2fa/passkey/verify", new { ticket = options.GetProperty("ticket").GetString(), response = new { id = "AAAA", rawId = "AAAA" } });
+
+        Assert.Equal(HttpStatusCode.Unauthorized, status);
+        Assert.Equal("second_factor_invalid", Code(problem));
+    }
 }
