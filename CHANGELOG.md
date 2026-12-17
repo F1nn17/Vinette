@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - With `Shared:Store=Redis`, `Imap:MaxConnections` and `Imap:MaxIdleConnections` are shared by all instances. If you raised them per instance before, raise them to the total you want.
 
 ### Fixed
+- The body of an open message was shown in a strip a few hundred pixels tall with an empty space under it (the frame took a percentage of a height that was not defined); it now fills the room of the reading pane, at least 55% of the window, and scrolls inside if the message is longer.
 - The check that turns away deeply nested HTML before the parser walks it was off by up to a third on exotic markup (end tags that close nothing outside a table cell, `<p>` before `<table>` in a mail without a doctype); it is now tested against the real parser on random markup, so a mail whose real nesting is twice the limit is always refused.
 - A message of thousands of nested `<div/>` (a parser ignores the slash), of unpaired end tags or of formatting elements closed out of order made the reader work for minutes; nesting is now counted the way a parser builds the tree, a message of that kind is refused at once, and at most as many messages as the machine has cores are prepared at a time (a request that gives up leaves its worker, and its place, until the work has really ended). Found in the HAI-1154 review.
 - `/metrics/` and `/metrics/x` answered without the token (only `/metrics` was checked).

@@ -16,6 +16,13 @@ describe('MessageFrame', () => {
     expect(frame().tagName).toBe('IFRAME');
   });
 
+  it('is a flex item that takes the room it is given, not a percentage of a height that may not be defined', () => {
+    render(<MessageFrame title="Subject" body="<p>hello</p>" format="html" />);
+
+    expect(frame()).toHaveClass('flex-1');
+    expect(frame()).not.toHaveClass('h-full');
+  });
+
   it('is sandboxed without scripts and without its own origin, which no other permission replaces', () => {
     render(<MessageFrame title="Subject" body="<p>hello</p>" format="html" />);
 
@@ -64,7 +71,7 @@ describe('MessageFrame', () => {
   it('lets the frame size follow the space it is given', () => {
     render(<MessageFrame title="Subject" body="x" format="text" className="extra" />);
 
-    expect(frame().className).toContain('h-full');
+    expect(frame().className).toContain('flex-1');
     expect(frame().className).toContain('w-full');
     expect(frame().className).toContain('extra');
   });

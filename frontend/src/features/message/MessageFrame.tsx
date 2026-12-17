@@ -39,7 +39,9 @@ export interface MessageFrameProps {
 /**
  * Shows the body of a message in a sandboxed frame (the only way mail content is ever shown, AGENTS.md section 10). The
  * content goes in through `srcdoc` with its own CSP. Without scripts and without access to its document the page cannot
- * tell how tall the content is, so the frame fills the space it is given and scrolls inside it.
+ * tell how tall the content is, so the frame fills the space it is given and scrolls inside it. It is a flex item of its
+ * parent (`flex-1`), not `h-full`: a percentage height resolves to nothing when the parent's height comes from the flow, and
+ * the frame then shrank to a strip with an empty space under it.
  */
 export function MessageFrame({ title, body, format, className }: MessageFrameProps) {
   const document_ = useMemo(() => buildFrameDocument(body, format, readColors()), [body, format]);
@@ -49,7 +51,7 @@ export function MessageFrame({ title, body, format, className }: MessageFramePro
       sandbox={FRAME_SANDBOX}
       srcDoc={document_}
       referrerPolicy="no-referrer"
-      className={cn('block h-full min-h-60 w-full border-0 bg-transparent', className)}
+      className={cn('block min-h-60 w-full flex-1 border-0 bg-transparent', className)}
     />
   );
 }
