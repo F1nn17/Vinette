@@ -5,6 +5,8 @@ using Vinette.Api.Configuration;
 using Vinette.Api.Errors;
 using Vinette.Api.Mail;
 using Vinette.Api.Sessions;
+using Vinette.Api.Settings;
+using Vinette.Api.TwoFactor;
 using Vinette.Core.Filters;
 using Vinette.Core.Mail;
 
@@ -61,14 +63,16 @@ public sealed record FiltersResponse(List<FilterRuleDto> Rules, VacationDto Vaca
 
 /// <summary>The whole list of rules (it replaces the old one).</summary>
 /// <param name="Rules">The rules, in the order they run (up to 50).</param>
-public sealed record FilterRulesBody(List<FilterRuleDto>? Rules);
+/// <param name="CurrentPassword">The password of the mailbox; required when the rules send mail on to an address that the saved rules do not already send to.</param>
+public sealed record FilterRulesBody(List<FilterRuleDto>? Rules, string? CurrentPassword = null);
 
 /// <summary>The forwarding to save.</summary>
 /// <param name="Enabled">Whether it is on.</param>
 /// <param name="Address">Where the mail goes (one plain address).</param>
 /// <param name="KeepCopy">Whether the message also stays in this mailbox.</param>
 /// <param name="Confirmed">The user confirmed that mail is sent to this address; required when the forwarding is on.</param>
-public sealed record ForwardingBody(bool Enabled, string? Address, bool KeepCopy, bool Confirmed);
+/// <param name="CurrentPassword">The password of the mailbox; required to turn the forwarding on or to change its address (not to turn it off).</param>
+public sealed record ForwardingBody(bool Enabled, string? Address, bool KeepCopy, bool Confirmed, string? CurrentPassword = null);
 
 /// <summary>
 /// The rules, the automatic answer and the forwarding of the mailbox (VIN-211, VIN-212, ADR-0024): <c>GET /filters</c>, <c>PUT /filters/rules</c>,
@@ -83,9 +87,9 @@ public static class FiltersEndpoints
     {
         var group = api.MapGroup("/filters").WithTags("Filters");
         group.MapGet("/", GetAsync).WithName("GetFilters").Produces<FiltersResponse>().ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status503ServiceUnavailable);
-        group.MapPut("/rules", PutRulesAsync).WithName("SaveFilterRules").Produces<FiltersResponse>().ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+        group.MapPut("/rules", PutRulesAsync).WithName("SaveFilterRules").ProducesProblem(StatusCodes.Status429TooManyRequests).Produces<FiltersResponse>().ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status503ServiceUnavailable);
         group.MapPut("/vacation", PutVacationAsync).WithName("SaveVacation").Produces<FiltersResponse>().ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status503ServiceUnavailable);
-        group.MapPut("/forwarding", PutForwardingAsync).WithName("SaveForwarding").Produces<FiltersResponse>().ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+        group.MapPut("/forwarding", PutForwardingAsync).WithName("SaveForwarding").ProducesProblem(StatusCodes.Status429TooManyRequests).Produces<FiltersResponse>().ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status503ServiceUnavailable);
         return api;
     }
 
@@ -107,7 +111,7 @@ public static class FiltersEndpoints
         }
     }
 
-    private static Task<IResult> PutRulesAsync(FilterRulesBody body, HttpContext http, SessionService sessions, IMailFilters filters, IOptions<AuthOptions> auth, IOptions<FiltersOptions> options, IAuditLog audit, CancellationToken cancellationToken)
+    private static Task<IResult> PutRulesAsync(FilterRulesBody body, HttpContext http, SettingsGuard guard, SessionService sessions, IMailFilters filters, IOptions<AuthOptions> auth, IOptions<FiltersOptions> options, IAuditLog audit, CancellationToken cancellationToken)
     {
         if (body.Rules is null)
         {
@@ -133,8 +137,11 @@ public static class FiltersEndpoints
         return ChangeAsync(
             http, sessions, filters, auth, options, audit, "filters.rules.update",
             current => current with { Rules = rules },
-            new Dictionary<string, string> { ["rules"] = rules.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) },
-            cancellationToken);
+            ForwardDetails(new Dictionary<string, string> { ["rules"] = rules.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) }, http.GetMailCredentials(sessions).Address, ForwardAddresses(rules)),
+            cancellationToken,
+            guard,
+            body.CurrentPassword,
+            current => ForwardAddresses(rules).Except(ForwardAddresses(current.Rules), StringComparer.OrdinalIgnoreCase).Any());
     }
 
     private static Task<IResult> PutVacationAsync(VacationDto body, HttpContext http, SessionService sessions, IMailFilters filters, IOptions<AuthOptions> auth, IOptions<FiltersOptions> options, IAuditLog audit, CancellationToken cancellationToken)
@@ -152,7 +159,7 @@ public static class FiltersEndpoints
             cancellationToken);
     }
 
-    private static Task<IResult> PutForwardingAsync(ForwardingBody body, HttpContext http, SessionService sessions, IMailFilters filters, IOptions<AuthOptions> auth, IOptions<FiltersOptions> options, IAuditLog audit, CancellationToken cancellationToken)
+    private static Task<IResult> PutForwardingAsync(ForwardingBody body, HttpContext http, SettingsGuard guard, SessionService sessions, IMailFilters filters, IOptions<AuthOptions> auth, IOptions<FiltersOptions> options, IAuditLog audit, CancellationToken cancellationToken)
     {
         var forwarding = new Forwarding(body.Enabled, (body.Address ?? string.Empty).Trim(), body.KeepCopy);
         if (FilterValidator.CheckForwarding(forwarding) is not null)
@@ -173,8 +180,14 @@ public static class FiltersEndpoints
         return ChangeAsync(
             http, sessions, filters, auth, options, audit, "filters.forwarding.update",
             current => current with { Forwarding = forwarding },
-            new Dictionary<string, string> { ["enabled"] = forwarding.Enabled ? "true" : "false", ["keepCopy"] = forwarding.KeepCopy ? "true" : "false" },
-            cancellationToken);
+            ForwardDetails(
+                new Dictionary<string, string> { ["enabled"] = forwarding.Enabled ? "true" : "false", ["keepCopy"] = forwarding.KeepCopy ? "true" : "false" },
+                http.GetMailCredentials(sessions).Address,
+                forwarding.Enabled ? [forwarding.Address] : []),
+            cancellationToken,
+            guard,
+            body.CurrentPassword,
+            current => forwarding.Enabled && !(current.Forwarding.Enabled && string.Equals(current.Forwarding.Address, forwarding.Address, StringComparison.OrdinalIgnoreCase)));
     }
 
     /// <summary>Reads what the mailbox has, changes one part, writes it back and answers with the whole. The audit event carries counts and flags, never an address or a text.</summary>
@@ -188,7 +201,10 @@ public static class FiltersEndpoints
         string action,
         Func<FilterSettings, FilterSettings> change,
         Dictionary<string, string> details,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        SettingsGuard? guard = null,
+        string? password = null,
+        Func<FilterSettings, bool>? needsPassword = null)
     {
         var credentials = http.GetMailCredentials(sessions);
         if (Disabled(filters, auth, credentials) is { } off)
@@ -211,6 +227,13 @@ public static class FiltersEndpoints
                 return Invalid();
             }
 
+            // Mail sent on to a new address outlives the session, a password change and the second step: it needs the password, not only the open session.
+            if (guard is not null && needsPassword?.Invoke(state.Settings) == true
+                && await guard.ConfirmPasswordAsync(http, password, "filters.password", action, cancellationToken) is { } refused)
+            {
+                return refused;
+            }
+
             await filters.SaveAsync(credentials, settings, cancellationToken);
             audit.Record(new AuditEvent(action, "succeeded", credentials.Address, address, details));
             return Results.Ok(ToResponse(new FiltersState(settings, null), options.Value));
@@ -229,6 +252,22 @@ public static class FiltersEndpoints
             audit.Record(new AuditEvent(action, "unavailable", credentials.Address, address));
             return Unavailable();
         }
+    }
+
+    private static List<string> ForwardAddresses(IEnumerable<FilterRule> rules) =>
+        [.. rules.SelectMany(r => r.Actions).Where(a => a.Type == FilterActionType.ForwardCopy && !string.IsNullOrWhiteSpace(a.Value)).Select(a => a.Value!.Trim())];
+
+    /// <summary>The domain of each address that mail is sent on to, and whether any is outside the domain of the mailbox; never a whole address.</summary>
+    private static Dictionary<string, string> ForwardDetails(Dictionary<string, string> details, string mailbox, List<string> addresses)
+    {
+        if (addresses.Count > 0)
+        {
+            var domains = addresses.Select(SenderIdentity.DomainOf).Where(d => d.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
+            details["forwardDomains"] = string.Join(',', domains);
+            details["external"] = domains.Any(d => !string.Equals(d, SenderIdentity.DomainOf(mailbox), StringComparison.OrdinalIgnoreCase)) ? "true" : "false";
+        }
+
+        return details;
     }
 
     private static IResult? Disabled(IMailFilters filters, IOptions<AuthOptions> auth, MailCredentials credentials) =>

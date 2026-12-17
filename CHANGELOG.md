@@ -22,6 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - The line "Your password is not saved in the browser." under the "Sign in" button is gone.
 
+### Security
+- Turning on the forwarding of mail, changing its address, or saving a rule "send a copy to" with a new address now asks for the password of the mailbox (a wrong one counts like a wrong password at sign-in). Turning it off needs none. After the password is changed or a second step is turned on, Settings show where the mail is sent on to and offer to turn it off. The audit log records the domain of the address (and whether it is outside the domain of the mailbox), never the address.
+
 ### Fixed
 - When the mail server does not let a mailbox send from the chosen "From" address (Postfix `smtpd_sender_login_maps`), the message says so (`sender_rejected`: choose another address) instead of blaming a recipient. The same for a scheduled message.
 - Right after signing in, the sidebar did not show "Contacts" (and the settings did not show "Password") until the page was reloaded.

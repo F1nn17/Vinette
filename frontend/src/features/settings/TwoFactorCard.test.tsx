@@ -40,6 +40,9 @@ beforeEach(() => {
       if (input === '/api/v1/csrf') return Promise.resolve(json({ token: 't' }));
       if (input === '/api/v1/auth/2fa' && (init?.method ?? 'GET') === 'GET')
         return Promise.resolve(json(status));
+      // The notice about forwarding asks the filters; where they are not set up, it shows nothing.
+      if (input === '/api/v1/filters')
+        return Promise.resolve(json({ code: 'filters_disabled', title: 'x' }, { status: 404 }));
       const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
       posted.push({ path: input, body });
       if (failWith)

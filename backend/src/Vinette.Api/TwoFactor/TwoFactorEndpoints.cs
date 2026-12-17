@@ -399,19 +399,29 @@ public sealed class SettingsGuard(TwoFactorService twoFactor, IOptions<AuthOptio
             return refused;
         }
 
+        return await ConfirmPasswordAsync(http, password, "auth.2fa", action, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Asks for the password again before a change that outlives the session (the second step, the forwarding of mail): a wrong one is counted by the same
+    /// counters as a wrong password at sign-in, and a lock gives 429. Null when the change may go on; otherwise the answer to give.
+    /// </summary>
+    /// <param name="eventName">The audit event of a refusal.</param>
+    public async Task<IResult?> ConfirmPasswordAsync(HttpContext http, string? password, string eventName, string action, CancellationToken cancellationToken)
+    {
         var current = http.GetSession()!;
         var clientIp = http.Connection.RemoteIpAddress?.ToString();
         if (await attempts.GetRetryAfterAsync(current.Address, clientIp, cancellationToken) is { } wait)
         {
-            audit.Record(new AuditEvent("auth.2fa", "throttled", current.Address, clientIp, new Dictionary<string, string> { ["action"] = action }));
+            audit.Record(new AuditEvent(eventName, "throttled", current.Address, clientIp, new Dictionary<string, string> { ["action"] = action }));
             await LoginRateLimiting.WriteTooManyRequestsAsync(http, wait, cancellationToken);
             return Results.Empty;
         }
 
-        if (!sessions.HoldsPassword(current, password))
+        if (!sessions.HoldsPassword(current, password ?? string.Empty))
         {
             await attempts.RegisterFailureAsync(current.Address, clientIp, cancellationToken);
-            audit.Record(new AuditEvent("auth.2fa", "failed", current.Address, clientIp, new Dictionary<string, string> { ["action"] = action, ["reason"] = "wrong_password" }));
+            audit.Record(new AuditEvent(eventName, "failed", current.Address, clientIp, new Dictionary<string, string> { ["action"] = action, ["reason"] = "wrong_password" }));
             return TwoFactorEndpoints.Problem(StatusCodes.Status400BadRequest, "The current password is incorrect.", ErrorCodes.WrongPassword);
         }
 
