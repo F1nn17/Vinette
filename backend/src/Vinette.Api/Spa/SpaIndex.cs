@@ -58,7 +58,7 @@ public static partial class SpaIndex
         var settings = JsonSerializer.Serialize(
             new
             {
-                branding = new { b.Name, b.Tagline, b.Accent, b.PoweredBy, logoUrl, faviconUrl },
+                branding = new { b.Name, b.Headline, b.Tagline, b.Accent, b.PoweredBy, logoUrl, faviconUrl },
                 auth = new { mode = oidc ? "oidc" : "password", displayName = oidc && !string.IsNullOrWhiteSpace(auth!.Oidc.DisplayName) ? auth.Oidc.DisplayName.Trim() : null },
             },
             Json).Replace("<", "\\u003c", StringComparison.Ordinal);

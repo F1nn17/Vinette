@@ -41,6 +41,7 @@ mail:
 branding:
   name: ""                   # empty: "Vinette"
   accent: ""                 # for example "#1F6FEB"; must keep AA contrast with white text
+  headline: ""               # the big heading of the sign-in screen; empty: the built-in text
   tagline: ""
   poweredBy: true
 

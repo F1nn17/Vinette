@@ -61,12 +61,13 @@ public class SpaIndexTests
     [Fact]
     public void Render_Tells_The_Application_Whether_To_Show_The_Credit_And_Passes_The_Tagline()
     {
-        var shown = Config(SpaIndex.Render(Html, new BrandingOptions { Tagline = "Acme <b>mail</b>" }));
+        var shown = Config(SpaIndex.Render(Html, new BrandingOptions { Tagline = "Acme <b>mail</b>", Headline = "Acme\nmail" }));
         var hidden = Config(SpaIndex.Render(Html, new BrandingOptions { PoweredBy = false }));
 
         Assert.True(shown.GetProperty("branding").GetProperty("poweredBy").GetBoolean());
         Assert.False(hidden.GetProperty("branding").GetProperty("poweredBy").GetBoolean());
         Assert.Equal("Acme <b>mail</b>", shown.GetProperty("branding").GetProperty("tagline").GetString());
+        Assert.Equal("Acme\nmail", shown.GetProperty("branding").GetProperty("headline").GetString());
     }
 
     private static System.Text.Json.JsonElement Config(string html)

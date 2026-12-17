@@ -2,6 +2,7 @@ import type { components } from '@/shared/api/schema';
 
 export interface Branding {
   name: string;
+  headline?: string | null;
   tagline?: string | null;
   accent: string;
   poweredBy: boolean;

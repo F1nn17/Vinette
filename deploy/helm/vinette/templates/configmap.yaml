@@ -36,6 +36,9 @@ data:
   {{- with .Values.branding.accent }}
   VINETTE_Branding__Accent: {{ . | quote }}
   {{- end }}
+  {{- with .Values.branding.headline }}
+  VINETTE_Branding__Headline: {{ . | quote }}
+  {{- end }}
   {{- with .Values.branding.tagline }}
   VINETTE_Branding__Tagline: {{ . | quote }}
   {{- end }}

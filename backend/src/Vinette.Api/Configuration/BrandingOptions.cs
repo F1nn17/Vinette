@@ -21,6 +21,10 @@ public sealed class BrandingOptions
     [MaxLength(200)]
     public string? Tagline { get; set; }
 
+    /// <summary>The big heading on the dark panel of the sign-in screen. Empty means the built-in text. A line break in it is kept.</summary>
+    [MaxLength(120)]
+    public string? Headline { get; set; }
+
     /// <summary>Show the "Powered by Vinette" credit.</summary>
     public bool PoweredBy { get; set; } = true;
 }
