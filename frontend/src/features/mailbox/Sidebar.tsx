@@ -1,6 +1,7 @@
 import {
   AlertCircle,
   Archive,
+  BookUser,
   Clock,
   FileText,
   Flag,
@@ -19,6 +20,7 @@ import { describeApiError } from '@/shared/api/describe-error';
 import { cn, formatBytes } from '@/shared/lib';
 import { Button, Logo, ProgressBar } from '@/shared/ui';
 import { SidebarLabels } from '@/features/labels';
+import { useCanUseContacts } from '@/features/auth';
 import { summaryOf, useScheduled } from '@/features/scheduled/api';
 import { useFolders, useQuota, type Folder } from './api';
 import { folderLabel, folderSlug } from './folder-label';
@@ -95,6 +97,8 @@ export interface SidebarProps {
   labelName?: string;
   /** The list of the messages put off is open (`/mail/@scheduled`): then no folder is the current one. */
   scheduledActive?: boolean;
+  /** The address book is open (`/contacts`): then no folder is the current one. */
+  contactsActive?: boolean;
   /** Ends the session ("Sign out" in the account menu); without it the menu has none. */
   onSignOut?: (everywhere?: boolean) => void;
 }
@@ -108,6 +112,7 @@ export function Sidebar({
   folderSlug: current,
   labelName,
   scheduledActive = false,
+  contactsActive = false,
   onSignOut,
 }: SidebarProps) {
   const { t, i18n } = useTranslation();
@@ -117,6 +122,7 @@ export function Sidebar({
   const folders = useFolders();
   const quota = useQuota();
   const { waiting, failed } = summaryOf(useScheduled().data);
+  const canUseContacts = useCanUseContacts();
   const rail = layout === 'tablet';
   const flaggedView = new URLSearchParams(search).get('filter') === 'flagged';
 
@@ -126,7 +132,7 @@ export function Sidebar({
     node: (
       <NavRow
         to={`/mail/${encodeURIComponent(folderSlug(f))}`}
-        active={folderSlug(f) === current && !flaggedView && !scheduledActive}
+        active={folderSlug(f) === current && !flaggedView && !scheduledActive && !contactsActive}
         icon={ICONS[f.role] ?? FolderIcon}
         label={folderLabel(f, t)}
         count={counterOf(f)}
@@ -169,6 +175,23 @@ export function Sidebar({
   };
   const draftsRow = rows.findIndex((r) => r.key === shown.find((f) => f.role === 'drafts')?.path);
   rows.splice(draftsRow < 0 ? rows.length : draftsRow + 1, 0, scheduled);
+
+  // "Contacts" is the address book on the administrator's server (VIN-223): a row after the folders, only where it is set up.
+  if (canUseContacts) {
+    rows.push({
+      key: '\u0000contacts',
+      node: (
+        <NavRow
+          to="/contacts"
+          active={contactsActive}
+          icon={BookUser}
+          label={t('folders.contacts')}
+          rail={rail}
+          onNavigate={closeNav}
+        />
+      ),
+    });
+  }
 
   const storage = quota.data?.storage;
 

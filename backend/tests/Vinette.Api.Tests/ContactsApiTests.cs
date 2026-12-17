@@ -148,6 +148,19 @@ public sealed class ContactsApiTests : IDisposable
         etag,
     };
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_Client_Is_Told_Whether_There_Is_An_Address_Book(bool enabled)
+    {
+        book.Enabled = enabled;
+        var user = await SignInAsync();
+
+        var (_, me) = await CallAsync(user, HttpMethod.Get, "/api/v1/me");
+
+        Assert.Equal(enabled, me.GetProperty("canUseContacts").GetBoolean());
+    }
+
     [Fact]
     public async Task The_Address_Book_Needs_A_Session()
     {

@@ -323,7 +323,10 @@
     "scheduled_being_sent": "The message is just being sent and can no longer be taken back. Look in Sent.",
     "too_many_scheduled": "Too many messages are put off. Cancel one or wait until it goes.",
     "send_uncertain": "The connection broke while the message was being handed over: it may have gone already. Look in Sent before sending again.",
-    "identity_not_allowed": "You cannot send from this address. Add it in the settings; if it cannot be added there, ask your administrator."
+    "identity_not_allowed": "You cannot send from this address. Add it in the settings; if it cannot be added there, ask your administrator.",
+    "contacts_unavailable": "The address book is not available right now. Try again later.",
+    "contact_changed": "The contact was changed somewhere else. Open it again and repeat your change.",
+    "contacts_disabled": "The address book is not set up here."
   },
   "folders": {
     "inbox": "Inbox",
@@ -333,7 +336,8 @@
     "junk": "Spam",
     "trash": "Trash",
     "scheduled": "Scheduled",
-    "flagged": "Flagged"
+    "flagged": "Flagged",
+    "contacts": "Contacts"
   },
   "sidebar": {
     "compose": "Compose",
@@ -486,5 +490,60 @@
     "save": "Save",
     "saved": "Addresses saved.",
     "addressNeeded": "Every address must look like name@domain."
+  },
+  "contacts": {
+    "title": "Contacts",
+    "list": "List of contacts",
+    "card": "Contact card",
+    "add": "New contact",
+    "search": "Find a contact",
+    "allGroups": "All",
+    "empty": "The address book is empty. Add the first contact.",
+    "nothingFound": "Nobody found. Try another word or group.",
+    "more": "The first {{count}} are shown. Use search to find the others.",
+    "choose": "Choose a contact in the list or add a new one.",
+    "type": {
+      "none": "No label"
+    },
+    "emailType": {
+      "work": "Work",
+      "home": "Home",
+      "other": "Other"
+    },
+    "phoneType": {
+      "cell": "Mobile",
+      "work": "Work",
+      "home": "Home",
+      "fax": "Fax",
+      "other": "Other"
+    },
+    "form": {
+      "new": "New contact",
+      "edit": "Edit contact",
+      "name": "Name",
+      "organization": "Company",
+      "emails": "Email addresses",
+      "email": "Address",
+      "emailType": "Kind of address",
+      "addEmail": "Add address",
+      "removeEmail": "Remove address",
+      "emailInvalid": "Every address must look like name@domain.",
+      "phones": "Phones",
+      "phone": "Phone",
+      "phoneType": "Kind of phone",
+      "addPhone": "Add phone",
+      "removePhone": "Remove phone",
+      "groups": "Groups",
+      "groupsHint": "Names separated by commas, for example: Clients, Family.",
+      "note": "Note",
+      "save": "Save",
+      "delete": "Delete contact"
+    },
+    "delete": {
+      "title": "Delete this contact?",
+      "text": "“{{name}}” will be removed from the address book. This cannot be undone.",
+      "confirm": "Delete"
+    },
+    "groupFilter": "Filter by group"
   }
 }

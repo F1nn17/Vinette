@@ -879,6 +879,8 @@ export interface components {
             address: string;
             /** @default false */
             canChangePassword: boolean;
+            /** @default false */
+            canUseContacts: boolean;
         };
         MessageBatchRequest: {
             ids: null | string[];
