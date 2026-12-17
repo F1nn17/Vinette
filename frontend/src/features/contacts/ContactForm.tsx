@@ -74,7 +74,7 @@ export function ContactForm({ contact, onSaved, onDeleted, onClose }: ContactFor
             .split(',')
             .map((g) => g.trim())
             .filter(Boolean),
-          etag: contact?.etag ?? null,
+          eTag: contact?.eTag ?? null,
         },
       },
       { onSuccess: onSaved },
@@ -236,7 +236,7 @@ export function ContactForm({ contact, onSaved, onDeleted, onClose }: ContactFor
           onClose={() => setAsking(false)}
           onConfirm={() => {
             setAsking(false);
-            remove.mutate({ id: contact.id, etag: contact.etag ?? null }, { onSuccess: onDeleted });
+            remove.mutate({ id: contact.id, etag: contact.eTag ?? null }, { onSuccess: onDeleted });
           }}
         />
       )}

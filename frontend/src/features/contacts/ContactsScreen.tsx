@@ -165,7 +165,7 @@ export function ContactsScreen() {
             ))}
           </ul>
         )}
-        {(contacts.data?.total ?? 0) > items.length && (
+        {Number(contacts.data?.total ?? 0) > items.length && (
           <p className="text-meta text-muted">{t('contacts.more', { count: items.length })}</p>
         )}
       </section>
@@ -179,7 +179,7 @@ export function ContactsScreen() {
       >
         {open ? (
           <ContactForm
-            key={creating ? 'new' : `${selected?.id}-${selected?.etag}`}
+            key={creating ? 'new' : `${selected?.id}-${selected?.eTag}`}
             contact={creating ? null : selected}
             onSaved={(saved) => update({ id: saved.id, new: null }, false)}
             onDeleted={close}
