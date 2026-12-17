@@ -39,6 +39,7 @@ function mockApi(overrides: Partial<State['settings']> = {}): State {
     vi.fn<typeof fetch>((input, init) => {
       const url = String(input);
       if (url === '/api/v1/csrf') return Promise.resolve(json({ token: 't' }));
+      if (url === '/api/v1/folders') return Promise.resolve(json({ folders: [] }));
       if (url === '/api/v1/me')
         return Promise.resolve(json({ address: 'alice@example.org', canChangePassword }));
       if (url === '/api/v1/settings') {

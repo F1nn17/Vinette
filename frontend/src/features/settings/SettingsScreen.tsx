@@ -6,6 +6,7 @@ import { Chip, IconButton, Select } from '@/shared/ui';
 import { LANGUAGES } from '@/shared/i18n/language';
 import { useSettings, useUntrustImageSender, useUpdateSettings, type ListDensity } from './api';
 import { useCanChangePassword } from '@/features/auth';
+import { FoldersEditor } from '@/features/mailbox/FoldersEditor';
 import { IdentitiesEditor } from './IdentitiesEditor';
 import { PasswordCard } from './PasswordCard';
 import { SignaturesEditor } from './SignaturesEditor';
@@ -108,6 +109,14 @@ export function SettingsScreen() {
             {describeApiError(update.error, t)}
           </p>
         )}
+      </Section>
+
+      <Section
+        id="settings-folders"
+        title={t('settings.folders.title')}
+        hint={t('settings.folders.hint')}
+      >
+        <FoldersEditor />
       </Section>
 
       <Section

@@ -35,6 +35,19 @@ const ICONS: Record<string, LucideIcon> = {
   trash: Trash2,
 };
 
+/** How many folders of the list are above this one (its parent, the parent's parent…). */
+function depthOf(folder: Folder, list: readonly Folder[]): number {
+  let depth = 0;
+  let up = folder.parentPath;
+  while (up && depth < 16) {
+    const parent = list.find((f) => f.path === up);
+    if (!parent) break;
+    depth++;
+    up = parent.parentPath;
+  }
+  return depth;
+}
+
 /** Drafts show how many there are; the other folders show how many are unread. */
 function counterOf(folder: Folder): number {
   return Number(folder.role === 'drafts' ? folder.total : folder.unread);
@@ -49,16 +62,29 @@ interface RowProps {
   /** Something needs attention here: a dot of the warning color beside the counter. */
   warn?: string;
   rail: boolean;
+  /** How deep the folder is inside others: its row is indented. */
+  depth?: number;
   onNavigate: () => void;
 }
 
-function NavRow({ to, active, icon: Icon, label, count, warn, rail, onNavigate }: RowProps) {
+function NavRow({
+  to,
+  active,
+  icon: Icon,
+  label,
+  count,
+  warn,
+  rail,
+  depth = 0,
+  onNavigate,
+}: RowProps) {
   return (
     <Link
       to={to}
       onClick={onNavigate}
       aria-current={active ? 'page' : undefined}
       title={rail ? label : undefined}
+      style={!rail && depth > 0 ? { paddingInlineStart: `${12 + depth * 16}px` } : undefined}
       className={cn(
         'flex h-10 items-center gap-3 rounded-sm px-3 text-base transition-colors max-md:h-11',
         rail && 'justify-center px-0',
@@ -137,6 +163,7 @@ export function Sidebar({
         label={folderLabel(f, t)}
         count={counterOf(f)}
         rail={rail}
+        depth={depthOf(f, shown)}
         onNavigate={closeNav}
       />
     ),
