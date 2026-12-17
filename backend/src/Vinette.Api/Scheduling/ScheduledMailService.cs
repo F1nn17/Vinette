@@ -567,6 +567,7 @@ public sealed partial class ScheduledMailService(
             var code = rejected.Reason switch
             {
                 SendRejection.Recipient => "recipient_rejected",
+                SendRejection.Sender => "sender_rejected",
                 SendRejection.TooLarge => "send_too_large",
                 _ => "send_refused",
             };

@@ -224,6 +224,7 @@
     "willBeInDrafts": "The message will be moved to Drafts.",
     "problem": {
       "recipient_rejected": "The mail service did not accept one of the recipients.",
+      "sender_rejected": "The mail service did not allow sending from the chosen address.",
       "send_refused": "The mail service refused to send this message.",
       "send_too_large": "The message is too large to send.",
       "send_uncertain": "The connection broke while the message was being handed over: it may have gone after all. Look in Sent.",
@@ -413,6 +414,7 @@
     "too_many_attachments": "Too many files are attached. Remove one before adding another.",
     "recipient_rejected": "The mail service did not accept one of the recipients. Check the addresses and send again.",
     "recipient_rejected_named": "The mail service did not accept {{address}}. Check it and send the message again.",
+    "sender_rejected": "The mail service does not let you send from this address. Choose another one in \"From\", for example your main address.",
     "send_refused": "The mail service refused to send this message. Check the text and the recipients, or try later.",
     "send_too_large": "The message is too large to send. Remove some of the attachments.",
     "schedule_too_soon": "That time is too close. Pick a later one.",

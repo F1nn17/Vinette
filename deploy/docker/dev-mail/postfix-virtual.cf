@@ -1,0 +1,4 @@
+# Extra sender addresses of the dev mailboxes (docker-mailserver, SPOOF_PROTECTION=1): a mailbox may send only as itself and as the aliases that point to it.
+# Used by the e2e scenario of VIN-238 (frontend/e2e/sender-address.spec.ts).
+team@vinette.test alice@vinette.test
+desk@vinette.test bob@vinette.test

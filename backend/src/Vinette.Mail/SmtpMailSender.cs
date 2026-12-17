@@ -104,18 +104,29 @@ public sealed class SmtpMailSender(SmtpConnectionSettings settings) : IMailSende
         // 552 means "too much" wherever it comes (at MAIL FROM, when the size is announced, or after the data).
         var reason = exception.StatusCode == SmtpStatusCode.ExceededStorageAllocation
             ? SendRejection.TooLarge
-            : exception.ErrorCode switch
-            {
-                SmtpErrorCode.RecipientNotAccepted => SendRejection.Recipient,
-                SmtpErrorCode.SenderNotAccepted => SendRejection.Sender,
-                SmtpErrorCode.MessageNotAccepted => SendRejection.Content,
-                _ => SendRejection.Other,
-            };
+            : IsSenderRefusal(exception)
+                ? SendRejection.Sender
+                : exception.ErrorCode switch
+                {
+                    SmtpErrorCode.RecipientNotAccepted => SendRejection.Recipient,
+                    SmtpErrorCode.SenderNotAccepted => SendRejection.Sender,
+                    SmtpErrorCode.MessageNotAccepted => SendRejection.Content,
+                    _ => SendRejection.Other,
+                };
         return new MailRejectedException(reason, $"The mail server refused the message ({(int)exception.StatusCode}).", exception)
         {
             Address = reason == SendRejection.Recipient ? exception.Mailbox?.Address : null,
         };
     }
+
+    /// <summary>
+    /// Postfix checks who may send as an address (<c>smtpd_sender_login_maps</c>, <c>reject_authenticated_sender_login_mismatch</c>) when the recipient is named, so
+    /// its refusal arrives as a refused recipient, with the words "Sender address rejected". Told apart by those words: blaming the recipient would send the user
+    /// looking for a mistake in an address that is right.
+    /// </summary>
+    private static bool IsSenderRefusal(SmtpCommandException exception) =>
+        exception.ErrorCode is SmtpErrorCode.SenderNotAccepted
+        || (exception.ErrorCode is SmtpErrorCode.RecipientNotAccepted && exception.Message.Contains("sender address rejected", StringComparison.OrdinalIgnoreCase));
 
     private static SecureSocketOptions ToSocketOptions(ConnectionSecurity security) => security switch
     {

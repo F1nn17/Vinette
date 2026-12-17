@@ -252,6 +252,7 @@ public static partial class SendEndpoints
             statusCode: StatusCodes.Status422UnprocessableEntity,
             title: "The mail server does not accept a recipient.",
             extensions: new Dictionary<string, object?> { ["code"] = ErrorCodes.RecipientRejected, ["address"] = rejected.Address }),
+        SendRejection.Sender => Problem(StatusCodes.Status422UnprocessableEntity, "The mail server does not let this mailbox send as that address.", ErrorCodes.SenderRejected),
         SendRejection.TooLarge => Problem(StatusCodes.Status413PayloadTooLarge, "The message is too large for the mail server.", ErrorCodes.SendTooLarge),
         _ => Problem(StatusCodes.Status422UnprocessableEntity, "The mail server refused the message.", ErrorCodes.SendRefused),
     };

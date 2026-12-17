@@ -506,7 +506,7 @@ public sealed class ScheduledMailServiceTests : IDisposable
     [InlineData(SendRejection.Recipient, "recipient_rejected")]
     [InlineData(SendRejection.TooLarge, "send_too_large")]
     [InlineData(SendRejection.Content, "send_refused")]
-    [InlineData(SendRejection.Sender, "send_refused")]
+    [InlineData(SendRejection.Sender, "sender_rejected")]
     public async Task A_Refusal_Of_The_Mail_Server_Puts_The_Message_In_The_Drafts_At_Once_And_Is_Not_Tried_Again(SendRejection reason, string code)
     {
         var service = Service();

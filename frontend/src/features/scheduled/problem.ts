@@ -3,6 +3,7 @@ import type { TFunction } from 'i18next';
 /** The codes of the API that say why a scheduled message did not go; any other is told in general words. */
 const KNOWN = new Set([
   'recipient_rejected',
+  'sender_rejected',
   'send_refused',
   'send_too_large',
   'send_uncertain',
