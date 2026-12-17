@@ -15,6 +15,7 @@ const session: SessionValue = {
   address: 'me@vinette.test',
   notice: null,
   signIn: () => Promise.resolve(),
+  finishSignIn: () => undefined,
   signOut: () => Promise.resolve(),
 };
 

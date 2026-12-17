@@ -6,11 +6,12 @@ import { Chip, IconButton, Select } from '@/shared/ui';
 import { LANGUAGES } from '@/shared/i18n/language';
 import { setThemePreference, THEME_PREFERENCES, useThemePreference } from '@/shared/theme';
 import { useSettings, useUntrustImageSender, useUpdateSettings, type ListDensity } from './api';
-import { useCanChangePassword } from '@/features/auth';
+import { useCanChangePassword, useCanUseTwoFactor } from '@/features/auth';
 import { FoldersEditor } from '@/features/mailbox/FoldersEditor';
 import { IdentitiesEditor } from './IdentitiesEditor';
 import { PasswordCard } from './PasswordCard';
 import { SignaturesEditor } from './SignaturesEditor';
+import { TwoFactorCard } from './TwoFactorCard';
 
 const DENSITIES: ListDensity[] = ['comfortable', 'compact'];
 
@@ -52,6 +53,7 @@ export function SettingsScreen() {
   const update = useUpdateSettings();
   const untrust = useUntrustImageSender();
   const canChangePassword = useCanChangePassword();
+  const canUseTwoFactor = useCanUseTwoFactor();
   const theme = useThemePreference();
 
   if (settings.isPending) {
@@ -194,6 +196,16 @@ export function SettingsScreen() {
           hint={t('settings.password.hint')}
         >
           <PasswordCard />
+        </Section>
+      )}
+
+      {canUseTwoFactor && (
+        <Section
+          id="settings-two-factor"
+          title={t('settings.twoFactor.title')}
+          hint={t('settings.twoFactor.hint')}
+        >
+          <TwoFactorCard />
         </Section>
       )}
     </div>

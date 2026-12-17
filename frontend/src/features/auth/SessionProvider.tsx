@@ -43,15 +43,32 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [queryClient],
   );
 
-  const signIn = useCallback(
-    async (address: string, password: string, rememberMe: boolean) => {
-      const me = await login({ address, password, rememberMe });
+  const finishSignIn = useCallback(
+    (mailbox: string) => {
       setNotice(null);
-      queryClient.setQueryData<Me | null>(ME_KEY, me);
+      queryClient.setQueryData<Me | null>(ME_KEY, {
+        address: mailbox,
+        canChangePassword: false,
+        canUseContacts: false,
+        canUseFilters: false,
+        canUseTwoFactor: false,
+      });
       // The answer to the sign-in names the address only; what else is available here (the address book, filters, a new password) comes from `/me`.
       void queryClient.invalidateQueries({ queryKey: ME_KEY });
     },
     [queryClient],
+  );
+
+  const signIn = useCallback(
+    async (address: string, password: string, rememberMe: boolean) => {
+      const result = await login({ address, password, rememberMe });
+      if (result.secondFactorRequired) {
+        // The password was right but nothing is open yet: the second step comes next.
+        return { secondFactorMethods: result.secondFactorMethods ?? [] };
+      }
+      finishSignIn(result.address);
+    },
+    [finishSignIn],
   );
 
   const signOut = useCallback(
@@ -77,9 +94,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       address: data?.address ?? null,
       notice,
       signIn,
+      finishSignIn,
       signOut,
     }),
-    [data, isPending, notice, signIn, signOut],
+    [data, isPending, notice, signIn, finishSignIn, signOut],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

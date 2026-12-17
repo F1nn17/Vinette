@@ -7,7 +7,8 @@ import { ApiError } from '@/shared/api/client';
 import type { Translate } from '@/shared/api/describe-error';
 import { getBranding, getEmbeddedAuthConfig } from '@/shared/lib/branding';
 import { Button, Checkbox, IconButton, Logo, TextField } from '@/shared/ui';
-import { fetchAuthConfig, SSO_START_URL } from './api';
+import { fetchAuthConfig, logout, SSO_START_URL } from './api';
+import { SecondFactorForm } from './SecondFactorForm';
 import { useSession } from './session-context';
 import { useDocumentTitle } from '@/shared/lib/document-title';
 
@@ -33,7 +34,9 @@ function errorMessage(error: unknown, t: Translate) {
 
 function LoginForm() {
   const { t } = useTranslation();
-  const { signIn, notice } = useSession();
+  const { signIn, finishSignIn, notice } = useSession();
+  // Set when the password was right and the second step is asked for next.
+  const [secondFactor, setSecondFactor] = useState<string[] | null>(null);
   const [address, setAddress] = useState('');
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(false);
@@ -56,12 +59,32 @@ function LoginForm() {
 
     setSubmitting(true);
     try {
-      await signIn(address.trim(), password, rememberMe);
-      // The session provider now knows the user and the route guard leaves this screen.
+      const result = await signIn(address.trim(), password, rememberMe);
+      if (result) {
+        setSecondFactor(result.secondFactorMethods);
+        setSubmitting(false);
+      }
+      // Otherwise the session provider now knows the user and the route guard leaves this screen.
     } catch (error) {
       setFormError(errorMessage(error, t));
       setSubmitting(false);
     }
+  }
+
+  if (secondFactor) {
+    return (
+      <SecondFactorForm
+        methods={secondFactor}
+        onDone={(result) => finishSignIn(result.address)}
+        onBack={(message) => {
+          // The waiting sign-in is ended on the server too, instead of waiting for it to run out.
+          void logout().catch(() => undefined);
+          setSecondFactor(null);
+          setPassword('');
+          setFormError(message ?? null);
+        }}
+      />
+    );
   }
 
   return (

@@ -36,6 +36,17 @@ export function useCanUseFilters(): boolean {
   return data?.canUseFilters === true;
 }
 
+/** Whether the second step of sign-in (authenticator app, passkeys) can be turned on here (`canUseTwoFactor` of `GET /api/v1/me`). */
+export function useCanUseTwoFactor(): boolean {
+  const { data } = useQuery<Me | null>({
+    queryKey: ME_KEY,
+    queryFn: ({ signal }) => fetchMe(signal),
+    retry: false,
+    staleTime: 5 * 60_000,
+  });
+  return data?.canUseTwoFactor === true;
+}
+
 /**
  * Changes the password. The server ends every session of the mailbox and gives this browser a new one with the new password
  * (the answer sets the cookie), so nothing here has to be re-fetched.

@@ -143,6 +143,7 @@ const session: SessionValue = {
   address: 'user@example.com',
   notice: null,
   signIn: () => Promise.resolve(),
+  finishSignIn: () => undefined,
   signOut: () => Promise.resolve(),
 };
 

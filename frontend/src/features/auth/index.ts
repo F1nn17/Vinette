@@ -7,6 +7,7 @@ export {
   useCanChangePassword,
   useCanUseContacts,
   useCanUseFilters,
+  useCanUseTwoFactor,
   useChangePassword,
 } from './password';
 export { useSession } from './session-context';
