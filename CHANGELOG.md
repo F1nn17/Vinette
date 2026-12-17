@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Addresses «From»: in Settings a user can add other addresses to send from (a shared address of the team, an alias) with the name shown beside each. The editor's "From" row offers them, an answer to a message that was written to such an address comes from it, and a draft or a scheduled message keeps the choice. The server accepts only the mailbox itself and saved addresses on the domain of the mailbox or on `Identities:AllowedDomains` (else 400 `identity_not_allowed`); whether the mail server lets the mailbox send as that address stays its decision (Postfix `smtpd_sender_login_maps`). API: `identities` in `/settings`, `fromAddress` in send, draft and schedule.
 
 ### Changed
+- The hint of the second step in Settings now says that it protects signing in to Vinette and that mail programs connected to the mail directly do not ask for it. The administrator guide, the pilot checklist and the threat model explain how to close that gap (close the ports, separate passwords for mail programs, or accept it), tell how to check that Postfix refuses a foreign sender, and the Helm guide lists the ports (ManageSieve 4190, CardDAV, password service) to add to `networkPolicy.extraPorts` when egress is restricted.
 - The line "Your password is not saved in the browser." under the "Sign in" button is gone.
 
 ### Fixed
