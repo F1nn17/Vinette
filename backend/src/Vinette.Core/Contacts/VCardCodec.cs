@@ -14,6 +14,62 @@ public static class VCardCodec
 
     private static readonly string[] OwnProperties = ["BEGIN", "END", "VERSION", "PRODID", "UID", "FN", "N", "EMAIL", "TEL", "ORG", "NOTE", "CATEGORIES", "REV"];
 
+    /// <summary>The most cards one import reads (a file with more is refused, not cut).</summary>
+    public const int MaxImportCards = 2000;
+
+    /// <summary>
+    /// The cards of a <c>.vcf</c> file, each as text from <c>BEGIN:VCARD</c> to <c>END:VCARD</c> with CRLF line ends; what lies between cards is dropped, and a card
+    /// that starts again before it ends is not a card. At most <see cref="MaxImportCards"/> + 1 are returned (one more than may be imported, so a caller can tell the file is too big).
+    /// </summary>
+    public static List<string> SplitCards(string text)
+    {
+        var cards = new List<string>();
+        StringBuilder? current = null;
+        foreach (var piece in text.Split('\n'))
+        {
+            var line = piece.TrimEnd('\r');
+            var head = line.Trim();
+            if (head.Equals("BEGIN:VCARD", StringComparison.OrdinalIgnoreCase))
+            {
+                current = new StringBuilder();
+                _ = current.Append(line).Append("\r\n");
+            }
+            else if (current is not null && head.Equals("END:VCARD", StringComparison.OrdinalIgnoreCase))
+            {
+                _ = current.Append(line).Append("\r\n");
+                cards.Add(current.ToString());
+                current = null;
+                if (cards.Count > MaxImportCards)
+                {
+                    break;
+                }
+            }
+            else if (current is not null)
+            {
+                _ = current.Append(line).Append("\r\n");
+                if (current.Length > MaxCardLength)
+                {
+                    current = null; // too big to be a contact; the rest of it is skipped up to the next BEGIN
+                    cards.Add(string.Empty);
+                }
+            }
+        }
+
+        return cards;
+    }
+
+    /// <summary>The card with a <c>UID</c> (the given one is added if it has none), so that it keeps its identity on the server.</summary>
+    public static string EnsureUid(string card, string uid)
+    {
+        if (Lines(card).Any(l => l.Name == "UID"))
+        {
+            return card;
+        }
+
+        var end = card.LastIndexOf("END:VCARD", StringComparison.OrdinalIgnoreCase);
+        return end < 0 ? card : card.Insert(end, "UID:" + Escape(uid) + "\r\n");
+    }
+
     /// <summary>One line of a card: the property (without a group prefix), its parameters and its raw value.</summary>
     private sealed record Line(string Name, string Parameters, string Value, string Unfolded);
 

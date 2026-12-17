@@ -174,6 +174,59 @@ public sealed class CardDavContactBookIntegrationTests(RadicaleFixture radicale)
         await Assert.ThrowsAsync<ContactsUnavailableException>(() => book.ListAsync(Someone(), Token));
     }
 
+    private const string FileOfThree =
+        "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:imp-1\r\nFN:Анна\r\nEMAIL:anna@example.org\r\nBDAY:1990-05-17\r\nPHOTO;ENCODING=b;TYPE=JPEG:/9j/4AAQSkZJRgAB\r\nEND:VCARD\r\n" +
+        "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Борис\r\nEMAIL:boris@example.org\r\nEND:VCARD\r\n" +
+        "BEGIN:VCARD\r\nVERSION:3.0\r\nNOTE:no name and no address\r\nEND:VCARD\r\n";
+
+    [Fact]
+    public async Task A_File_Is_Imported_Whole_Twice_Is_Harmless_And_What_Is_Not_A_Contact_Is_Counted()
+    {
+        var book = Book();
+        var who = Someone();
+        var cards = VCardCodec.SplitCards(FileOfThree);
+
+        var first = await book.ImportAsync(who, cards, Token);
+        var second = await book.ImportAsync(who, cards, Token);
+
+        Assert.Equal(new ContactsImported(2, 0, 1), first);
+        Assert.Equal(new ContactsImported(0, 2, 1), second);
+        Assert.Equal(["Анна", "Борис"], (await book.ListAsync(who, Token)).Select(c => c.Name));
+    }
+
+    [Fact]
+    public async Task An_Imported_Card_Keeps_Its_Photo_And_Birthday_And_A_Card_With_A_Known_Address_Is_Skipped()
+    {
+        var book = Book();
+        var who = Someone();
+        await book.CreateAsync(who, Anna(), Token); // has anna@example.org
+
+        var result = await book.ImportAsync(who, VCardCodec.SplitCards(FileOfThree), Token);
+        var exported = await book.ExportAsync(who, null, Token);
+
+        Assert.Equal(new ContactsImported(1, 1, 1), result);
+        Assert.DoesNotContain("PHOTO", exported, StringComparison.Ordinal); // the one with the photo was the one skipped
+        Assert.Contains("Борис", exported, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_Photo_And_Birthday_Survive_An_Import_And_An_Export_Of_One_Group()
+    {
+        var book = Book();
+        var who = Someone();
+        var withGroup = FileOfThree.Replace("FN:Анна\r\n", "FN:Анна\r\nCATEGORIES:Клиенты\r\n", StringComparison.Ordinal);
+        await book.ImportAsync(who, VCardCodec.SplitCards(withGroup), Token);
+
+        var group = await book.ExportAsync(who, "клиенты", Token);
+        var everything = await book.ExportAsync(who, null, Token);
+
+        Assert.Contains("BDAY:1990-05-17", group, StringComparison.Ordinal);
+        Assert.Contains("PHOTO;ENCODING=b;TYPE=JPEG:/9j/4AAQSkZJRgAB", group, StringComparison.Ordinal);
+        Assert.DoesNotContain("Борис", group, StringComparison.Ordinal);
+        Assert.Equal(2, everything.Split("BEGIN:VCARD").Length - 1);
+        Assert.Single(VCardCodec.SplitCards(group));
+    }
+
     // The server's own view of a card, to prove what is stored.
     private async Task<(Uri Url, string Id)> ServerCardAsync(MailCredentials who, string id)
     {

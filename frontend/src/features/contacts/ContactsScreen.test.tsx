@@ -10,7 +10,7 @@ const json = (body: unknown, init: ResponseInit = {}) =>
 
 type C = {
   id: string;
-  etag: string;
+  eTag: string;
   name: string;
   emails: { value: string; type: string | null }[];
   phones: { value: string; type: string | null }[];
@@ -25,7 +25,7 @@ let failWith: { status: number; code: string } | null;
 
 const anna: C = {
   id: 'a.vcf',
-  etag: '"1"',
+  eTag: '"1"',
   name: 'Анна Смирнова',
   emails: [{ value: 'anna@example.org', type: 'work' }],
   phones: [{ value: '+7 495', type: 'cell' }],
@@ -64,14 +64,16 @@ beforeEach(() => {
         );
         return Promise.resolve(json({ items, total: items.length, groups: ['Друзья', 'Клиенты'] }));
       }
+      if (method === 'POST' && input === '/api/v1/contacts/import')
+        return Promise.resolve(json({ imported: 2, skipped: 1, failed: 0 }));
       if (method === 'POST') {
-        const made = { ...(body as unknown as C), id: 'new.vcf', etag: '"1"' };
+        const made = { ...(body as unknown as C), id: 'new.vcf', eTag: '"1"' };
         book.push(made);
         return Promise.resolve(json(made, { status: 201 }));
       }
       if (method === 'PUT') {
         const id = decodeURIComponent(input.split('/').pop()!);
-        const changed = { ...(body as unknown as C), id, etag: '"2"' };
+        const changed = { ...(body as unknown as C), id, eTag: '"2"' };
         book = book.map((c) => (c.id === id ? changed : c));
         return Promise.resolve(json(changed));
       }
@@ -149,7 +151,7 @@ describe('ContactsScreen', () => {
     await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true));
     const put = calls.find((c) => c.method === 'PUT')!;
     expect(put.url).toBe('/api/v1/contacts/a.vcf');
-    expect(put.body).toMatchObject({ name: 'Анна Петрова', etag: '"1"', groups: ['Клиенты'] });
+    expect(put.body).toMatchObject({ name: 'Анна Петрова', eTag: '"1"', groups: ['Клиенты'] });
   });
 
   it('makes a new contact with addresses and groups', async () => {
@@ -168,7 +170,7 @@ describe('ContactsScreen', () => {
       name: 'Виктор',
       emails: [{ value: 'viktor@example.org', type: 'home' }],
       groups: ['Семья', 'Друзья'],
-      etag: null,
+      eTag: null,
     });
   });
 
@@ -210,5 +212,35 @@ describe('ContactsScreen', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Контакт изменили в другом месте');
+  });
+
+  it('imports a file and says what it did', async () => {
+    open();
+    await screen.findByRole('list', { name: 'Список контактов' });
+
+    const file = new File(['BEGIN:VCARD\nFN:A\nEND:VCARD\n'], 'contacts.vcf', {
+      type: 'text/vcard',
+    });
+    await userEvent.upload(screen.getByLabelText('Файл с контактами (.vcf)'), file);
+
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Добавлено: 2. Уже были в книге: 1. Не получилось: 0.',
+    );
+    const post = calls.find((c) => c.url === '/api/v1/contacts/import')!;
+    expect(post.body).toEqual({ vCard: 'BEGIN:VCARD\nFN:A\nEND:VCARD\n' });
+  });
+
+  it('downloads the whole book, or the chosen group, as a file', async () => {
+    open();
+    const all = await screen.findByRole('link', { name: 'Экспорт' });
+    expect(all).toHaveAttribute('href', '/api/v1/contacts/export');
+    expect(all).toHaveAttribute('download', 'contacts.vcf');
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Клиенты' }));
+
+    expect(await screen.findByRole('link', { name: 'Экспорт группы' })).toHaveAttribute(
+      'href',
+      '/api/v1/contacts/export?group=%D0%9A%D0%BB%D0%B8%D0%B5%D0%BD%D1%82%D1%8B',
+    );
   });
 });

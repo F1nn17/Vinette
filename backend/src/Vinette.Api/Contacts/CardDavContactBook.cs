@@ -38,6 +38,19 @@ public sealed partial class CardDavContactBook(IHttpClientFactory clients, IOpti
             return known;
         }
 
+        var list = (await ReadAllAsync(credentials, cancellationToken).ConfigureAwait(false)).Select(c => c.Contact).Take(settings.MaxContacts).ToList();
+        list.Sort((a, b) => StringComparer.InvariantCultureIgnoreCase.Compare(a.Name, b.Name));
+        if (settings.CacheSeconds > 0)
+        {
+            _ = cache.Set(key, (IReadOnlyList<Contact>)list, TimeSpan.FromSeconds(settings.CacheSeconds));
+        }
+
+        return list;
+    }
+
+    /// <summary>Every card of the book with its text, read afresh (one REPORT).</summary>
+    private async Task<List<(Contact Contact, string Raw)>> ReadAllAsync(MailCredentials credentials, CancellationToken cancellationToken)
+    {
         var book = await BookAsync(credentials, cancellationToken).ConfigureAwait(false);
         const string body = """<?xml version="1.0" encoding="utf-8"?><C:addressbook-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav"><D:prop><D:getetag/><C:address-data/></D:prop></C:addressbook-query>""";
         var answer = await SendAsync(credentials, new HttpMethod("REPORT"), book, body, depth: "1", cancellationToken: cancellationToken).ConfigureAwait(false);
@@ -46,7 +59,7 @@ public sealed partial class CardDavContactBook(IHttpClientFactory clients, IOpti
             throw Unavailable((int)answer.Status);
         }
 
-        var list = new List<Contact>();
+        var all = new List<(Contact, string)>();
         foreach (var response in Responses(answer.Body))
         {
             if (response.Prop(Card + "address-data") is not { Length: > 0 } text || ResourceName(book, response.Href) is not { } id)
@@ -56,21 +69,69 @@ public sealed partial class CardDavContactBook(IHttpClientFactory clients, IOpti
 
             if (VCardCodec.Parse(id, response.Prop(Dav + "getetag"), text) is { } contact)
             {
-                list.Add(contact);
-                if (list.Count >= settings.MaxContacts)
-                {
-                    break;
-                }
+                all.Add((contact, text));
             }
         }
 
-        list.Sort((a, b) => StringComparer.InvariantCultureIgnoreCase.Compare(a.Name, b.Name));
-        if (settings.CacheSeconds > 0)
+        return all;
+    }
+
+    public async Task<ContactsImported> ImportAsync(MailCredentials credentials, IReadOnlyList<string> cards, CancellationToken cancellationToken)
+    {
+        var existing = await ReadAllAsync(credentials, cancellationToken).ConfigureAwait(false);
+        var uids = existing.Select(c => c.Contact.Uid).ToHashSet(StringComparer.Ordinal);
+        var addresses = existing.SelectMany(c => c.Contact.Emails).Select(e => e.Value.ToLowerInvariant()).ToHashSet(StringComparer.Ordinal);
+        int imported = 0, skipped = 0, failed = 0;
+        foreach (var raw in cards)
         {
-            _ = cache.Set(key, (IReadOnlyList<Contact>)list, TimeSpan.FromSeconds(settings.CacheSeconds));
+            var card = raw.Length == 0 ? raw : VCardCodec.EnsureUid(raw, Guid.NewGuid().ToString("D"));
+            var parsed = card.Length == 0 ? null : VCardCodec.Parse("import.vcf", null, card);
+            if (parsed is null)
+            {
+                failed++;
+                continue;
+            }
+
+            if (uids.Contains(parsed.Uid) || parsed.Emails.Any(e => addresses.Contains(e.Value.ToLowerInvariant())))
+            {
+                skipped++;
+                continue;
+            }
+
+            var (status, _) = await PutAsync(credentials, Guid.NewGuid().ToString("D") + ".vcf", card, ifMatch: null, ifNoneMatch: "*", cancellationToken).ConfigureAwait(false);
+            if (status == HttpStatusCode.PreconditionFailed)
+            {
+                failed++;
+                continue;
+            }
+
+            imported++;
+            _ = uids.Add(parsed.Uid);
+            foreach (var e in parsed.Emails)
+            {
+                _ = addresses.Add(e.Value.ToLowerInvariant());
+            }
         }
 
-        return list;
+        Forget(credentials);
+        return new ContactsImported(imported, skipped, failed);
+    }
+
+    public async Task<string> ExportAsync(MailCredentials credentials, string? group, CancellationToken cancellationToken)
+    {
+        var all = await ReadAllAsync(credentials, cancellationToken).ConfigureAwait(false);
+        var sb = new StringBuilder();
+        foreach (var (contact, raw) in all.OrderBy(c => c.Contact.Name, StringComparer.InvariantCultureIgnoreCase))
+        {
+            if (!string.IsNullOrEmpty(group) && !contact.Groups.Contains(group, StringComparer.CurrentCultureIgnoreCase))
+            {
+                continue;
+            }
+
+            _ = sb.Append(raw.Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd('\n').Replace("\n", "\r\n", StringComparison.Ordinal)).Append("\r\n");
+        }
+
+        return sb.ToString();
     }
 
     public async Task<Contact> GetAsync(MailCredentials credentials, string id, CancellationToken cancellationToken)

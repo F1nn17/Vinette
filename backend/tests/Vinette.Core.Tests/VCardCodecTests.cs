@@ -95,6 +95,34 @@ public sealed class VCardCodecTests
     }
 
     [Fact]
+    public void A_File_Is_Split_Into_Its_Cards_And_What_Lies_Between_Is_Dropped()
+    {
+        var cards = VCardCodec.SplitCards("preface\nBEGIN:VCARD\nFN:A\nEND:VCARD\ngarbage\r\nbegin:vcard\r\nFN:B\r\nend:vcard\r\nBEGIN:VCARD\nFN:cut off");
+
+        Assert.Equal(2, cards.Count);
+        Assert.Equal("BEGIN:VCARD\r\nFN:A\r\nEND:VCARD\r\n", cards[0]);
+        Assert.Contains("FN:B", cards[1], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_File_With_Too_Many_Cards_Is_Cut_One_Past_The_Limit_So_That_It_Can_Be_Told()
+    {
+        var file = string.Concat(Enumerable.Repeat("BEGIN:VCARD\nFN:A\nEND:VCARD\n", VCardCodec.MaxImportCards + 50));
+
+        Assert.Equal(VCardCodec.MaxImportCards + 1, VCardCodec.SplitCards(file).Count);
+    }
+
+    [Fact]
+    public void A_Card_Without_A_UID_Gets_One_And_One_With_It_Is_Left_Alone()
+    {
+        var plain = "BEGIN:VCARD\r\nFN:A\r\nEND:VCARD\r\n";
+        var withUid = "BEGIN:VCARD\r\nUID:keep\r\nFN:A\r\nEND:VCARD\r\n";
+
+        Assert.Equal("new-id", VCardCodec.Parse("x.vcf", null, VCardCodec.EnsureUid(plain, "new-id"))!.Uid);
+        Assert.Equal(withUid, VCardCodec.EnsureUid(withUid, "new-id"));
+    }
+
+    [Fact]
     public void Lines_Are_Folded_At_75_Octets_Without_Cutting_A_Character()
     {
         var card = VCardCodec.Write("u", Input(name: string.Concat(Enumerable.Repeat("Я", 120))));
