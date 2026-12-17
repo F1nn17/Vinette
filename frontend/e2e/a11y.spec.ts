@@ -111,6 +111,20 @@ test.describe('accessibility: writing, scheduled mail and settings', () => {
     await expectAccessible(page, 'the new message');
   });
 
+  test('the filters', async ({ page }) => {
+    await page.goto('/filters');
+    await expect(page.getByRole('heading', { level: 1, name: 'Фильтры' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'Автоответ' })).toBeVisible();
+    await expectAccessible(page, 'the filters');
+  });
+
+  test('the window of a rule', async ({ page }) => {
+    await page.goto('/filters');
+    await page.getByRole('button', { name: 'Добавить правило' }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await expectAccessible(page, 'the window of a rule');
+  });
+
   test('the scheduled messages', async ({ page }) => {
     await page.goto('/mail/@scheduled');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();

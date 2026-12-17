@@ -3,6 +3,11 @@ export type { LoginBody, Me } from './api';
 export { LoginScreen } from './LoginScreen';
 export { DEFAULT_AFTER_LOGIN, RedirectIfSignedIn, RequireAuth } from './RouteGuards';
 export { SessionProvider } from './SessionProvider';
-export { useCanChangePassword, useCanUseContacts, useChangePassword } from './password';
+export {
+  useCanChangePassword,
+  useCanUseContacts,
+  useCanUseFilters,
+  useChangePassword,
+} from './password';
 export { useSession } from './session-context';
 export type { SessionStatus, SessionValue } from './session-context';

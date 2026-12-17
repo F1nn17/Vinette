@@ -174,7 +174,10 @@ describe('authentication', () => {
       initialEntries: [{ pathname: '/login', state: { from: '/compose' } }],
     });
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/compose'));
+    // /compose is loaded lazily with its editor, which takes a while when the whole suite runs at once.
+    await waitFor(() => expect(router.state.location.pathname).toBe('/compose'), {
+      timeout: 10_000,
+    });
   });
 
   it('ignores a "from" that points outside the application', async () => {

@@ -48,6 +48,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const me = await login({ address, password, rememberMe });
       setNotice(null);
       queryClient.setQueryData<Me | null>(ME_KEY, me);
+      // The answer to the sign-in names the address only; what else is available here (the address book, filters, a new password) comes from `/me`.
+      void queryClient.invalidateQueries({ queryKey: ME_KEY });
     },
     [queryClient],
   );

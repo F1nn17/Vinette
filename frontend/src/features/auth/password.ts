@@ -25,6 +25,17 @@ export function useCanUseContacts(): boolean {
   return data?.canUseContacts === true;
 }
 
+/** Whether filters, automatic answer and forwarding are set up and usable here (`canUseFilters` of `GET /api/v1/me`): "Filters" is shown only then. */
+export function useCanUseFilters(): boolean {
+  const { data } = useQuery<Me | null>({
+    queryKey: ME_KEY,
+    queryFn: ({ signal }) => fetchMe(signal),
+    retry: false,
+    staleTime: 5 * 60_000,
+  });
+  return data?.canUseFilters === true;
+}
+
 /**
  * Changes the password. The server ends every session of the mailbox and gives this browser a new one with the new password
  * (the answer sets the cookie), so nothing here has to be re-fetched.
