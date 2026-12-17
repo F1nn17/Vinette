@@ -1,5 +1,6 @@
 using Vinette.Api.Errors;
 using Vinette.Api.Sessions;
+using Vinette.Core.Contacts;
 using Vinette.Core.Mail;
 
 namespace Vinette.Api.Mail;
@@ -74,7 +75,7 @@ public static class RecipientSuggestionEndpoints
     /// name; empty gives the most frequent ones). <c>limit</c>: 1 to 20, 8 if absent. The first answer for a mailbox reads the newest mail
     /// (a few seconds at most); the following ones come from memory.
     /// </summary>
-    private static async Task<IResult> SuggestAsync(string? q, int? limit, HttpContext http, SessionService sessions, IRecipientSuggestions suggestions, CancellationToken cancellationToken)
+    private static async Task<IResult> SuggestAsync(string? q, int? limit, HttpContext http, SessionService sessions, IRecipientSuggestions suggestions, Vinette.Core.Contacts.IContactBook contacts, CancellationToken cancellationToken)
     {
         var count = limit ?? SuggestionLimits.DefaultCount;
         if (count is < 1 or > SuggestionLimits.MaxCount)
@@ -87,8 +88,28 @@ public static class RecipientSuggestionEndpoints
             return Problem($"q can have at most {SuggestionLimits.MaxQueryLength} characters.");
         }
 
-        var found = await suggestions.SuggestAsync(http.GetMailCredentials(sessions), q ?? string.Empty, count, cancellationToken);
-        return Results.Ok(new RecipientSuggestionsResponse([.. found.Select(a => new AddressDto(a.Name, a.Address))]));
+        var credentials = http.GetMailCredentials(sessions);
+        var found = await suggestions.SuggestAsync(credentials, q ?? string.Empty, count, cancellationToken);
+        var people = found.Select(a => new AddressDto(a.Name, a.Address)).ToList();
+
+        // The address book (VIN-223) goes first: what the user wrote down is more reliable than what the mail happened to hold. It is only asked
+        // when something was typed, and an address book that cannot be reached never spoils the suggestions.
+        if (contacts.Enabled && credentials.Kind == MailAuthKind.Password && !string.IsNullOrWhiteSpace(q))
+        {
+            try
+            {
+                var fromBook = (await contacts.ListAsync(credentials, cancellationToken))
+                    .Where(c => Vinette.Api.Contacts.ContactsEndpoints.Matches(c, q))
+                    .SelectMany(c => c.Emails.Select(e => new AddressDto(c.Name, e.Value)));
+                people = [.. fromBook.Concat(people).DistinctBy(a => a.Address, StringComparer.OrdinalIgnoreCase).Take(count)];
+            }
+            catch (ContactsUnavailableException)
+            {
+                // the suggestions from the mail stay
+            }
+        }
+
+        return Results.Ok(new RecipientSuggestionsResponse(people));
     }
 
     private static IResult Problem(string title) =>

@@ -38,6 +38,11 @@ public static class ConfigurationExtensions
         AddValidated<AuthOptions>(services, configuration, AuthOptions.SectionName);
         AddValidated<PasswordChangeOptions>(services, configuration, PasswordChangeOptions.SectionName);
         AddValidated<IdentityOptions>(services, configuration, IdentityOptions.SectionName);
+        AddValidated<ContactsOptions>(services, configuration, ContactsOptions.SectionName);
+        _ = services.AddMemoryCache();
+        services.AddSingleton<Vinette.Core.Contacts.IContactBook, Vinette.Api.Contacts.CardDavContactBook>();
+        _ = services.AddHttpClient(Vinette.Api.Contacts.CardDavContactBook.ClientName)
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false });
         services.AddSingleton<Vinette.Api.Auth.IPasswordChanger, Vinette.Api.Auth.HttpPasswordChanger>();
         _ = services.AddHttpClient(Vinette.Api.Auth.HttpPasswordChanger.ClientName)
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false });
