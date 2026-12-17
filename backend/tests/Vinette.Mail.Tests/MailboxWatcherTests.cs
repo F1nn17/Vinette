@@ -65,6 +65,16 @@ public sealed class MailboxWatcherTests
 
         public Task<int> EmptyFolderAsync(string folder, CancellationToken cancellationToken) => throw new NotSupportedException();
 
+        public Task<string> CreateFolderAsync(string? parentPath, string name, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<string> MoveFolderAsync(string path, string? newParentPath, string newName, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task DeleteFolderAsync(string path, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task SetFolderSubscribedAsync(string path, bool subscribed, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<int> MarkFolderReadAsync(string path, CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public Task<IReadOnlyList<string>> GetLabelsAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task<IReadOnlyList<string>> UpdateMessageLabelsAsync(MessageId id, IReadOnlyCollection<string> add, IReadOnlyCollection<string> remove, CancellationToken cancellationToken) => throw new NotSupportedException();

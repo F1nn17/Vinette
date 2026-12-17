@@ -439,6 +439,115 @@ internal sealed class ImapMailSession(ImapClient client, bool previewExtension =
         return all.Count;
     }
 
+    public async Task<string> CreateFolderAsync(string? parentPath, string name, CancellationToken cancellationToken)
+    {
+        var parent = await FolderForAsync(parentPath, cancellationToken).ConfigureAwait(false);
+        await EnsureFreeAsync(parent, name, cancellationToken).ConfigureAwait(false);
+        var made = await parent.CreateAsync(name, isMessageFolder: true, cancellationToken).ConfigureAwait(false)
+            ?? throw new MailFolderNotFoundException("The server did not make the folder.");
+        try
+        {
+            await made.SubscribeAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (ImapCommandException)
+        {
+            // a server without subscriptions lists every folder anyway
+        }
+
+        return made.FullName;
+    }
+
+    public async Task<string> MoveFolderAsync(string path, string? newParentPath, string newName, CancellationToken cancellationToken)
+    {
+        var folder = await FolderForAsync(path, cancellationToken).ConfigureAwait(false);
+        var parent = await FolderForAsync(newParentPath, cancellationToken).ConfigureAwait(false);
+        if (!(string.Equals(folder.Name, newName, StringComparison.Ordinal) && string.Equals(folder.ParentFolder?.FullName, parent.FullName, StringComparison.Ordinal)))
+        {
+            await EnsureFreeAsync(parent, newName, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (folder.IsOpen)
+        {
+            await folder.CloseAsync(expunge: false, cancellationToken).ConfigureAwait(false);
+        }
+
+        await folder.RenameAsync(parent, newName, cancellationToken).ConfigureAwait(false);
+        return folder.FullName;
+    }
+
+    public async Task DeleteFolderAsync(string path, CancellationToken cancellationToken)
+    {
+        var folder = await FolderForAsync(path, cancellationToken).ConfigureAwait(false);
+        if (folder.IsOpen)
+        {
+            await folder.CloseAsync(expunge: false, cancellationToken).ConfigureAwait(false);
+        }
+
+        try
+        {
+            await folder.DeleteAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (ImapCommandException exception)
+        {
+            // The client may still remember a folder that is already gone; the server then refuses the command.
+            throw new MailFolderNotFoundException("The folder does not exist.", exception);
+        }
+    }
+
+    public async Task SetFolderSubscribedAsync(string path, bool subscribed, CancellationToken cancellationToken)
+    {
+        var folder = await FolderForAsync(path, cancellationToken).ConfigureAwait(false);
+        if (subscribed)
+        {
+            await folder.SubscribeAsync(cancellationToken).ConfigureAwait(false);
+        }
+        else
+        {
+            await folder.UnsubscribeAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    public async Task<int> MarkFolderReadAsync(string path, CancellationToken cancellationToken)
+    {
+        var (folder, _) = await OpenAsync(path, cancellationToken, FolderAccess.ReadWrite).ConfigureAwait(false);
+        var unread = await folder.SearchAsync(SearchQuery.NotSeen, cancellationToken).ConfigureAwait(false);
+        if (unread.Count == 0)
+        {
+            return 0;
+        }
+
+        await folder.AddFlagsAsync(unread, MessageFlags.Seen, silent: true, cancellationToken).ConfigureAwait(false);
+        return unread.Count;
+    }
+
+    /// <summary>The folder at <paramref name="path"/>, or the root of the personal namespace for null; a missing one is "not found".</summary>
+    private async Task<IMailFolder> FolderForAsync(string? path, CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (path is null)
+            {
+                return client.GetFolder(client.PersonalNamespaces.Count > 0 ? client.PersonalNamespaces[0] : new FolderNamespace('/', string.Empty));
+            }
+
+            return IsInboxPath(path) ? client.Inbox : await client.GetFolderAsync(path, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is FolderNotFoundException or ImapCommandException or InvalidOperationException)
+        {
+            throw new MailFolderNotFoundException("The folder does not exist.", exception);
+        }
+    }
+
+    /// <summary>Refuses a name that a folder inside <paramref name="parent"/> has already (names are compared without regard to case, as most servers do).</summary>
+    private static async Task EnsureFreeAsync(IMailFolder parent, string name, CancellationToken cancellationToken)
+    {
+        var inside = await parent.GetSubfoldersAsync(StatusItems.None, subscribedOnly: false, cancellationToken).ConfigureAwait(false);
+        if (inside.Any(f => string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new MailFolderExistsException("A folder with this name exists.");
+        }
+    }
+
     public async Task<IReadOnlyList<string>> GetLabelsAsync(CancellationToken cancellationToken)
     {
         var (inbox, _) = await OpenAsync("INBOX", cancellationToken, FolderAccess.ReadWrite).ConfigureAwait(false); // read-only (EXAMINE) lists no permanent flags

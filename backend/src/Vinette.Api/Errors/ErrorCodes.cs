@@ -76,6 +76,15 @@ public static class ErrorCodes
     /// <summary>The contact was changed by someone else since the version a change started from (409).</summary>
     public const string ContactChanged = "contact_changed";
 
+    /// <summary>The folder is one the mailbox needs (inbox, drafts, sent, archive, spam, trash): it cannot be renamed, moved or deleted (409).</summary>
+    public const string FolderProtected = "folder_protected";
+
+    /// <summary>A folder with this name exists already at that place (409).</summary>
+    public const string FolderExists = "folder_exists";
+
+    /// <summary>The folder has folders inside it: move or delete those first (409).</summary>
+    public const string FolderHasSubfolders = "folder_has_subfolders";
+
     /// <summary>Prefix of the ProblemDetails "type" URI.</summary>
     public const string TypePrefix = "urn:vinette:error:";
 
