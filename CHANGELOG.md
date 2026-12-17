@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The line "Your password is not saved in the browser." under the "Sign in" button is gone.
 
 ### Security
+- After a password change or turning on a second step, Settings now also name the addresses that enabled rules "send a copy to" send mail to (with a link to the rules), not only the forwarding.
 - Turning on the forwarding of mail, changing its address, or saving a rule "send a copy to" with a new address now asks for the password of the mailbox (a wrong one counts like a wrong password at sign-in). Turning it off needs none. After the password is changed or a second step is turned on, Settings show where the mail is sent on to and offer to turn it off. The audit log records the domain of the address (and whether it is outside the domain of the mailbox), never the address.
 
 ### Fixed

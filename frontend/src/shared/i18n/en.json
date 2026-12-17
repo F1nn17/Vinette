@@ -810,7 +810,9 @@
     },
     "notice": {
       "body": "Your mail is sent on to {{address}}. This goes on after a password change and after a second step is turned on. If this address is not yours, turn it off.",
-      "off": "Turn forwarding off"
+      "off": "Turn forwarding off",
+      "rules": "Copies of some mail are sent to {{addresses}} by your rules. The rules go on after a password change.",
+      "rulesLink": "See the rules"
     }
   }
 }
