@@ -67,6 +67,15 @@ public static class ErrorCodes
     /// <summary>The address «From» is not one the user may send from: not the mailbox and not one of the saved addresses, or its domain is not allowed (400).</summary>
     public const string IdentityNotAllowed = "identity_not_allowed";
 
+    /// <summary>The address book is not set up on this installation, or not possible in its sign-in mode (404).</summary>
+    public const string ContactsDisabled = "contacts_disabled";
+
+    /// <summary>The address book server could not be reached or did not take the mailbox's login (503).</summary>
+    public const string ContactsUnavailable = "contacts_unavailable";
+
+    /// <summary>The contact was changed by someone else since the version a change started from (409).</summary>
+    public const string ContactChanged = "contact_changed";
+
     /// <summary>Prefix of the ProblemDetails "type" URI.</summary>
     public const string TypePrefix = "urn:vinette:error:";
 
