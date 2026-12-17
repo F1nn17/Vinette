@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
 import { resetCsrfToken } from '@/shared/api/client';
 import { ForwardingNotice } from './ForwardingNotice';
 
@@ -9,10 +10,11 @@ const json = (body: unknown, init: ResponseInit = {}) =>
 
 let forwarding: { enabled: boolean; address: string; keepCopy: boolean };
 let filtersOff: boolean;
+let rules: unknown[];
 let puts: Record<string, unknown>[];
 
 const state = () => ({
-  rules: [],
+  rules,
   vacation: { enabled: false, subject: '', text: '', days: 7, startsAt: null, endsAt: null },
   forwarding,
   foreign: null,
@@ -22,6 +24,7 @@ const state = () => ({
 beforeEach(() => {
   resetCsrfToken();
   puts = [];
+  rules = [];
   filtersOff = false;
   forwarding = { enabled: true, address: 'me@example.org', keepCopy: true };
   vi.stubGlobal(
@@ -48,7 +51,9 @@ function open() {
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
     >
-      <ForwardingNotice />
+      <MemoryRouter>
+        <ForwardingNotice />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }
@@ -80,5 +85,55 @@ describe('ForwardingNotice', () => {
 
     await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/v1/filters', expect.anything()));
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
+const copyRule = (address: string, enabled = true) => ({
+  name: 'Копия',
+  enabled,
+  matchAll: true,
+  conditions: [{ field: 'from', header: null, operator: 'is', value: 'a@b.c' }],
+  actions: [{ type: 'forwardCopy', value: address }],
+  stop: false,
+});
+
+describe('ForwardingNotice: rules that send a copy', () => {
+  it('names the address of a rule and links to the rules, with no button, when the forwarding is off', async () => {
+    forwarding = { enabled: false, address: '', keepCopy: true };
+    rules = [copyRule('Spy@Example.net')];
+    open();
+
+    expect(await screen.findByText(/Spy@Example.net/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Посмотреть правила' })).toHaveAttribute(
+      'href',
+      '/filters',
+    );
+    expect(screen.queryByRole('button', { name: 'Выключить пересылку' })).toBeNull();
+  });
+
+  it('shows nothing for a rule that is switched off', async () => {
+    forwarding = { enabled: false, address: '', keepCopy: true };
+    rules = [copyRule('spy@example.net', false)];
+    open();
+
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/v1/filters', expect.anything()));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('names an address once when the forwarding and a rule go to the same one', async () => {
+    forwarding = { enabled: true, address: 'me@example.org', keepCopy: true };
+    rules = [
+      copyRule('ME@example.org'),
+      copyRule('other@example.org'),
+      copyRule('other@example.org'),
+    ];
+    open();
+
+    expect(await screen.findByText(/other@example.org/)).toBeInTheDocument();
+    expect(screen.getAllByText(/me@example.org/i)).toHaveLength(1);
+    expect(screen.getByText(/rules|правил/i, { selector: 'p' })).toHaveTextContent(
+      /^Часть писем копируется на other@example.org по/,
+    );
+    expect(screen.getByRole('button', { name: 'Выключить пересылку' })).toBeInTheDocument();
   });
 });
