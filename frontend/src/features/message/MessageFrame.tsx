@@ -1,5 +1,7 @@
 import { useMemo } from 'react';
 import { cn } from '@/shared/lib';
+import { getBranding } from '@/shared/lib/branding';
+import { useResolvedTheme } from '@/shared/theme';
 import {
   buildFrameDocument,
   DEFAULT_FRAME_COLORS,
@@ -14,8 +16,10 @@ import {
  */
 export const FRAME_SANDBOX = 'allow-popups allow-popups-to-escape-sandbox';
 
-function readColors(): FrameColors {
+function readColors(dark: boolean): FrameColors {
   if (typeof document === 'undefined') return DEFAULT_FRAME_COLORS;
+  // On the light sheet of the dark theme the colors of the light theme are used: the tokens now are made for a dark screen.
+  if (dark) return { ...DEFAULT_FRAME_COLORS, link: getBranding().accent };
   const style = getComputedStyle(document.documentElement);
   const read = (name: string, fallback: string) => style.getPropertyValue(name).trim() || fallback;
   return {
@@ -44,14 +48,22 @@ export interface MessageFrameProps {
  * the frame then shrank to a strip with an empty space under it.
  */
 export function MessageFrame({ title, body, format, className }: MessageFrameProps) {
-  const document_ = useMemo(() => buildFrameDocument(body, format, readColors()), [body, format]);
+  const dark = useResolvedTheme() === 'dark';
+  const document_ = useMemo(
+    () => buildFrameDocument(body, format, readColors(dark), dark),
+    [body, format, dark],
+  );
   return (
     <iframe
       title={title}
       sandbox={FRAME_SANDBOX}
       srcDoc={document_}
       referrerPolicy="no-referrer"
-      className={cn('block min-h-60 w-full flex-1 border-0 bg-transparent', className)}
+      className={cn(
+        'block min-h-60 w-full flex-1 border-0 bg-transparent',
+        dark && 'rounded-md',
+        className,
+      )}
     />
   );
 }

@@ -82,6 +82,11 @@ afterEach(async () => {
 });
 
 describe('SettingsScreen', () => {
+  afterEach(() => {
+    localStorage.clear();
+    document.documentElement.removeAttribute('data-theme');
+  });
+
   it('offers the password only where the installation lets the user change it', async () => {
     mockApi();
     const { unmount } = show();
@@ -109,6 +114,23 @@ describe('SettingsScreen', () => {
     );
     expect(screen.getByRole('combobox', { name: 'Language' })).toHaveValue('en');
     expect(screen.getByRole('heading', { level: 2, name: 'Signatures' })).toBeInTheDocument();
+  });
+
+  it('switches the theme at once and keeps it in this browser', async () => {
+    mockApi();
+    show();
+    await screen.findByRole('heading', { name: 'Внешний вид' });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Тёмная' }));
+
+    expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
+    expect(localStorage.getItem('vinette-theme')).toBe('dark');
+    expect(screen.getByRole('button', { name: 'Тёмная' })).toHaveAttribute('aria-pressed', 'true');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Как в системе' }));
+
+    expect(document.documentElement).not.toHaveAttribute('data-theme');
+    expect(localStorage.getItem('vinette-theme')).toBeNull();
   });
 
   it('saves the density at once and shows it at once', async () => {

@@ -1,6 +1,6 @@
 /*
  * Design tokens (see docs/design/DESIGN.md). Components must use only these variables.
- * Dark theme is not in v1; a future theme overrides the same variables under a selector.
+ * The dark theme (VIN-214) overrides the same variables under :root[data-theme='dark'], set by shared/theme.
  * --accent, --accent-hover and --accent-soft are overridden at runtime from server branding.
  */
 :root {
@@ -46,6 +46,9 @@
   --warning-text: #7a3410;
   --flag: #b45309;
 
+  /* The dimmed screen behind a window or a drawer */
+  --scrim: rgb(21 23 28 / 0.4);
+
   /* Dark login panel */
   --panel-bg: #15171c;
   --panel-text: #f3f4f6;
@@ -64,4 +67,54 @@
   /* Shadows */
   --sh-fab: 0 6px 16px rgb(21 23 28 / 0.22);
   --sh-card: 0 1px 2px rgb(21 23 28 / 0.06);
+}
+
+/*
+ * Dark theme (DESIGN.md, "Тёмная тема"). Every text/background pair is at least 4.5 : 1 (AA), the edge of a control at least 3 : 1.
+ * The accent is lighter here, with dark text on it; a custom accent of the organization is lightened in code (shared/theme).
+ * The body of a mail is never recolored: the frame keeps its own light page (features/message).
+ */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --accent: #e8789a;
+  --accent-hover: #f08aa8;
+  --accent-soft: #e8789a24;
+  --on-accent: #15171c;
+
+  --ink: #f1f2f4;
+  --text-body: #e3e5e9;
+  --text-2: #cfd2d8;
+  --text-3: #b9bdc5;
+  --muted: #9ea4ae;
+
+  --bg: #121316;
+  --surface: #1a1c21;
+  --surface-2: #16181c;
+
+  --border: #2d3038;
+  --border-subtle: #23262c;
+  --border-control: #7b818b;
+  --border-input: #7b818b;
+
+  --label-work-bg: #1f2a4d;
+  --label-work-text: #b9c9ff;
+  --label-work-dot: #7d97f5;
+  --label-bills-bg: #3d2c12;
+  --label-bills-text: #f2c98a;
+  --label-bills-dot: #e59a4d;
+  --label-personal-bg: #16382b;
+  --label-personal-text: #8fdcb7;
+  --label-personal-dot: #4fc088;
+
+  --success-bg: #15332a;
+  --success-text: #8fdcb7;
+  --warning-bg: #3a2414;
+  --warning-text: #f4b98c;
+  --flag: #f0a04b;
+
+  --scrim: rgb(0 0 0 / 0.6);
+
+  --sh-fab: 0 6px 16px rgb(0 0 0 / 0.5);
+  --sh-card: 0 1px 2px rgb(0 0 0 / 0.4);
 }

@@ -260,6 +260,13 @@
     "folders": {
       "hint": "Make your own folders, rename and move them, hide the ones you do not need in the sidebar.",
       "title": "Folders"
+    },
+    "theme": {
+      "title": "Theme",
+      "system": "As in the system",
+      "light": "Light",
+      "dark": "Dark",
+      "hint": "The choice is kept in this browser only. Messages are always shown on a light page, so that their own colors stay readable."
     }
   },
   "account": {

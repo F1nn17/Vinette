@@ -6,6 +6,12 @@ export interface FrameColors {
   border: string;
 }
 
+/**
+ * The page of a mail in the dark theme: a light sheet with the light-theme colors. A mail is written for a white page (its own colors
+ * assume one), so it is never recolored or inverted; the sheet only sits on the dark screen like a sheet of paper.
+ */
+export const PAPER_BACKGROUND = '#ffffff';
+
 export const DEFAULT_FRAME_COLORS: FrameColors = {
   text: '#23262d',
   link: '#8e2043',
@@ -41,16 +47,19 @@ export function buildFrameDocument(
   body: string,
   format: BodyFormat,
   colors: FrameColors = DEFAULT_FRAME_COLORS,
+  paper = false,
 ): string {
   const width = format === 'text' ? 'max-width:68ch;' : '';
   return [
     '<!doctype html><html><head><meta charset="utf-8">',
     `<meta http-equiv="Content-Security-Policy" content="${FRAME_CSP}">`,
     '<meta name="viewport" content="width=device-width,initial-scale=1">',
+    // The page of a mail is light whatever the theme of the application is.
+    '<meta name="color-scheme" content="light">',
     '<base target="_blank">',
     `<style>
 html{-webkit-text-size-adjust:100%}
-body{margin:0;padding:0;color:${colors.text};background:transparent;font:15px/1.65 'Golos Text',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;overflow-wrap:anywhere;word-break:normal}
+body{margin:0;padding:${paper ? '16px 20px' : '0'};color:${colors.text};background:${paper ? PAPER_BACKGROUND : 'transparent'};font:15px/1.65 'Golos Text',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;overflow-wrap:anywhere;word-break:normal}
 .mail{${width}}
 a{color:${colors.link}}
 img{max-width:100%;height:auto}

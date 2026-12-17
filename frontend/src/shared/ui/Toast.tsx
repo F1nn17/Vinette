@@ -45,7 +45,7 @@ export function Toast({
         <button
           type="button"
           onClick={onAction}
-          className="min-h-10 shrink-0 rounded-xs px-2 font-semibold underline underline-offset-2 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-surface max-md:min-h-11"
+          className="min-h-10 shrink-0 rounded-xs px-2 font-semibold underline underline-offset-2 hover:bg-surface/15 focus-visible:outline-2 focus-visible:outline-surface max-md:min-h-11"
         >
           {actionLabel}
         </button>
@@ -54,7 +54,7 @@ export function Toast({
         type="button"
         aria-label={closeLabel}
         onClick={onClose}
-        className="inline-flex size-10 shrink-0 items-center justify-center rounded-xs hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-surface max-md:size-11"
+        className="inline-flex size-10 shrink-0 items-center justify-center rounded-xs hover:bg-surface/15 focus-visible:outline-2 focus-visible:outline-surface max-md:size-11"
       >
         <X size={18} strokeWidth={1.8} aria-hidden />
       </button>

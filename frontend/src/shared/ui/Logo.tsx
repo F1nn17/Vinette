@@ -42,7 +42,7 @@ export function LogoMark({
 
 const nameColor: Record<LogoVariant, string> = {
   light: 'text-ink',
-  dark: 'text-surface',
+  dark: 'text-panel-text',
   accent: 'text-on-accent',
 };
 

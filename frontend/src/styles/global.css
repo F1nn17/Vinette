@@ -50,6 +50,8 @@
   --color-warning: var(--warning-text);
   --color-flag: var(--flag);
 
+  --color-scrim: var(--scrim);
+
   --color-panel: var(--panel-bg);
   --color-panel-text: var(--panel-text);
   --color-panel-text-2: var(--panel-text-2);

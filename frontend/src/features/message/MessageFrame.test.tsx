@@ -138,3 +138,24 @@ describe('the page inside the frame', () => {
     expect(page).toMatch(/<div class="mail"><p>body<\/p><\/div><\/body><\/html>$/u);
   });
 });
+
+describe('MessageFrame in the dark theme', () => {
+  afterEach(() => document.documentElement.removeAttribute('data-theme'));
+
+  it('shows the mail on its own light page with the colors of the light theme, never inverted', () => {
+    document.documentElement.setAttribute('data-theme', 'dark');
+    render(<MessageFrame title="Subject" body="<p>hello</p>" format="html" />);
+
+    const page = frame().getAttribute('srcdoc') ?? '';
+    expect(page).toContain('background:#ffffff');
+    expect(page).toContain('color:#23262d');
+    expect(page).toContain('<meta name="color-scheme" content="light">');
+    expect(page).not.toContain('invert');
+  });
+
+  it('keeps the page transparent on the light theme', () => {
+    render(<MessageFrame title="Subject" body="<p>hello</p>" format="html" />);
+
+    expect(frame().getAttribute('srcdoc')).toContain('background:transparent');
+  });
+});
