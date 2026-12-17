@@ -45,7 +45,7 @@ services:
       ENABLE_POSTGREY: "0"
       ENABLE_AMAVIS: "0"
       ENABLE_SPAMASSASSIN: "0"
-      SPOOF_PROTECTION: "0"
+      SPOOF_PROTECTION: "1"
       POSTFIX_MAILBOX_SIZE_LIMIT: "104857600"
       LOG_LEVEL: info
     ports:
@@ -59,6 +59,7 @@ services:
       - dev-mail-ssl:/etc/dev-mail-ssl:ro
       - ./dev-mail/postfix-accounts.cf:/tmp/docker-mailserver/postfix-accounts.cf:ro
       - ./dev-mail/dovecot.cf:/tmp/docker-mailserver/dovecot.cf:ro
+      - ./dev-mail/postfix-virtual.cf:/tmp/docker-mailserver/postfix-virtual.cf:ro
     healthcheck:
       test: ["CMD-SHELL", "ss -lnt | grep -q ':143 ' && ss -lnt | grep -q ':587 '"]
       interval: 10s

@@ -25,6 +25,9 @@ public static class ErrorCodes
     public const string AttachmentTooLarge = "attachment_too_large";
     public const string AttachmentsTooLarge = "attachments_too_large";
     public const string TooManyAttachments = "too_many_attachments";
+    /// <summary>The mail server does not let the mailbox send as the chosen "From" address (422).</summary>
+    public const string SenderRejected = "sender_rejected";
+
     public const string RecipientRejected = "recipient_rejected";
     public const string SendRefused = "send_refused";
     public const string SendTooLarge = "send_too_large";

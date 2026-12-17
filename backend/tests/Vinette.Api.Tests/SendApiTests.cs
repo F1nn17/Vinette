@@ -273,7 +273,7 @@ public sealed class SendApiTests : IDisposable
     }
 
     [Theory]
-    [InlineData(SendRejection.Sender, HttpStatusCode.UnprocessableEntity, "send_refused")]
+    [InlineData(SendRejection.Sender, HttpStatusCode.UnprocessableEntity, "sender_rejected")]
     [InlineData(SendRejection.Content, HttpStatusCode.UnprocessableEntity, "send_refused")]
     [InlineData(SendRejection.Other, HttpStatusCode.UnprocessableEntity, "send_refused")]
     [InlineData(SendRejection.TooLarge, HttpStatusCode.RequestEntityTooLarge, "send_too_large")]

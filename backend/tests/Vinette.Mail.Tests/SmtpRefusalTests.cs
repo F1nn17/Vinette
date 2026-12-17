@@ -38,6 +38,17 @@ public sealed class SmtpRefusalTests
     }
 
     [Fact]
+    public void Postfix_Refusing_The_Sender_At_The_Recipient_Step_Is_Still_A_Sender_Problem()
+    {
+        var postfix = new SmtpCommandException(SmtpErrorCode.RecipientNotAccepted, SmtpStatusCode.MailboxNameNotAllowed, MailboxAddress.Parse("ann@example.org"), "5.7.1 <ann@example.org>: Sender address rejected: not owned by user");
+
+        var rejected = SmtpMailSender.Refusal(postfix);
+
+        Assert.Equal(SendRejection.Sender, rejected.Reason);
+        Assert.Null(rejected.Address);
+    }
+
+    [Fact]
     public void A_Message_The_Server_Does_Not_Like_Is_A_Content_Problem()
     {
         Assert.Equal(SendRejection.Content, SmtpMailSender.Refusal(Answer(SmtpErrorCode.MessageNotAccepted, SmtpStatusCode.TransactionFailed)).Reason);
