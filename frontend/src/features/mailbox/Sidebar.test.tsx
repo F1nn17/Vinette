@@ -36,13 +36,23 @@ const FOLDERS = [
 
 const GB = 1024 ** 3;
 
-function mockApi(options: { folders?: () => Response; storage?: unknown } = {}) {
+function mockApi(
+  options: { folders?: () => Response; storage?: unknown; contacts?: boolean } = {},
+) {
   vi.stubGlobal(
     'fetch',
     vi.fn<typeof fetch>((input) => {
       const url = String(input);
       if (url === '/api/v1/folders')
         return Promise.resolve(options.folders?.() ?? json({ folders: FOLDERS }));
+      if (url === '/api/v1/me')
+        return Promise.resolve(
+          json({
+            address: 'alice@vinette.test',
+            canChangePassword: false,
+            canUseContacts: options.contacts === true,
+          }),
+        );
       if (url === '/api/v1/labels') return Promise.resolve(json({ labels: [] }));
       if (url === '/api/v1/quota')
         return Promise.resolve(
@@ -97,6 +107,24 @@ const nav = () => screen.getByRole('navigation', { name: 'Папки' });
 
 beforeEach(() => setWidth(DESKTOP_MIN_WIDTH));
 afterEach(() => vi.unstubAllGlobals());
+
+describe('Sidebar: contacts', () => {
+  it('has a "Contacts" row only where the address book is set up', async () => {
+    mockApi({ contacts: true });
+    renderSidebar();
+    expect(await within(nav()).findByRole('link', { name: 'Контакты' })).toHaveAttribute(
+      'href',
+      '/contacts',
+    );
+  });
+
+  it('has none where it is not', async () => {
+    mockApi();
+    renderSidebar();
+    await within(nav()).findByRole('link', { name: /Входящие/u });
+    expect(within(nav()).queryByRole('link', { name: 'Контакты' })).not.toBeInTheDocument();
+  });
+});
 
 describe('Sidebar', () => {
   it('shows the folders in the interface language with counters, only the ones that can be opened', async () => {

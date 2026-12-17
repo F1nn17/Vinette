@@ -4215,6 +4215,10 @@
           "canChangePassword": {
             "type": "boolean",
             "default": false
+          },
+          "canUseContacts": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

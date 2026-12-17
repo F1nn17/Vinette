@@ -14,6 +14,17 @@ export function useCanChangePassword(): boolean {
   return data?.canChangePassword === true;
 }
 
+/** Whether the address book is set up and usable here (`canUseContacts` of `GET /api/v1/me`): "Contacts" is shown only then. */
+export function useCanUseContacts(): boolean {
+  const { data } = useQuery<Me | null>({
+    queryKey: ME_KEY,
+    queryFn: ({ signal }) => fetchMe(signal),
+    retry: false,
+    staleTime: 5 * 60_000,
+  });
+  return data?.canUseContacts === true;
+}
+
 /**
  * Changes the password. The server ends every session of the mailbox and gives this browser a new one with the new password
  * (the answer sets the cookie), so nothing here has to be re-fetched.

@@ -20,8 +20,8 @@ public static partial class AuthEndpoints
 
     public static IEndpointRouteBuilder MapAuth(this IEndpointRouteBuilder api)
     {
-        api.MapGet("/me", (ClaimsPrincipal user, IPasswordChanger passwords, IOptions<AuthOptions> authOptions) =>
-                new MeResponse(user.Identity!.Name!, passwords.Enabled && authOptions.Value.Mode == AuthMode.Password))
+        api.MapGet("/me", (ClaimsPrincipal user, IPasswordChanger passwords, IOptions<AuthOptions> authOptions, Vinette.Core.Contacts.IContactBook contacts) =>
+                new MeResponse(user.Identity!.Name!, passwords.Enabled && authOptions.Value.Mode == AuthMode.Password, contacts.Enabled && authOptions.Value.Mode == AuthMode.Password))
             .WithName("GetMe")
             .WithTags("Auth")
             .Produces<MeResponse>()
