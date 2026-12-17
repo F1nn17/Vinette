@@ -544,6 +544,15 @@
       "text": "“{{name}}” will be removed from the address book. This cannot be undone.",
       "confirm": "Delete"
     },
-    "groupFilter": "Filter by group"
+    "groupFilter": "Filter by group",
+    "import": {
+      "button": "Import",
+      "file": "File with contacts (.vcf)",
+      "done": "Added: {{imported}}. Already in the book: {{skipped}}. Failed: {{failed}}."
+    },
+    "export": {
+      "all": "Export",
+      "group": "Export group"
+    }
   }
 }

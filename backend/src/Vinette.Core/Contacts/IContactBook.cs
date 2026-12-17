@@ -8,6 +8,12 @@ public sealed class ContactsUnavailableException(string message, Exception? inne
 /// <summary>The card was changed by someone else since the version the change started from (precondition failed).</summary>
 public sealed class ContactChangedException() : Exception("The contact was changed meanwhile.");
 
+/// <summary>What an import did.</summary>
+/// <param name="Imported">Cards that are in the book now.</param>
+/// <param name="Skipped">Cards that were already there (same UID or same address).</param>
+/// <param name="Failed">Cards that are no contact, or that the server did not take.</param>
+public sealed record ContactsImported(int Imported, int Skipped, int Failed);
+
 /// <summary>The contact is not in the address book.</summary>
 public sealed class ContactNotFoundException() : Exception("There is no such contact.");
 
@@ -34,6 +40,15 @@ public interface IContactBook
     /// <param name="etag">The version the change started from; null changes whatever version is there.</param>
     /// <exception cref="ContactChangedException">The card is no longer at <paramref name="etag"/>.</exception>
     Task<Contact> UpdateAsync(MailCredentials credentials, string id, ContactInput input, string? etag, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Puts cards (vCard text from <c>BEGIN:VCARD</c> to <c>END:VCARD</c>) into the address book as they are, photo and other properties included. A card
+    /// whose UID or one of whose addresses is already in the book is skipped, so the same file can be imported twice; a card that is no contact is counted as failed.
+    /// </summary>
+    Task<ContactsImported> ImportAsync(MailCredentials credentials, IReadOnlyList<string> cards, CancellationToken cancellationToken);
+
+    /// <summary>All cards of the book (of one group if <paramref name="group"/> is given) as one vCard file text; read afresh from the server.</summary>
+    Task<string> ExportAsync(MailCredentials credentials, string? group, CancellationToken cancellationToken);
 
     /// <summary>Deletes a contact.</summary>
     Task DeleteAsync(MailCredentials credentials, string id, string? etag, CancellationToken cancellationToken);

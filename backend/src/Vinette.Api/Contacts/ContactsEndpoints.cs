@@ -37,6 +37,16 @@ public sealed record ContactDto(string Id, string? ETag, string Name, IReadOnlyL
 /// <param name="ETag">For a change: the <c>etag</c> of the contact it started from; absent changes whatever version is there.</param>
 public sealed record ContactBody(string? Name, List<ContactEmailDto>? Emails, List<ContactPhoneDto>? Phones, string? Organization, string? Note, List<string>? Groups, string? ETag = null);
 
+/// <summary>A <c>.vcf</c> file to import.</summary>
+/// <param name="VCard">The text of the file: one or more vCards.</param>
+public sealed record ContactsImportBody(string? VCard);
+
+/// <summary>What an import did.</summary>
+/// <param name="Imported">Contacts added.</param>
+/// <param name="Skipped">Cards that were already in the book (same UID or address).</param>
+/// <param name="Failed">Cards that are no contact or that the server did not take.</param>
+public sealed record ContactsImportResponse(int Imported, int Skipped, int Failed);
+
 /// <summary>A page of the address book.</summary>
 /// <param name="Items">The contacts of this page, by name.</param>
 /// <param name="Total">How many contacts match (before the page is cut).</param>
@@ -61,10 +71,78 @@ public static class ContactsEndpoints
         var group = api.MapGroup("/contacts").WithTags("Contacts");
         group.MapGet("/", ListAsync).WithName("ListContacts").Produces<ContactListResponse>().ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status503ServiceUnavailable);
         group.MapPost("/", CreateAsync).WithName("CreateContact").Produces<ContactDto>(StatusCodes.Status201Created).ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+        group.MapPost("/import", ImportAsync).WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(MaxImportBytes)).WithName("ImportContacts").Produces<ContactsImportResponse>().ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status413PayloadTooLarge).ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+        group.MapGet("/export", ExportAsync).WithName("ExportContacts").Produces(StatusCodes.Status200OK, contentType: "text/vcard").ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status503ServiceUnavailable);
         group.MapGet("/{id}", GetAsync).WithName("GetContact").Produces<ContactDto>().ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status503ServiceUnavailable);
         group.MapPut("/{id}", UpdateAsync).WithName("UpdateContact").Produces<ContactDto>().ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status503ServiceUnavailable);
         group.MapDelete("/{id}", DeleteAsync).WithName("DeleteContact").Produces(StatusCodes.Status204NoContent).ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status503ServiceUnavailable);
         return api;
+    }
+
+    /// <summary>The largest <c>.vcf</c> text an import takes, in bytes of the request.</summary>
+    public const int MaxImportBytes = 12 * 1024 * 1024;
+
+    /// <summary>
+    /// Imports the cards of a <c>.vcf</c> file (<c>{"vCard": "..."}</c>, up to 12 MB and 2000 cards): cards already in the book (same UID or address) are
+    /// skipped, so the same file can be imported twice. 413 for a file that is too big, 400 for one without a card.
+    /// </summary>
+    private static async Task<IResult> ImportAsync(ContactsImportBody body, HttpContext http, SessionService sessions, IContactBook book, Vinette.Api.Audit.IAuditLog audit, CancellationToken cancellationToken)
+    {
+        var credentials = http.GetMailCredentials(sessions);
+        if (Disabled(book, credentials) is { } off)
+        {
+            return off;
+        }
+
+        var cards = VCardCodec.SplitCards(body.VCard ?? string.Empty);
+        if (cards.Count == 0)
+        {
+            return Problem(StatusCodes.Status400BadRequest, "The file holds no contact (a vCard file starts with BEGIN:VCARD).", ErrorCodes.BadRequest);
+        }
+
+        if (cards.Count > VCardCodec.MaxImportCards)
+        {
+            return Problem(StatusCodes.Status413PayloadTooLarge, $"At most {VCardCodec.MaxImportCards} contacts can be imported at once. Split the file.", ErrorCodes.PayloadTooLarge);
+        }
+
+        try
+        {
+            var result = await book.ImportAsync(credentials, cards, cancellationToken);
+            audit.Record(new Vinette.Api.Audit.AuditEvent("contact.import", "succeeded", credentials.Address, http.Connection.RemoteIpAddress?.ToString(), new Dictionary<string, string> { ["imported"] = result.Imported.ToString(System.Globalization.CultureInfo.InvariantCulture), ["skipped"] = result.Skipped.ToString(System.Globalization.CultureInfo.InvariantCulture), ["failed"] = result.Failed.ToString(System.Globalization.CultureInfo.InvariantCulture) }));
+            return Results.Ok(new ContactsImportResponse(result.Imported, result.Skipped, result.Failed));
+        }
+        catch (ContactsUnavailableException)
+        {
+            return Unavailable();
+        }
+    }
+
+    /// <summary>The whole book (or one <c>group</c>) as one <c>.vcf</c> file, sent as a download, never shown inline.</summary>
+    private static async Task<IResult> ExportAsync(string? group, HttpContext http, SessionService sessions, IContactBook book, Vinette.Api.Audit.IAuditLog audit, CancellationToken cancellationToken)
+    {
+        var credentials = http.GetMailCredentials(sessions);
+        if (Disabled(book, credentials) is { } off)
+        {
+            return off;
+        }
+
+        if ((group?.Length ?? 0) > 200)
+        {
+            return Problem(StatusCodes.Status400BadRequest, "group can have at most 200 characters.", ErrorCodes.BadRequest);
+        }
+
+        try
+        {
+            var text = await book.ExportAsync(credentials, group, cancellationToken);
+            audit.Record(new Vinette.Api.Audit.AuditEvent("contact.export", "succeeded", credentials.Address, http.Connection.RemoteIpAddress?.ToString()));
+            http.Response.Headers.XContentTypeOptions = "nosniff";
+            http.Response.Headers.CacheControl = "no-store";
+            return Results.File(System.Text.Encoding.UTF8.GetBytes(text), "text/vcard; charset=utf-8", "contacts.vcf");
+        }
+        catch (ContactsUnavailableException)
+        {
+            return Unavailable();
+        }
     }
 
     internal static ContactDto ToDto(Contact c) =>

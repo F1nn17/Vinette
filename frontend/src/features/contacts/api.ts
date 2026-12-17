@@ -51,3 +51,19 @@ export function useDeleteContact() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: CONTACTS_KEY }),
   });
 }
+
+export type ContactsImported = components['schemas']['ContactsImportResponse'];
+
+/** Imports the cards of a `.vcf` file (its text); cards already in the book are skipped by the server, so the same file can be sent twice. */
+export function useImportContacts() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (vCard: string) =>
+      apiRequest<ContactsImported>('POST', '/api/v1/contacts/import', { body: { vCard } }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: CONTACTS_KEY }),
+  });
+}
+
+/** Where the whole book (or one group) is downloaded as a `.vcf` file. */
+export const exportUrl = (group: string) =>
+  `/api/v1/contacts/export${group ? `?group=${encodeURIComponent(group)}` : ''}`;

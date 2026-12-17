@@ -64,6 +64,8 @@ beforeEach(() => {
         );
         return Promise.resolve(json({ items, total: items.length, groups: ['Друзья', 'Клиенты'] }));
       }
+      if (method === 'POST' && input === '/api/v1/contacts/import')
+        return Promise.resolve(json({ imported: 2, skipped: 1, failed: 0 }));
       if (method === 'POST') {
         const made = { ...(body as unknown as C), id: 'new.vcf', etag: '"1"' };
         book.push(made);
@@ -210,5 +212,35 @@ describe('ContactsScreen', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Контакт изменили в другом месте');
+  });
+
+  it('imports a file and says what it did', async () => {
+    open();
+    await screen.findByRole('list', { name: 'Список контактов' });
+
+    const file = new File(['BEGIN:VCARD\nFN:A\nEND:VCARD\n'], 'contacts.vcf', {
+      type: 'text/vcard',
+    });
+    await userEvent.upload(screen.getByLabelText('Файл с контактами (.vcf)'), file);
+
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Добавлено: 2. Уже были в книге: 1. Не получилось: 0.',
+    );
+    const post = calls.find((c) => c.url === '/api/v1/contacts/import')!;
+    expect(post.body).toEqual({ vCard: 'BEGIN:VCARD\nFN:A\nEND:VCARD\n' });
+  });
+
+  it('downloads the whole book, or the chosen group, as a file', async () => {
+    open();
+    const all = await screen.findByRole('link', { name: 'Экспорт' });
+    expect(all).toHaveAttribute('href', '/api/v1/contacts/export');
+    expect(all).toHaveAttribute('download', 'contacts.vcf');
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Клиенты' }));
+
+    expect(await screen.findByRole('link', { name: 'Экспорт группы' })).toHaveAttribute(
+      'href',
+      '/api/v1/contacts/export?group=%D0%9A%D0%BB%D0%B8%D0%B5%D0%BD%D1%82%D1%8B',
+    );
   });
 });

@@ -78,6 +78,21 @@ public sealed class ContactsApiTests : IDisposable
             return Task.FromResult(changed);
         }
 
+        public List<string> Imported { get; } = [];
+
+        public Task<ContactsImported> ImportAsync(MailCredentials credentials, IReadOnlyList<string> cards, CancellationToken cancellationToken)
+        {
+            Check();
+            Imported.AddRange(cards);
+            return Task.FromResult(new ContactsImported(cards.Count - 1, 1, 0));
+        }
+
+        public Task<string> ExportAsync(MailCredentials credentials, string? group, CancellationToken cancellationToken)
+        {
+            Check();
+            return Task.FromResult($"BEGIN:VCARD\r\nFN:{group ?? "all"}\r\nEND:VCARD\r\n");
+        }
+
         public Task DeleteAsync(MailCredentials credentials, string id, string? etag, CancellationToken cancellationToken)
         {
             Check();
@@ -256,6 +271,49 @@ public sealed class ContactsApiTests : IDisposable
         Assert.Equal(3, page.GetProperty("total").GetInt32());
         Assert.Equal("Борис", Assert.Single(page.GetProperty("items").EnumerateArray()).GetProperty("name").GetString());
         Assert.Equal(HttpStatusCode.BadRequest, bad);
+    }
+
+    [Fact]
+    public async Task A_File_Is_Imported_Card_By_Card_And_Reports_What_It_Did()
+    {
+        var user = await SignInAsync();
+        var file = "junk\nBEGIN:VCARD\nFN:A\nEND:VCARD\nBEGIN:VCARD\nFN:B\nEND:VCARD\n";
+
+        var (status, body) = await CallAsync(user, HttpMethod.Post, "/api/v1/contacts/import", new { vCard = file });
+
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Equal(2, book.Imported.Count);
+        Assert.Equal([1, 1, 0], [body.GetProperty("imported").GetInt32(), body.GetProperty("skipped").GetInt32(), body.GetProperty("failed").GetInt32()]);
+    }
+
+    [Fact]
+    public async Task A_File_Without_A_Card_Or_With_Too_Many_Is_Refused()
+    {
+        var user = await SignInAsync();
+        var many = string.Concat(Enumerable.Repeat("BEGIN:VCARD\nFN:A\nEND:VCARD\n", VCardCodec.MaxImportCards + 5));
+
+        var (none, _) = await CallAsync(user, HttpMethod.Post, "/api/v1/contacts/import", new { vCard = "hello" });
+        var (big, _) = await CallAsync(user, HttpMethod.Post, "/api/v1/contacts/import", new { vCard = many });
+
+        Assert.Equal(HttpStatusCode.BadRequest, none);
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, big);
+        Assert.Empty(book.Imported);
+    }
+
+    [Fact]
+    public async Task The_Book_Is_Exported_As_A_Download_That_Is_Never_Shown_Inline()
+    {
+        var user = await SignInAsync();
+
+        using var response = await CsrfClient.SendAsync(user.Http, HttpMethod.Get, "/api/v1/contacts/export?group=Клиенты", Token, null, user.Session);
+        var text = await response.Content.ReadAsStringAsync(Token);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("text/vcard", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("attachment", response.Content.Headers.ContentDisposition?.DispositionType);
+        Assert.Equal("contacts.vcf", response.Content.Headers.ContentDisposition?.FileName);
+        Assert.Contains("nosniff", response.Headers.GetValues("X-Content-Type-Options"));
+        Assert.Contains("FN:Клиенты", text, StringComparison.Ordinal);
     }
 
     [Fact]

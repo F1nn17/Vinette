@@ -1,10 +1,11 @@
-import { Plus } from 'lucide-react';
+import { Download, Plus, Upload } from 'lucide-react';
+import { useRef } from 'react';
 import { useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { describeApiError } from '@/shared/api/describe-error';
 import { cn } from '@/shared/lib/cn';
 import { Avatar, Button, Chip, SearchField } from '@/shared/ui';
-import { useContacts } from './api';
+import { exportUrl, useContacts, useImportContacts } from './api';
 import { ContactForm } from './ContactForm';
 
 /**
@@ -19,6 +20,14 @@ export function ContactsScreen() {
   const id = params.get('id');
   const creating = params.get('new') === '1';
   const contacts = useContacts(q.trim(), group);
+  const importer = useImportContacts();
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  const importFile = async (file: File | undefined) => {
+    if (!file) return;
+    importer.mutate(await file.text());
+    if (fileInput.current) fileInput.current.value = '';
+  };
 
   const update = (patch: Record<string, string | null>, replace = true) =>
     setParams(
@@ -54,6 +63,45 @@ export function ContactsScreen() {
         >
           {t('contacts.add')}
         </Button>
+        <div className="flex gap-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            className="flex-1 max-md:h-11"
+            icon={<Upload size={16} strokeWidth={1.8} aria-hidden />}
+            disabled={importer.isPending}
+            onClick={() => fileInput.current?.click()}
+          >
+            {t('contacts.import.button')}
+          </Button>
+          <a
+            href={exportUrl(group)}
+            download="contacts.vcf"
+            className="inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-sm border border-control bg-surface px-3 text-secondary font-medium text-ink hover:bg-bg max-md:h-11"
+          >
+            <Download size={16} strokeWidth={1.8} aria-hidden />
+            {group ? t('contacts.export.group') : t('contacts.export.all')}
+          </a>
+          <input
+            ref={fileInput}
+            type="file"
+            accept=".vcf,text/vcard,text/x-vcard"
+            aria-label={t('contacts.import.file')}
+            className="sr-only"
+            tabIndex={-1}
+            onChange={(e) => void importFile(e.target.files?.[0])}
+          />
+        </div>
+        {importer.isSuccess && (
+          <p role="status" className="text-secondary text-text-2">
+            {t('contacts.import.done', importer.data)}
+          </p>
+        )}
+        {importer.isError && (
+          <p role="alert" className="text-secondary text-warning">
+            {describeApiError(importer.error, t)}
+          </p>
+        )}
         <SearchField
           aria-label={t('contacts.search')}
           placeholder={t('contacts.search')}
