@@ -340,7 +340,13 @@
     "contacts_disabled": "The address book is not set up here.",
     "folder_exists": "A folder with this name already exists there. Pick another name.",
     "folder_protected": "This folder is needed for the mail to work, so it cannot be renamed, moved or deleted.",
-    "folder_has_subfolders": "There are folders inside. Move or delete them first."
+    "folder_has_subfolders": "There are folders inside. Move or delete them first.",
+    "filters_disabled": "Filters are not available here.",
+    "filters_unavailable": "Filters are not available right now. Try again later.",
+    "filters_foreign_script": "This mailbox has filters that were set up elsewhere; they cannot be changed here.",
+    "filters_invalid": "The mail system did not accept these settings. Check the rules, the text and the dates and try again.",
+    "forwarding_disabled": "Your administrator does not allow forwarding mail to other addresses.",
+    "forwarding_not_confirmed": "Confirm that your mail is to be forwarded, then save again."
   },
   "folders": {
     "inbox": "Inbox",
@@ -351,7 +357,8 @@
     "trash": "Trash",
     "scheduled": "Scheduled",
     "flagged": "Flagged",
-    "contacts": "Contacts"
+    "contacts": "Contacts",
+    "filters": "Filters"
   },
   "sidebar": {
     "compose": "Compose",
@@ -594,5 +601,113 @@
     "deleteBody_one": "The folder and its {{count}} message will be deleted for good. This cannot be undone.",
     "deleteBody_other": "The folder and its {{count}} messages will be deleted for good. This cannot be undone.",
     "delete": "Delete folder"
+  },
+  "filters": {
+    "title": "Filters",
+    "and": "and",
+    "or": "or",
+    "field": {
+      "from": "From",
+      "to": "To or Cc",
+      "subject": "Subject",
+      "header": "Header"
+    },
+    "operator": {
+      "contains": "contains",
+      "notContains": "does not contain",
+      "is": "is exactly",
+      "notIs": "is not",
+      "startsWith": "starts with",
+      "endsWith": "ends with"
+    },
+    "action": {
+      "moveTo": "Move to folder",
+      "markRead": "Mark as read",
+      "flag": "Flag",
+      "forwardCopy": "Send a copy to",
+      "reject": "Reject with a reason",
+      "discard": "Delete"
+    },
+    "rules": {
+      "title": "Rules",
+      "hint": "Rules sort incoming mail as it arrives, even when you are not signed in. They run in the order of the list.",
+      "none": "No rules yet. Add one, for example to move mail from a mailing list into its own folder.",
+      "add": "Add rule",
+      "up": "Move rule {{name}} up",
+      "down": "Move rule {{name}} down",
+      "edit": "Edit rule {{name}}",
+      "remove": "Delete rule {{name}}",
+      "removeTitle": "Delete the rule “{{name}}”?",
+      "removeBody": "Mail will no longer be sorted by this rule. Mail that is already sorted stays where it is.",
+      "removeConfirm": "Delete rule"
+    },
+    "rule": {
+      "newTitle": "New rule",
+      "editTitle": "Edit rule",
+      "name": "Name of the rule",
+      "conditions": "If a message",
+      "match": "Match",
+      "matchAll": "all of these",
+      "matchAny": "any of these",
+      "field": "Part of the message",
+      "header": "Header name",
+      "operator": "Comparison",
+      "value": "Text",
+      "removeCondition": "Remove condition {{number}}",
+      "addCondition": "Add condition",
+      "actions": "Then",
+      "action": "Action",
+      "folder": "Folder",
+      "chooseFolder": "Choose a folder",
+      "address": "Address",
+      "reason": "Reason shown to the sender",
+      "removeAction": "Remove action {{number}}",
+      "addAction": "Add action",
+      "stop": "Do not apply the rules below to messages taken by this rule",
+      "save": "Save rule",
+      "problem": {
+        "name": "Give the rule a name.",
+        "condition": "Fill in every condition (a header name has letters, digits and hyphens only).",
+        "action": "Fill in every action: a folder, an address like name@domain, or a reason."
+      }
+    },
+    "vacation": {
+      "title": "Automatic reply",
+      "hint": "People who write to you get your answer while you are away. Each person gets it once in a few days, not for every message. It works even when you are not signed in.",
+      "enabled": "Reply automatically",
+      "subject": "Subject of the reply",
+      "subjectHint": "Left empty, the reply says “Auto:” and the subject of their message.",
+      "text": "Text of the reply",
+      "textNeeded": "Write the text of the reply.",
+      "from": "From (the whole day)",
+      "to": "Until and including",
+      "periodHint": "Without dates the reply works until you turn it off. Dates follow the time of this device.",
+      "periodBad": "The end must not be before the start.",
+      "days": "Once in (days)",
+      "daysBad": "From 1 to 30 days.",
+      "save": "Save",
+      "saved": "Automatic reply saved."
+    },
+    "forwarding": {
+      "title": "Forwarding",
+      "hint": "Every message that arrives is also sent to another address. Use it only for an address you control.",
+      "forbidden": "Forwarding mail to other addresses is switched off by your administrator.",
+      "enabled": "Forward incoming mail",
+      "address": "Send to",
+      "addressBad": "Enter an address like name@domain.",
+      "keepCopy": "Keep a copy in this mailbox",
+      "save": "Save",
+      "saved": "Forwarding saved.",
+      "confirmTitle": "Forward all your mail?",
+      "confirmBody": "From now on every message that arrives will be sent to {{address}}, including private ones and password resets.",
+      "confirmKeep": "A copy also stays in this mailbox.",
+      "confirmMove": "Messages will not stay in this mailbox.",
+      "confirm": "Yes, forward my mail"
+    },
+    "foreign": {
+      "title": "Filters set up elsewhere",
+      "hint": "This mailbox already has its own set of filters (“{{name}}”) that was not made here. It is shown below and works as before; it cannot be changed from here. To use rules from here, ask your administrator to switch it off.",
+      "script": "The filters of this mailbox"
+    }
   }
 }

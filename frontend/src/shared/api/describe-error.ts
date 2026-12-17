@@ -23,6 +23,12 @@ export function describeApiError(error: unknown, t: Translate): string {
       case 'attachments_too_large':
       case 'too_many_attachments':
       case 'identity_not_allowed':
+      case 'filters_disabled':
+      case 'filters_unavailable':
+      case 'filters_foreign_script':
+      case 'filters_invalid':
+      case 'forwarding_disabled':
+      case 'forwarding_not_confirmed':
       case 'folder_exists':
       case 'folder_protected':
       case 'folder_has_subfolders':

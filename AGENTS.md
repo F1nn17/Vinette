@@ -98,7 +98,7 @@ GreenMail не умеет часть расширений IMAP (SPECIAL-USE, QRE
 | `alice@vinette.test` | `alice@vinette.test` | `alice-pass` |
 | `bob@vinette.test` | `bob@vinette.test` | `bob-pass` |
 
-Порты те же, что у GreenMail (IMAP 3143, IMAPS 3993, SMTP 3025, submission 3587, SMTPS 3465), поэтому два сервера одновременно не запускай. Для IMAPS и submission используется самоподписанный сертификат (`mail.vinette.test`, `localhost`) — клиент в dev должен его принимать. Незашифрованный IMAP на 3143 разрешён только для dev. Первый запуск скачивает образ около 1 ГБ и стартует около минуты.
+Порты те же, что у GreenMail (IMAP 3143, IMAPS 3993, SMTP 3025, submission 3587, SMTPS 3465), плюс ManageSieve 4190 (фильтры, `Filters:Enabled`), поэтому два сервера одновременно не запускай. Для IMAPS и submission используется самоподписанный сертификат (`mail.vinette.test`, `localhost`) — клиент в dev должен его принимать. Незашифрованный IMAP на 3143 разрешён только для dev. Первый запуск скачивает образ около 1 ГБ и стартует около минуты.
 
 
 ### e2e

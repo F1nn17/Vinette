@@ -1,6 +1,7 @@
 import { Navigate, type RouteObject } from 'react-router';
 import { RedirectIfSignedIn, RequireAuth } from '@/features/auth';
 import { ContactsPage } from './routes/ContactsPage';
+import { FiltersPage } from './routes/FiltersPage';
 import { LoginPage } from './routes/LoginPage';
 import { MailboxPage } from './routes/MailboxPage';
 import { RealtimeLayout } from './routes/RealtimeLayout';
@@ -27,6 +28,7 @@ export const appRoutes: RouteObject[] = [
           // The messages put off with "Send later": the queue of the application, not a folder of the mailbox.
           { path: '/mail/@scheduled/:id?', element: <ScheduledPage /> },
           { path: '/contacts', element: <ContactsPage /> },
+          { path: '/filters', element: <FiltersPage /> },
           { path: '/settings', element: <SettingsPage /> },
           // The editor is heavy and only the compose screen needs it: it is loaded when the screen is first opened.
           {

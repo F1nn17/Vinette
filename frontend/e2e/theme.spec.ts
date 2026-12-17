@@ -72,6 +72,10 @@ test.describe('theme: accessibility in the dark theme', () => {
     await page.goto('/settings');
     await expect(page.getByRole('heading', { level: 1, name: 'Настройки' })).toBeVisible();
     await expectAccessible(page, 'dark: the settings');
+
+    await page.goto('/filters');
+    await expect(page.getByRole('heading', { level: 1, name: 'Фильтры' })).toBeVisible();
+    await expectAccessible(page, 'dark: the filters');
     await signOutViaApi(page);
   });
 });

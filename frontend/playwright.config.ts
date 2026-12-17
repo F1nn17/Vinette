@@ -45,6 +45,11 @@ export default defineConfig({
             VINETTE_Smtp__Port: '3587',
             VINETTE_Smtp__Security: 'StartTls',
             VINETTE_Smtp__AllowInvalidCertificate: 'true',
+            // Filters go to the dev mail server's ManageSieve service (self-signed certificate).
+            VINETTE_Filters__Enabled: 'true',
+            VINETTE_Filters__Host: 'localhost',
+            VINETTE_Filters__Port: '4190',
+            VINETTE_Filters__AllowInvalidCertificate: 'true',
           },
           reuseExistingServer: !process.env.CI,
           timeout: 120_000,

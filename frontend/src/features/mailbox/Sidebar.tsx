@@ -5,6 +5,7 @@ import {
   Clock,
   FileText,
   Flag,
+  ListFilter,
   Folder as FolderIcon,
   Inbox,
   Pencil,
@@ -20,7 +21,7 @@ import { describeApiError } from '@/shared/api/describe-error';
 import { cn, formatBytes } from '@/shared/lib';
 import { Button, Logo, ProgressBar } from '@/shared/ui';
 import { SidebarLabels } from '@/features/labels';
-import { useCanUseContacts } from '@/features/auth';
+import { useCanUseContacts, useCanUseFilters } from '@/features/auth';
 import { summaryOf, useScheduled } from '@/features/scheduled/api';
 import { useFolders, useQuota, type Folder } from './api';
 import { folderLabel, folderSlug } from './folder-label';
@@ -125,6 +126,8 @@ export interface SidebarProps {
   scheduledActive?: boolean;
   /** The address book is open (`/contacts`): then no folder is the current one. */
   contactsActive?: boolean;
+  /** The filters are open (`/filters`): then no folder is the current one. */
+  filtersActive?: boolean;
   /** Ends the session ("Sign out" in the account menu); without it the menu has none. */
   onSignOut?: (everywhere?: boolean) => void;
 }
@@ -139,6 +142,7 @@ export function Sidebar({
   labelName,
   scheduledActive = false,
   contactsActive = false,
+  filtersActive = false,
   onSignOut,
 }: SidebarProps) {
   const { t, i18n } = useTranslation();
@@ -149,6 +153,7 @@ export function Sidebar({
   const quota = useQuota();
   const { waiting, failed } = summaryOf(useScheduled().data);
   const canUseContacts = useCanUseContacts();
+  const canUseFilters = useCanUseFilters();
   const rail = layout === 'tablet';
   const flaggedView = new URLSearchParams(search).get('filter') === 'flagged';
 
@@ -158,7 +163,13 @@ export function Sidebar({
     node: (
       <NavRow
         to={`/mail/${encodeURIComponent(folderSlug(f))}`}
-        active={folderSlug(f) === current && !flaggedView && !scheduledActive && !contactsActive}
+        active={
+          folderSlug(f) === current &&
+          !flaggedView &&
+          !scheduledActive &&
+          !contactsActive &&
+          !filtersActive
+        }
         icon={ICONS[f.role] ?? FolderIcon}
         label={folderLabel(f, t)}
         count={counterOf(f)}
@@ -213,6 +224,23 @@ export function Sidebar({
           active={contactsActive}
           icon={BookUser}
           label={t('folders.contacts')}
+          rail={rail}
+          onNavigate={closeNav}
+        />
+      ),
+    });
+  }
+
+  // "Filters" (VIN-211, VIN-212): rules, automatic answer, forwarding kept on the mail server; a row only where it is set up.
+  if (canUseFilters) {
+    rows.push({
+      key: '\u0000filters',
+      node: (
+        <NavRow
+          to="/filters"
+          active={filtersActive}
+          icon={ListFilter}
+          label={t('folders.filters')}
           rail={rail}
           onNavigate={closeNav}
         />

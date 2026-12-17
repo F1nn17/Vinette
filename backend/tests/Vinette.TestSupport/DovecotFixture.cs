@@ -28,6 +28,7 @@ public sealed class DovecotFixture : IAsyncLifetime
     private const int ImapsContainerPort = 993;
     private const int SubmissionContainerPort = 587;
     private const int SmtpContainerPort = 25;
+    private const int ManageSieveContainerPort = 4190;
     private const string FixturesInContainer = "/vinette-fixtures";
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
@@ -66,6 +67,9 @@ public sealed class DovecotFixture : IAsyncLifetime
 
     public int SmtpPort => Container.GetMappedPublicPort(SmtpContainerPort);
 
+    /// <summary>ManageSieve (STARTTLS, self-signed certificate): where the filters of a mailbox are kept.</summary>
+    public int ManageSievePort => Container.GetMappedPublicPort(ManageSieveContainerPort);
+
     private IContainer Container =>
         container ?? throw new InvalidOperationException("The Dovecot fixture has not been initialized.");
 
@@ -91,11 +95,13 @@ public sealed class DovecotFixture : IAsyncLifetime
             .WithEnvironment("ENABLE_POSTGREY", "0")
             .WithEnvironment("ENABLE_AMAVIS", "0")
             .WithEnvironment("ENABLE_SPAMASSASSIN", "0")
+            .WithEnvironment("ENABLE_MANAGESIEVE", "1")
             .WithEnvironment("SPOOF_PROTECTION", "0")
             .WithPortBinding(ImapContainerPort, true)
             .WithPortBinding(ImapsContainerPort, true)
             .WithPortBinding(SubmissionContainerPort, true)
             .WithPortBinding(SmtpContainerPort, true)
+            .WithPortBinding(ManageSieveContainerPort, true)
             .WithResourceMapping(
                 File.ReadAllBytes(Path.Combine(devMail, "postfix-accounts.cf")),
                 FilePath.Of("/tmp/docker-mailserver/postfix-accounts.cf"))
@@ -109,7 +115,7 @@ public sealed class DovecotFixture : IAsyncLifetime
             .WithResourceMapping(Encoding.ASCII.GetBytes(keyPem), FilePath.Of("/etc/dev-mail-ssl/key.pem"))
             .WithResourceMapping(DirectoryPath.Of(fixtures), DirectoryPath.Of(FixturesInContainer))
             .WithWaitStrategy(Wait.ForUnixContainer().UntilCommandIsCompleted(
-                "sh", "-c", "ss -lnt | grep -q ':143 ' && ss -lnt | grep -q ':587 '"))
+                "sh", "-c", "ss -lnt | grep -q ':143 ' && ss -lnt | grep -q ':587 ' && ss -lnt | grep -q ':4190 '"))
             .Build();
 
         await container.StartAsync(TestContext.Current.CancellationToken);
@@ -216,6 +222,24 @@ public sealed class DovecotFixture : IAsyncLifetime
     }
 
     /// <summary>
+    /// Delivers a mail to a mailbox the way the mail server does, through Dovecot's delivery agent, so that the mailbox's Sieve script runs on it
+    /// (<c>doveadm save</c>, used by the other helpers, bypasses Sieve). Lines are separated by LF in the test and sent with CRLF.
+    /// </summary>
+    /// <param name="envelopeSender">The sender of the envelope (what a vacation answer goes to).</param>
+    public async Task DeliverAsync(MailAccount account, string envelopeSender, string message, CancellationToken cancellationToken)
+    {
+        var crlf = message.Replace("\r\n", "\n", StringComparison.Ordinal).Replace("\n", "\r\n", StringComparison.Ordinal);
+        var encoded = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(crlf));
+        var result = await Container.ExecAsync(
+            ["sh", "-c", $"echo {encoded} | base64 -d | /usr/lib/dovecot/dovecot-lda -d {account.Address} -f {envelopeSender} -a {account.Address}"],
+            cancellationToken);
+        if (result.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"Delivering a message failed (exit {result.ExitCode}): {result.Stderr}");
+        }
+    }
+
+    /// <summary>
     /// Puts a mail into a folder that is generated inside the container, so that a mail of tens of megabytes never travels
     /// through the test: one text part and one attachment of <paramref name="attachmentBytes"/> bytes (zeros, as base64), or a
     /// body of <paramref name="bodyChars"/> characters in the given <paramref name="bodyType"/> ("html" or "plain").
@@ -315,6 +339,16 @@ public sealed class DovecotFixture : IAsyncLifetime
         if (result.ExitCode != 0)
         {
             throw new InvalidOperationException($"doveadm {string.Join(' ', arguments)} failed (exit {result.ExitCode}): {result.Stderr}");
+        }
+    }
+
+    /// <summary>Runs a shell command line inside the container (for the few things that need a pipe).</summary>
+    public async Task DoveadmShellAsync(string commandLine, CancellationToken cancellationToken)
+    {
+        var result = await Container.ExecAsync(["sh", "-c", commandLine], cancellationToken);
+        if (result.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"A command in the container failed (exit {result.ExitCode}): {result.Stderr}");
         }
     }
 
