@@ -72,7 +72,7 @@ describe('SidebarSavedSearches', () => {
     renderSidebar();
 
     await user.click(screen.getByRole('button', { name: 'Расширенный поиск' }));
-    const submit = screen.getByRole('button', { name: 'Найти' });
+    const submit = await screen.findByRole('button', { name: 'Найти' });
     expect(submit).toBeDisabled();
 
     await user.type(screen.getByLabelText('Слова'), 'отчёт');
