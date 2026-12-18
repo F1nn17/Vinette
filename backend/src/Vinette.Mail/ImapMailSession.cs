@@ -121,7 +121,7 @@ internal sealed class ImapMailSession(ImapClient client, bool previewExtension =
     /// </summary>
     private async Task<MessagePage> ListFilteredAsync(IMailFolder folder, MessageListQuery query, uint uidValidity, CancellationToken cancellationToken)
     {
-        var search = SearchFor(query);
+        var search = SearchFor(query, client.Capabilities.Contains(ImapCapability.FuzzySearch));
         var matching = (await folder.SearchAsync(search, cancellationToken).ConfigureAwait(false)).Select(u => u.Id).Order().ToList();
 
         IEnumerable<uint> candidates = matching;
@@ -156,7 +156,7 @@ internal sealed class ImapMailSession(ImapClient client, bool previewExtension =
     /// (or across the sender, subject and text). MailKit sends a word that is not plain ASCII as UTF-8, and the server decodes a message
     /// (its encoded subject, its charset) before it compares, so Cyrillic words are found whatever encoding the message came in.
     /// </summary>
-    internal static SearchQuery SearchFor(MessageListQuery query)
+    internal static SearchQuery SearchFor(MessageListQuery query, bool fuzzy = false)
     {
         var criteria = new List<SearchQuery>();
         switch (query.Filter)
@@ -171,18 +171,125 @@ internal sealed class ImapMailSession(ImapClient client, bool previewExtension =
                 break;
         }
 
-        foreach (var term in query.Terms ?? [])
+        criteria.AddRange(WordsOf(query.Terms, query.Scope, fuzzy));
+        return criteria.Count == 0 ? SearchQuery.All : criteria.Aggregate((a, b) => a.And(b));
+    }
+
+    /// <summary>
+    /// One criterion for each word. With <paramref name="fuzzy"/> (the server has full-text search and says so: <c>SEARCH=FUZZY</c>, RFC 6203, VIN-222) the
+    /// text of the message is searched by its index, which also finds other forms of a word; the sender and the subject are still compared as they are.
+    /// </summary>
+    private static IEnumerable<SearchQuery> WordsOf(IReadOnlyList<string>? terms, MessageSearchScope scope, bool fuzzy)
+    {
+        foreach (var term in terms ?? [])
         {
-            criteria.Add(query.Scope switch
+            SearchQuery body = SearchQuery.BodyContains(term);
+            if (fuzzy)
+            {
+                body = SearchQuery.Fuzzy(body);
+            }
+
+            yield return scope switch
             {
                 MessageSearchScope.From => SearchQuery.FromContains(term),
                 MessageSearchScope.Subject => SearchQuery.SubjectContains(term),
-                MessageSearchScope.Body => SearchQuery.BodyContains(term),
-                _ => SearchQuery.FromContains(term).Or(SearchQuery.SubjectContains(term)).Or(SearchQuery.BodyContains(term)),
-            });
+                MessageSearchScope.Body => body,
+                _ => SearchQuery.FromContains(term).Or(SearchQuery.SubjectContains(term)).Or(body),
+            };
+        }
+    }
+
+    /// <summary>The search command of a search across folders: every condition that is given must hold.</summary>
+    internal static SearchQuery SearchFor(MessageSearchRequest request, bool fuzzy = false)
+    {
+        var criteria = new List<SearchQuery>();
+        if (request.UnreadOnly)
+        {
+            criteria.Add(SearchQuery.NotSeen);
+        }
+
+        if (request.FlaggedOnly)
+        {
+            criteria.Add(SearchQuery.Flagged);
+        }
+
+        criteria.AddRange(WordsOf(request.Terms, request.Scope, fuzzy));
+        if (!string.IsNullOrWhiteSpace(request.From))
+        {
+            criteria.Add(SearchQuery.FromContains(request.From.Trim()));
+        }
+
+        if (request.Since is { } since)
+        {
+            criteria.Add(SearchQuery.DeliveredAfter(since.ToDateTime(TimeOnly.MinValue))); // SINCE: that day included
+        }
+
+        if (request.Before is { } before)
+        {
+            criteria.Add(SearchQuery.DeliveredBefore(before.ToDateTime(TimeOnly.MinValue))); // BEFORE: that day excluded
+        }
+
+        if (request.MinSize is { } min && min > 0)
+        {
+            criteria.Add(SearchQuery.LargerThan(min - 1)); // LARGER is "more than"; the range is inclusive
+        }
+
+        if (request.MaxSize is { } max)
+        {
+            criteria.Add(SearchQuery.SmallerThan(max + 1));
         }
 
         return criteria.Count == 0 ? SearchQuery.All : criteria.Aggregate((a, b) => a.And(b));
+    }
+
+    public async Task<MessageSearchResult> SearchMessagesAsync(MessageSearchRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var known = (await GetFoldersAsync(cancellationToken).ConfigureAwait(false)).Where(f => f.CanContainMessages).ToList();
+        var chosen = request.Folders is { Count: > 0 } wanted
+            ? known.Where(f => wanted.Contains(f.Path, StringComparer.Ordinal)).ToList()
+            : known.Where(f => f.Role is not (FolderRole.Trash or FolderRole.Junk)).ToList();
+        var truncated = chosen.Count > MessageSearchRequest.MaxFolders;
+        var search = SearchFor(request, client.Capabilities.Contains(ImapCapability.FuzzySearch));
+
+        var found = new List<MessageListItem>();
+        var searched = 0;
+        foreach (var info in chosen.Take(MessageSearchRequest.MaxFolders))
+        {
+            if (clock.Elapsed > MessageSearchRequest.Budget)
+            {
+                truncated = true;
+                break;
+            }
+
+            try
+            {
+                var (folder, uidValidity) = await OpenAsync(info.Path, cancellationToken).ConfigureAwait(false);
+                var uids = (await folder.SearchAsync(search, cancellationToken).ConfigureAwait(false)).Select(u => u.Id).OrderDescending().ToList();
+                searched++;
+                if (uids.Count > MessageSearchRequest.PerFolderCandidates)
+                {
+                    truncated = true;
+                    uids = uids.GetRange(0, MessageSearchRequest.PerFolderCandidates);
+                }
+
+                if (uids.Count == 0)
+                {
+                    continue;
+                }
+
+                var fetched = await folder.FetchAsync([.. uids.Select(u => new UniqueId(u))], SummaryItems, cancellationToken).ConfigureAwait(false);
+                found.AddRange(fetched.Select(m => ToSummary(info.Path, uidValidity, m)).Where(i => !request.WithAttachment || i.HasAttachments));
+            }
+            catch (FolderNotFoundException)
+            {
+                truncated = true; // gone meanwhile: the answer is not complete
+            }
+        }
+
+        var ordered = found.OrderByDescending(i => i.Date).ThenBy(i => i.Id.Folder, StringComparer.Ordinal).ThenByDescending(i => i.Id.Uid).ToList();
+        return new MessageSearchResult(ordered.Take(request.Limit).ToList(), searched, truncated || ordered.Count > request.Limit);
     }
 
     /// <summary>Opens a folder read-only (nothing is marked as read by looking); a folder that is missing or is a container is "not found".</summary>

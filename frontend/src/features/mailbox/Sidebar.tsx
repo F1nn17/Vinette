@@ -21,6 +21,7 @@ import { describeApiError } from '@/shared/api/describe-error';
 import { cn, formatBytes } from '@/shared/lib';
 import { Button, Logo, ProgressBar } from '@/shared/ui';
 import { SidebarLabels } from '@/features/labels';
+import { SidebarSavedSearches } from '@/features/search';
 import { useCanUseContacts, useCanUseFilters } from '@/features/auth';
 import { summaryOf, useScheduled } from '@/features/scheduled/api';
 import { useFolders, useQuota, type Folder } from './api';
@@ -122,6 +123,8 @@ export interface SidebarProps {
   folderSlug: string;
   /** The label whose list is open (`/mail/@label/<name>`), if any: then no folder is the current one. */
   labelName?: string;
+  /** The id of the saved search whose results are open, if any. */
+  searchId?: string;
   /** The list of the messages put off is open (`/mail/@scheduled`): then no folder is the current one. */
   scheduledActive?: boolean;
   /** The address book is open (`/contacts`): then no folder is the current one. */
@@ -140,6 +143,7 @@ export function Sidebar({
   address,
   folderSlug: current,
   labelName,
+  searchId,
   scheduledActive = false,
   contactsActive = false,
   filtersActive = false,
@@ -309,6 +313,7 @@ export function Sidebar({
       </div>
 
       {!rail && <SidebarLabels activeLabel={labelName} onNavigate={closeNav} />}
+      {!rail && <SidebarSavedSearches activeId={searchId} onNavigate={closeNav} />}
 
       {!rail && storage && (
         <div className="mt-auto flex flex-col gap-2 px-1.5">

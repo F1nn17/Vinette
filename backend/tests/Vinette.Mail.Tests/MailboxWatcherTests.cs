@@ -49,6 +49,8 @@ public sealed class MailboxWatcherTests
 
         public Task<MessagePage> ListMessagesAsync(MessageListQuery query, CancellationToken cancellationToken) => throw new NotSupportedException();
 
+        public Task<MessageSearchResult> SearchMessagesAsync(MessageSearchRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public Task<MessageSource> GetMessageAsync(MessageId id, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task<MessageFlagState> UpdateFlagsAsync(MessageId id, MessageFlagChange change, CancellationToken cancellationToken) => throw new NotSupportedException();

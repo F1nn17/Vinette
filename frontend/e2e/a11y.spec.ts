@@ -81,6 +81,16 @@ test.describe('accessibility: the mailbox', () => {
     await expectAccessible(page, 'the account menu');
   });
 
+  test('the window of the advanced search and the results of a search', async ({ page }) => {
+    await page.getByRole('button', { name: 'Расширенный поиск' }).click();
+    await expect(page.getByRole('dialog', { name: 'Расширенный поиск' })).toBeVisible();
+    await expectAccessible(page, 'the advanced search');
+    await page.getByLabel('Слова', { exact: true }).fill('квартал');
+    await page.getByRole('button', { name: 'Найти' }).click();
+    await expect(page.getByRole('link', { name: /Отчёт за квартал/ })).toBeVisible();
+    await expectAccessible(page, 'the results of a search');
+  });
+
   test('the window of keyboard shortcuts', async ({ page }) => {
     await page.keyboard.press('?');
     await expect(page.getByRole('dialog')).toBeVisible();

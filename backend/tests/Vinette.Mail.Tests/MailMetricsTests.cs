@@ -58,6 +58,8 @@ public sealed class MailMetricsTests
 
         public Task<MessagePage> ListMessagesAsync(MessageListQuery query, CancellationToken cancellationToken) => Task.FromResult(new MessagePage(1, [], null, 0));
 
+        public Task<MessageSearchResult> SearchMessagesAsync(MessageSearchRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public ValueTask DisposeAsync()
         {
             IsConnected = false;

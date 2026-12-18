@@ -128,6 +128,7 @@ api.MapAuth();
 api.MapCsrf();
 api.MapFolders();
 api.MapMessageList();
+api.MapSearch();
 api.MapMessages();
 api.MapMessageActions();
 api.MapLabels();

@@ -20,9 +20,19 @@ export function ListSkeleton({ rows = 8 }: { rows?: number }) {
 }
 
 /** Nothing to show (an empty folder or a filter that matches nothing, or a label no message has). */
-export function ListEmpty({ label = false }: { label?: boolean }) {
+export function ListEmpty({
+  label = false,
+  search = false,
+}: {
+  label?: boolean;
+  search?: boolean;
+}) {
   const { t } = useTranslation();
-  return <p className="p-5 text-muted">{t(label ? 'labels.empty' : 'list.empty')}</p>;
+  return (
+    <p className="p-5 text-muted">
+      {t(search ? 'search.empty' : label ? 'labels.empty' : 'list.empty')}
+    </p>
+  );
 }
 
 /** A search found nothing: what was searched for, a hint and a way back to the whole folder. */

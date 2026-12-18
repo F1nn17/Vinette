@@ -27,6 +27,12 @@ public interface IMailSession : IAsyncDisposable
     Task<MessagePage> ListMessagesAsync(MessageListQuery query, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Looks for messages in several folders at once (VIN-217): one search command per folder, the newest matches only, within the time and size limits
+    /// of <see cref="MessageSearchRequest"/>. A folder that cannot be opened is left out and the answer says it is incomplete.
+    /// </summary>
+    Task<MessageSearchResult> SearchMessagesAsync(MessageSearchRequest request, CancellationToken cancellationToken);
+
+    /// <summary>
     /// The raw mail and the flags of one message. Reading does not mark the message as read. A mail larger than
     /// <see cref="MessageLimits.MaxViewableBytes"/> is not downloaded.
     /// </summary>
