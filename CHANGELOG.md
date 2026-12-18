@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the dark theme a message is shown dark too (the page of the message is inverted, pictures stay as they are). Where a message becomes hard to read, "Show as it is" above it returns the light page for that message.
 
 ### Fixed
+- Unsubscribing by mail now keeps a copy of the mail in "Sent" (and says so if the copy could not be kept). The mail always says only "unsubscribe" in the subject and the text: the subject and text that the mailing list put into its `mailto:` link are no longer sent in the reader's name. The audit record of an unsubscribe names the method and the domain of the list (and whether it is outside the mailbox's own domain), never the address.
 - The address book (CardDAV) no longer fails the first time after a quiet period: connections to the server are renewed after 10 seconds of silence, and a read that still meets a closed connection is tried once more (changes are never repeated).
 
 ## [0.2.0] - 2026-12-17

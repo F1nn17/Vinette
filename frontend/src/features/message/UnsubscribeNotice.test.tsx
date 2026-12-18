@@ -108,6 +108,20 @@ describe('UnsubscribeNotice', () => {
 
     expect(screen.getByRole('dialog')).toHaveTextContent('leave@lists.example.org');
     expect(screen.getByRole('dialog')).toHaveTextContent('от вашего имени');
+    expect(screen.getByRole('dialog')).toHaveTextContent('«unsubscribe»');
+    expect(screen.getByRole('dialog')).toHaveTextContent('«Отправленных»');
+  });
+
+  it('says so when the copy of the mail could not be kept in "Sent"', async () => {
+    answer = () => json({ method: 'mail', copy: 'failed' });
+    show(message({ method: 'mail', target: 'leave@lists.example.org' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Отписаться' }));
+
+    await userEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Отписаться' }),
+    );
+
+    expect(await screen.findByText(/сохранить копию письма/)).toBeInTheDocument();
   });
 
   it('offers only a plain link, opened in a new tab without ties, when that is all the sender gives', () => {

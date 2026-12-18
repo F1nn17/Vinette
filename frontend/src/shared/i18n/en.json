@@ -610,10 +610,11 @@
       "openPage": "Open the unsubscribe page",
       "confirmTitle": "Unsubscribe from this mailing list?",
       "confirmSite": "We will tell {{target}} that you unsubscribe. The message stays where it is.",
-      "confirmMail": "We will send a short message in your name to {{target}} asking to remove you. It will appear in Sent.",
+      "confirmMail": "We will send a message in your name with the single word “unsubscribe” (in the subject and in the text) to {{target}}. Whatever subject or text the list asked for is not used. The message will appear in Sent.",
       "confirm": "Unsubscribe",
       "doneToast": "The request to unsubscribe was sent",
-      "done": "The request to unsubscribe was sent. New messages may still arrive for a few days."
+      "done": "The request to unsubscribe was sent. New messages may still arrive for a few days.",
+      "doneNoCopy": "The request to unsubscribe was sent, but its copy could not be saved in Sent."
     },
     "printed": {
       "from": "From",

@@ -1787,6 +1787,7 @@ export interface components {
         };
         UnsubscribeResultDto: {
             method: string;
+            copy?: null | string;
         };
         UpdateFolderBody: {
             name: null | string;
