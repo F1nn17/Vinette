@@ -18,6 +18,18 @@ public sealed record SignatureDto(string Id, string Name, string Text, bool Defa
 /// <param name="Default">Makes it the signature for new messages; if several say so, the first counts.</param>
 public sealed record SignatureInput(string? Id, string? Name, string? Text, bool Default = false);
 
+/// <summary>A ready answer as the client sees it.</summary>
+/// <param name="Id">The id.</param>
+/// <param name="Name">The name in the list.</param>
+/// <param name="Text">The text, several lines.</param>
+public sealed record ReplyTemplateDto(string Id, string Name, string Text);
+
+/// <summary>A ready answer as the client sends it.</summary>
+/// <param name="Id">The id of one that exists (it keeps it); absent for a new one.</param>
+/// <param name="Name">The name in the list.</param>
+/// <param name="Text">The text, several lines.</param>
+public sealed record ReplyTemplateInput(string? Id, string? Name, string? Text);
+
 /// <summary>An address «From» as the client sees it.</summary>
 /// <param name="Address">The address.</param>
 /// <param name="Name">The name shown with it; may be empty.</param>
@@ -49,7 +61,9 @@ public sealed record SavedSearchInput(string? Id, string? Name, string? Query);
 /// <param name="Identities">The addresses «From» the user added besides the mailbox itself.</param>
 /// <param name="SavedSearches">The searches kept under a name, in the order of the sidebar.</param>
 /// <param name="GroupConversations">The list shows one row per conversation (VIN-215).</param>
-public sealed record SettingsDto(string Density, string? Language, IReadOnlyDictionary<string, string> LabelColors, IReadOnlyList<string> TrustedImageSenders, IReadOnlyList<SignatureDto> Signatures, IReadOnlyList<IdentityDto> Identities, IReadOnlyList<SavedSearchDto> SavedSearches, bool GroupConversations);
+/// <param name="UndoSendSeconds">How long a message waits after «Send» so that it can be taken back (0, 5, 10, 20 or 30); 0 sends at once.</param>
+/// <param name="ReplyTemplates">The ready answers, in the order they are listed.</param>
+public sealed record SettingsDto(string Density, string? Language, IReadOnlyDictionary<string, string> LabelColors, IReadOnlyList<string> TrustedImageSenders, IReadOnlyList<SignatureDto> Signatures, IReadOnlyList<IdentityDto> Identities, IReadOnlyList<SavedSearchDto> SavedSearches, bool GroupConversations, int UndoSendSeconds, IReadOnlyList<ReplyTemplateDto> ReplyTemplates);
 
 /// <summary>A change of settings: only the members that are present are changed.</summary>
 /// <param name="Density"><c>comfortable</c> or <c>compact</c>.</param>
@@ -61,6 +75,8 @@ public sealed record SettingsDto(string Density, string? Language, IReadOnlyDict
 /// <param name="SavedSearches">Replaces all saved searches (the whole list; the ones to keep with their ids); each query must be accepted by <c>GET /search</c>, else 400.</param>
 /// <param name="Identities">Replaces all addresses «From» (the whole list); each must be on the domain of the mailbox or an allowed one, else 400 <c>identity_not_allowed</c>.</param>
 /// <param name="GroupConversations">Turns the list by conversations on or off.</param>
+/// <param name="UndoSendSeconds">The time to take a sent message back: 0, 5, 10, 20 or 30, else 400.</param>
+/// <param name="ReplyTemplates">Replaces all ready answers (the whole list; the ones to keep with their ids).</param>
 public sealed record SettingsPatch(
     string? Density,
     string? Language,
@@ -70,7 +86,9 @@ public sealed record SettingsPatch(
     List<SignatureInput>? Signatures = null,
     List<IdentityInput>? Identities = null,
     List<SavedSearchInput>? SavedSearches = null,
-    bool? GroupConversations = null);
+    bool? GroupConversations = null,
+    int? UndoSendSeconds = null,
+    List<ReplyTemplateInput>? ReplyTemplates = null);
 
 public static class SettingsEndpoints
 {
@@ -113,6 +131,11 @@ public static class SettingsEndpoints
             {
                 return Bad("density must be comfortable or compact.");
             }
+        }
+
+        if (patch.UndoSendSeconds is { } undo && !UserSettings.UndoSendChoices.Contains(undo))
+        {
+            return Bad("undoSendSeconds must be 0, 5, 10, 20 or 30.");
         }
 
         if (string.IsNullOrWhiteSpace(patch.TrustImagesFrom ?? "x") || string.IsNullOrWhiteSpace(patch.UntrustImagesFrom ?? "x"))
@@ -169,12 +192,18 @@ public static class SettingsEndpoints
                     {
                         Density = density ?? current.Density,
                         GroupConversations = patch.GroupConversations ?? current.GroupConversations,
+                        UndoSendSeconds = patch.UndoSendSeconds ?? current.UndoSendSeconds,
                         Language = patch.Language is null ? current.Language : patch.Language.Length == 0 ? null : patch.Language,
                         LabelColors = patch.LabelColors is null ? current.LabelColors : new Dictionary<string, string>(patch.LabelColors),
                     };
                     if (patch.Signatures is not null)
                     {
                         changed = WithSignatures(changed, patch.Signatures);
+                    }
+
+                    if (patch.ReplyTemplates is not null)
+                    {
+                        changed = WithReplyTemplates(changed, patch.ReplyTemplates);
                     }
 
                     if (identities is not null)
@@ -203,6 +232,8 @@ public static class SettingsEndpoints
             if (patch.LabelColors is not null) { fields.Add("labelColors"); }
             if (patch.TrustImagesFrom is not null) { fields.Add("trustImagesFrom"); }
             if (patch.UntrustImagesFrom is not null) { fields.Add("untrustImagesFrom"); }
+            if (patch.UndoSendSeconds is not null) { fields.Add("undoSendSeconds"); }
+            if (patch.ReplyTemplates is not null) { fields.Add("replyTemplates"); }
             if (patch.Signatures is not null) { fields.Add("signatures"); }
             if (patch.Identities is not null) { fields.Add("identities"); }
             if (patch.SavedSearches is not null) { fields.Add("savedSearches"); }
@@ -234,6 +265,21 @@ public static class SettingsEndpoints
         }
 
         return current with { Signatures = list, DefaultSignatureId = defaultId };
+    }
+
+    /// <summary>The settings with the ready answers replaced: those that exist keep their ids, new ones get one, line ends are normalized. The text is kept as plain text (it is put into a message as text, never as HTML).</summary>
+    private static UserSettings WithReplyTemplates(UserSettings current, List<ReplyTemplateInput> inputs)
+    {
+        var known = current.ReplyTemplates.Select(r => r.Id).ToHashSet(StringComparer.Ordinal);
+        var used = new HashSet<string>(StringComparer.Ordinal);
+        var list = new List<ReplyTemplate>(inputs.Count);
+        foreach (var input in inputs)
+        {
+            var id = input.Id is { } given && known.Contains(given) && used.Add(given) ? given : NewId(used);
+            list.Add(new ReplyTemplate(id, (input.Name ?? string.Empty).Trim(), (input.Text ?? string.Empty).ReplaceLineEndings(((char)10).ToString()).TrimEnd()));
+        }
+
+        return current with { ReplyTemplates = list };
     }
 
     /// <summary>The settings with the saved searches replaced: those that exist keep their ids, new ones get one.</summary>
@@ -270,7 +316,9 @@ public static class SettingsEndpoints
         [.. settings.Signatures.Select(g => new SignatureDto(g.Id, g.Name, g.Text, g.Id == settings.DefaultSignatureId))],
         [.. settings.Identities.Select(i => new IdentityDto(i.Address, i.Name))],
         [.. settings.SavedSearches.Select(s => new SavedSearchDto(s.Id, s.Name, s.Query))],
-        settings.GroupConversations);
+        settings.GroupConversations,
+        settings.UndoSendSeconds,
+        [.. settings.ReplyTemplates.Select(r => new ReplyTemplateDto(r.Id, r.Name, r.Text))]);
 
     private static IResult Bad(string title) =>
         Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: title, extensions: new Dictionary<string, object?> { ["code"] = ErrorCodes.BadRequest });

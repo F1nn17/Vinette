@@ -16,6 +16,12 @@ public enum ListDensity
 /// <param name="Text">The text of the signature; line breaks are kept.</param>
 public sealed record Signature(string Id, string Name, string Text);
 
+/// <summary>A ready answer the user wrote (VIN-220): a name to choose it by and the text that is put into a message. Plain text, several lines.</summary>
+/// <param name="Id">Opaque id (assigned by the server).</param>
+/// <param name="Name">The name in the list of templates ("Thanks").</param>
+/// <param name="Text">The text; line breaks are kept.</param>
+public sealed record ReplyTemplate(string Id, string Name, string Text);
+
 /// <summary>An address the user may send from besides the mailbox itself (an alias), with the name shown beside it.</summary>
 /// <param name="Address">The address (as written; compared without regard to case).</param>
 /// <param name="Name">The name shown with the address ("Anna Smith"); may be empty.</param>
@@ -54,6 +60,18 @@ public sealed record UserSettings
 
     /// <summary>The longest text of a signature, in UTF-16 units.</summary>
     public const int MaxSignatureTextLength = 2000;
+
+    /// <summary>The most ready answers a user can keep.</summary>
+    public const int MaxReplyTemplates = 30;
+
+    /// <summary>The longest name of a ready answer, in UTF-16 units.</summary>
+    public const int MaxReplyTemplateNameLength = 60;
+
+    /// <summary>The longest text of a ready answer, in UTF-16 units.</summary>
+    public const int MaxReplyTemplateTextLength = 5000;
+
+    /// <summary>The seconds a sent message can wait for «Undo» (0 sends at once).</summary>
+    public static IReadOnlyList<int> UndoSendChoices { get; } = [0, 5, 10, 20, 30];
 
     /// <summary>The most addresses «From» a user can add.</summary>
     public const int MaxIdentities = 10;
@@ -96,6 +114,12 @@ public sealed record UserSettings
 
     /// <summary>The id of the signature put under new messages unless another is chosen; null if none is.</summary>
     public string? DefaultSignatureId { get; init; }
+
+    /// <summary>How long a message waits after «Send» so that it can still be taken back (VIN-220); 0 sends at once.</summary>
+    public int UndoSendSeconds { get; init; } = 10;
+
+    /// <summary>The ready answers the user wrote, in the order they are listed.</summary>
+    public IReadOnlyList<ReplyTemplate> ReplyTemplates { get; init; } = [];
 
     /// <summary>The addresses the user may send from besides the mailbox itself, in the order they are listed.</summary>
     public IReadOnlyList<Identity> Identities { get; init; } = [];
@@ -213,6 +237,26 @@ public sealed record UserSettings
         else if (Signatures.Select(g => g.Id).Distinct(StringComparer.Ordinal).Count() != Signatures.Count)
         {
             problem = "Two signatures have the same id.";
+        }
+        else if (!UndoSendChoices.Contains(UndoSendSeconds))
+        {
+            problem = "The time to take a sent message back must be 0, 5, 10, 20 or 30 seconds.";
+        }
+        else if (ReplyTemplates.Count > MaxReplyTemplates)
+        {
+            problem = $"At most {MaxReplyTemplates} ready answers can be kept.";
+        }
+        else if (ReplyTemplates.Any(r => r.Id.Length is 0 or > 64 || r.Name.Trim().Length is 0 || r.Name.Length > MaxReplyTemplateNameLength || r.Name.Any(char.IsControl)))
+        {
+            problem = $"A ready answer needs a name of 1 to {MaxReplyTemplateNameLength} characters without control characters.";
+        }
+        else if (ReplyTemplates.Any(r => r.Text.Length > MaxReplyTemplateTextLength || r.Text.Any(c => char.IsControl(c) && c is not ('\n' or '\r' or '\t'))))
+        {
+            problem = $"The text of a ready answer can have at most {MaxReplyTemplateTextLength} characters, without control characters other than line breaks.";
+        }
+        else if (ReplyTemplates.Select(r => r.Id).Distinct(StringComparer.Ordinal).Count() != ReplyTemplates.Count)
+        {
+            problem = "Two ready answers have the same id.";
         }
         else if (Identities.Count > MaxIdentities)
         {

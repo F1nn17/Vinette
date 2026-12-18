@@ -5,6 +5,9 @@ import type { components } from '@/shared/api/schema';
 export type Settings = components['schemas']['SettingsDto'];
 export type ListDensity = 'comfortable' | 'compact';
 
+/** The seconds a sent message can wait for "Undo" that the user may choose (0 sends at once). */
+export const UNDO_SEND_CHOICES = [0, 5, 10, 20, 30] as const;
+
 export const SETTINGS_KEY = ['settings'] as const;
 
 /** What the user has chosen in the interface (list density, language, label colors). */
@@ -21,6 +24,14 @@ export function useListDensity(): ListDensity {
   return data?.density === 'compact' ? 'compact' : 'comfortable';
 }
 
+/** How long a message waits after "Send" so that it can be taken back; 10 s until the settings are loaded (the server's default). */
+export function useUndoSendSeconds(): number {
+  const { data } = useSettings();
+  // The generated type allows a number written as text, as the API document says of every whole number.
+  const seconds = Number(data?.undoSendSeconds);
+  return data === undefined ? 10 : Number.isFinite(seconds) ? seconds : 0;
+}
+
 /**
  * Changes settings: the screen follows at once, and goes back if the server refuses (the user sees the old choice again
  * rather than a state that was never saved).
@@ -32,6 +43,7 @@ export function useUpdateSettings() {
       density?: ListDensity;
       language?: string;
       groupConversations?: boolean;
+      undoSendSeconds?: number;
     }) =>
       apiRequest<Settings>('PATCH', '/api/v1/settings', {
         // Only what is present is changed; an empty language goes back to following the browser.
@@ -42,6 +54,9 @@ export function useUpdateSettings() {
           ...(change.groupConversations === undefined
             ? {}
             : { groupConversations: change.groupConversations }),
+          ...(change.undoSendSeconds === undefined
+            ? {}
+            : { undoSendSeconds: change.undoSendSeconds }),
         },
       }),
     onMutate: async (change) => {
@@ -53,6 +68,7 @@ export function useUpdateSettings() {
           density: change.density ?? before.density,
           language: change.language === undefined ? before.language : change.language || null,
           groupConversations: change.groupConversations ?? before.groupConversations,
+          undoSendSeconds: change.undoSendSeconds ?? before.undoSendSeconds,
         });
       }
       return { before };

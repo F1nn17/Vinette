@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { setUndoSend } from './compose-helpers';
 import { accounts, signIn, signOutViaApi } from './helpers';
 
 // Writing and sending, end to end: the real backend, a real Dovecot and Postfix (`make dev-mail`). Alice writes to herself, so that the
@@ -48,9 +49,11 @@ async function cleanUp(page: Page): Promise<void> {
 test.describe('writing and sending', () => {
   test.beforeEach(async ({ page }) => {
     await signIn(page, accounts.alice);
+    await setUndoSend(page, 0); // these scenarios do not wait for "Undo" (it has its own: undo-send.spec.ts)
   });
 
   test.afterEach(async ({ page }) => {
+    await setUndoSend(page, 10);
     await cleanUp(page);
     await signOutViaApi(page);
   });
@@ -66,7 +69,7 @@ test.describe('writing and sending', () => {
     );
     await page.getByLabel('Тема', { exact: true }).fill(SUBJECT);
     await page.getByRole('textbox', { name: 'Текст письма' }).click();
-    await page.keyboard.type('Смотри вложение. Привет!');
+    await page.keyboard.type('Смотри, как там дела. Привет!');
     await expect(page.getByText(/Черновик сохранён в \d/)).toBeVisible({ timeout: 15_000 });
 
     await page.getByRole('button', { name: 'Отправить', exact: true }).click();

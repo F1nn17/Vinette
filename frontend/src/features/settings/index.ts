@@ -1,7 +1,9 @@
 export {
   SETTINGS_KEY,
+  UNDO_SEND_CHOICES,
   useListDensity,
   useSettings,
+  useUndoSendSeconds,
   useUntrustImageSender,
   useUpdateSettings,
   type ListDensity,
@@ -19,3 +21,5 @@ export {
 } from './signatures';
 export { IdentitiesEditor } from './IdentitiesEditor';
 export { useIdentities, useSaveIdentities, type Identity, type IdentityInput } from './identities';
+export { TemplatesEditor } from './TemplatesEditor';
+export { useReplyTemplates, type ReplyTemplate, type ReplyTemplates } from './templates';

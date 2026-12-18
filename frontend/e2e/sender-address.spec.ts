@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { accounts, signIn, signOutViaApi } from './helpers';
-import { deleteBySubject, listFolder } from './compose-helpers';
+import { deleteBySubject, listFolder, setUndoSend } from './compose-helpers';
 
 // The address «From» (VIN-209, VIN-238): the real backend and the dev mail server with SPOOF_PROTECTION (`make dev-mail`), where Postfix lets a mailbox send
 // only as itself and as the aliases that point to it (`deploy/docker/dev-mail/postfix-virtual.cf`: team@ is Alice's, desk@ is Bob's). Vinette accepts both
@@ -36,9 +36,11 @@ async function writeTo(page: Page, from: string, subject: string): Promise<void>
 test.describe('the address «From»', () => {
   test.beforeEach(async ({ page }) => {
     await signIn(page, accounts.alice);
+    await setUndoSend(page, 0);
   });
 
   test.afterEach(async ({ page }) => {
+    await setUndoSend(page, 10);
     for (const subject of [SUBJECT, REFUSED]) await deleteBySubject(page, subject);
     await page.evaluate(async () => {
       const { token } = (await (await fetch('/api/v1/csrf')).json()) as { token: string };

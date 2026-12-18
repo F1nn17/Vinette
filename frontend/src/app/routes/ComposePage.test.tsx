@@ -81,6 +81,18 @@ beforeEach(() => {
             previousRemoved: true,
           }),
         );
+      if (url === '/api/v1/settings')
+        return Promise.resolve(
+          json({
+            density: 'comfortable',
+            language: null,
+            labelColors: {},
+            trustedImageSenders: [],
+            signatures: [],
+            undoSendSeconds: 0, // these scenarios do not wait for "Undo"
+            replyTemplates: [],
+          }),
+        );
       if (url === '/api/v1/messages')
         return Promise.resolve(
           json({ messageId: 'x', copy: 'saved', copyId: 'c', draftRemoved: true }),

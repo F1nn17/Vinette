@@ -8,12 +8,19 @@ import { describeApiError } from '@/shared/api/describe-error';
 import type { components } from '@/shared/api/schema';
 import { Confirm } from '@/features/mailbox';
 import { SCHEDULED_KEY } from '@/features/scheduled/api';
-import { SignaturesEditor, useIdentities, useSignatures } from '@/features/settings';
+import {
+  SignaturesEditor,
+  useIdentities,
+  useReplyTemplates,
+  useSignatures,
+  useUndoSendSeconds,
+} from '@/features/settings';
 import { Button, Dialog } from '@/shared/ui';
 import { useToast } from '@/shared/toast';
 import { EMPTY_COMPOSE, type ComposeValues } from './compose-values';
 import { AttachButton } from './AttachButton';
 import { AttachmentCards } from './AttachmentCards';
+import { mentionsAttachment } from './attachment-mention';
 import { useAttachments } from './attachments';
 import { ComposeForm } from './ComposeForm';
 import { buildDraftContent, useDraftAutosave, type DraftStatus } from './draft';
@@ -21,6 +28,7 @@ import { EMPTY_BODY, type ComposeBody } from './editor-text';
 import { MessageEditor } from './MessageEditor';
 import type { ReplyStart } from './reply';
 import { sendBlocker } from './send';
+import { UndoSendBar } from './UndoSendBar';
 import { RecipientsCard } from './RecipientsCard';
 import { ScheduleDialog } from './ScheduleDialog';
 import { formatWhen } from './schedule';
@@ -69,9 +77,12 @@ export function ComposeScreen({ address, start }: ComposeScreenProps) {
   const [busy, setBusy] = useState<'sending' | 'deleting' | null>(null);
   const busyRef = useRef(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const [question, setQuestion] = useState<'subject' | 'delete' | null>(null);
+  const [question, setQuestion] = useState<'subject' | 'attachment' | 'delete' | null>(null);
   const signatures = useSignatures();
   const identities = useIdentities();
+  const templates = useReplyTemplates();
+  const undoSeconds = useUndoSendSeconds();
+  const [holding, setHolding] = useState(false); // the message waits for "Undo" before it goes
   // null: the user has not chosen, so the default signature goes under the message; an empty id is "without a signature".
   const [picked, setPicked] = useState<string | null>(null);
   const signatureId = picked ?? signatures.defaultSignature?.id ?? '';
@@ -80,7 +91,7 @@ export function ComposeScreen({ address, start }: ComposeScreenProps) {
   const [later, setLater] = useState(false); // the "Send later" window
   const [askedAt, setAskedAt] = useState<Date | null>(null); // the time chosen, while the question about a missing subject is open
 
-  const send = async (subjectChecked = false, sendAt?: Date) => {
+  const send = async (subjectChecked = false, sendAt?: Date, attachmentChecked = false) => {
     if (busyRef.current) return;
     const blocker = sendBlocker(values, attachments.items);
     if (blocker) {
@@ -92,9 +103,32 @@ export function ComposeScreen({ address, start }: ComposeScreenProps) {
       setQuestion('subject');
       return;
     }
+    // The text talks about a file and there is none: ask once (the check is made here, in the browser, on the text that stays here).
+    if (!attachmentChecked && attachmentIds.length === 0 && mentionsAttachment(body)) {
+      setAskedAt(sendAt ?? null);
+      setQuestion('attachment');
+      return;
+    }
     busyRef.current = true;
     setBusy('sending');
     setProblem(null);
+    if (!sendAt && undoSeconds > 0) {
+      // The message waits for "Undo": the draft stops being saved, and the screen holds the message until the time is up.
+      try {
+        await draft.settle();
+        setHolding(true);
+      } catch (error) {
+        draft.resume();
+        setProblem(describeApiError(error, t));
+        busyRef.current = false;
+        setBusy(null);
+      }
+      return;
+    }
+    await deliver(sendAt);
+  };
+
+  const deliver = async (sendAt?: Date) => {
     try {
       const draftId = await draft.settle();
       const message = withSignature(content as NonNullable<typeof content>, signature);
@@ -125,6 +159,20 @@ export function ComposeScreen({ address, start }: ComposeScreenProps) {
     }
     busyRef.current = false;
     setBusy(null);
+  };
+
+  // "Undo" under the countdown: the message comes back to the editor as it was.
+  const takeBack = () => {
+    setHolding(false);
+    draft.resume();
+    busyRef.current = false;
+    setBusy(null);
+    toast.show({ message: t('compose.undo.cancelled') });
+  };
+
+  const elapsed = () => {
+    setHolding(false);
+    void deliver();
   };
 
   // "Undo" in the notice after a message was put off: it goes back among the drafts, and the notice says so (or that it did not work).
@@ -197,9 +245,15 @@ export function ComposeScreen({ address, start }: ComposeScreenProps) {
       <main
         className="grid min-w-0 flex-1 content-start items-start gap-5 p-7 max-md:p-3 lg:grid-cols-[minmax(0,1fr)_320px]"
         onKeyDown={onKeyDown}
+        inert={holding}
       >
         <ComposeForm address={address} senders={identities} values={values} onChange={setValues}>
-          <MessageEditor value={body} onChange={setBody} autoFocus={start !== undefined} />
+          <MessageEditor
+            value={body}
+            onChange={setBody}
+            autoFocus={start !== undefined}
+            templates={templates.list}
+          />
           <AttachmentCards items={attachments.items} onRemove={attachments.remove} />
           {problem && (
             <p
@@ -296,6 +350,20 @@ export function ComposeScreen({ address, start }: ComposeScreenProps) {
           }}
         />
       )}
+      {question === 'attachment' && (
+        <Confirm
+          title={t('compose.noAttachmentTitle')}
+          text={t('compose.noAttachmentText')}
+          confirm={t('compose.send')}
+          cancel={t('compose.noAttachmentBack')}
+          onClose={() => setQuestion(null)}
+          onConfirm={() => {
+            setQuestion(null);
+            void send(true, askedAt ?? undefined, true);
+          }}
+        />
+      )}
+      {holding && <UndoSendBar seconds={undoSeconds} onCancel={takeBack} onElapsed={elapsed} />}
       {question === 'delete' && (
         <Confirm
           title={t('compose.deleteDraftTitle')}
