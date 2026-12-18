@@ -10,6 +10,7 @@
 #   bob@vinette.test   / bob-pass
 # Host ports match GreenMail's (compose.dev.yaml) so appsettings.Development.json works with either:
 #   IMAP 3143, IMAPS 3993, SMTP 3025, submission 3587, SMTPS 3465. Do not run both at once.
+# Also Radicale (CardDAV, the address book) on 5232; no login is checked, any name is a user.
 services:
   # One-shot: creates a self-signed dev certificate (valid for mail.vinette.test and localhost) once.
   certs:
@@ -67,5 +68,22 @@ services:
       retries: 30
       start_period: 20s
 
+  # A real CardDAV server for the address book (Contacts:Enabled; VIN-243): Radicale with its default configuration, where any login is accepted and is the
+  # name of the user whose collections are served. Loopback only; the e2e scenario for contacts runs against it (Contacts:Url = http://localhost:5232/{user}/).
+  radicale:
+    image: tomsquest/docker-radicale:3.5.4.0
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5232:5232"
+    volumes:
+      - dev-contacts:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:5232/.web/"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 5s
+
 volumes:
   dev-mail-ssl:
+  dev-contacts:

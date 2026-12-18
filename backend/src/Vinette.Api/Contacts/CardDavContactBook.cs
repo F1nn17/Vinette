@@ -353,32 +353,56 @@ public sealed partial class CardDavContactBook(IHttpClientFactory clients, IOpti
             throw new ContactsUnavailableException("The address book is not available in this sign-in mode.");
         }
 
-        using var request = new HttpRequestMessage(method, uri);
-        request.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes(credentials.Address + ":" + credentials.Password)));
-        if (depth is not null)
+        HttpRequestMessage Build()
         {
-            request.Headers.Add("Depth", depth);
-        }
+            var request = new HttpRequestMessage(method, uri);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes(credentials.Address + ":" + credentials.Password)));
+            if (depth is not null)
+            {
+                request.Headers.Add("Depth", depth);
+            }
 
-        if (ifMatch is not null)
-        {
-            _ = request.Headers.TryAddWithoutValidation("If-Match", ifMatch);
-        }
+            if (ifMatch is not null)
+            {
+                _ = request.Headers.TryAddWithoutValidation("If-Match", ifMatch);
+            }
 
-        if (ifNoneMatch is not null)
-        {
-            _ = request.Headers.TryAddWithoutValidation("If-None-Match", ifNoneMatch);
-        }
+            if (ifNoneMatch is not null)
+            {
+                _ = request.Headers.TryAddWithoutValidation("If-None-Match", ifNoneMatch);
+            }
 
-        if (body is not null)
-        {
-            request.Content = new StringContent(body, Encoding.UTF8, new MediaTypeHeaderValue(contentType?.Split(';')[0] ?? "application/xml") { CharSet = "utf-8" });
+            if (body is not null)
+            {
+                request.Content = new StringContent(body, Encoding.UTF8, new MediaTypeHeaderValue(contentType?.Split(';')[0] ?? "application/xml") { CharSet = "utf-8" });
+            }
+            return request;
         }
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(settings.Timeout);
-        try
+        // A quiet connection that the server has already closed fails the first read once; reads are safe to repeat, changes are not.
+        var attempts = method == HttpMethod.Get || method.Method is "PROPFIND" or "REPORT" ? 2 : 1;
+        for (var attempt = 1; ; attempt++)
         {
+            try
+            {
+                return await SendOnceAsync().ConfigureAwait(false);
+            }
+            catch (HttpRequestException) when (attempt < attempts && !cancellationToken.IsCancellationRequested)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(200), cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or OperationCanceledException && !cancellationToken.IsCancellationRequested)
+            {
+                ServerFailed(logger, exception.GetType().Name);
+                throw new ContactsUnavailableException("The address book server could not be reached.", exception);
+            }
+        }
+
+        async Task<Answer> SendOnceAsync()
+        {
+            using var request = Build();
             using var response = await clients.CreateClient(ClientName).SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
             var text = method == HttpMethod.Put || method == HttpMethod.Delete ? string.Empty : await ReadBoundedAsync(response, timeout.Token).ConfigureAwait(false);
             if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
@@ -388,11 +412,6 @@ public sealed partial class CardDavContactBook(IHttpClientFactory clients, IOpti
             }
 
             return new Answer(response.StatusCode, text, response.Headers.ETag?.ToString());
-        }
-        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or OperationCanceledException && !cancellationToken.IsCancellationRequested)
-        {
-            ServerFailed(logger, exception.GetType().Name);
-            throw new ContactsUnavailableException("The address book server could not be reached.", exception);
         }
     }
 

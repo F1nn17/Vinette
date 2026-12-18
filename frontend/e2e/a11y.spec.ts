@@ -118,6 +118,20 @@ test.describe('accessibility: writing, scheduled mail and settings', () => {
     await expectAccessible(page, 'the filters');
   });
 
+  test('the contacts', async ({ page }) => {
+    await page.goto('/contacts');
+    await expect(page.getByRole('heading', { level: 1, name: 'Контакты' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Новый контакт' })).toBeVisible();
+    await expectAccessible(page, 'the contacts');
+  });
+
+  test('the form of a new contact', async ({ page }) => {
+    await page.goto('/contacts');
+    await page.getByRole('button', { name: 'Новый контакт' }).click();
+    await expect(page.getByLabel('Имя', { exact: true })).toBeVisible();
+    await expectAccessible(page, 'the form of a new contact');
+  });
+
   test('the window of a rule', async ({ page }) => {
     await page.goto('/filters');
     await page.getByRole('button', { name: 'Добавить правило' }).click();

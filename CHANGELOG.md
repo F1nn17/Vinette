@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- The address book (CardDAV) no longer fails the first time after a quiet period: connections to the server are renewed after 10 seconds of silence, and a read that still meets a closed connection is tried once more (changes are never repeated).
+
 ## [0.2.0] - 2026-12-17
 
 ### Added
