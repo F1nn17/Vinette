@@ -27,6 +27,8 @@
   --color-bg: var(--bg);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
+  --color-qr-bg: var(--qr-bg);
+  --color-qr-fg: var(--qr-fg);
 
   /* border-line / border-subtle / border-control / border-field */
   --color-line: var(--border);

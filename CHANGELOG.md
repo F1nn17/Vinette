@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Connecting an authenticator app (Settings, second step of sign-in) now shows a QR code to point the app's camera at; the key in letters and the link stay for typing in. The code is drawn in the browser and saved nowhere.
+
 ## [0.2.0] - 2026-12-17
 
 ### Added

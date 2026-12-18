@@ -8,6 +8,7 @@ export * from './IconButton';
 export * from './LabelTag';
 export * from './Logo';
 export * from './ProgressBar';
+export * from './QrCode';
 export * from './SearchField';
 export * from './Select';
 export * from './TextArea';

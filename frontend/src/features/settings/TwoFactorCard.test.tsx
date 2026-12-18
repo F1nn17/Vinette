@@ -107,6 +107,10 @@ describe('TwoFactorCard', () => {
     await userEvent.click(within(first).getByRole('button', { name: 'Продолжить' }));
 
     expect(await screen.findByTestId('authenticator-key')).toHaveTextContent('ABCD EFGH IJKL MNOP');
+    // the same address as a QR code, to point the camera of the app at
+    expect(
+      screen.getByRole('img', { name: 'QR-код для приложения-аутентификатора' }),
+    ).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText('Код из приложения'), '123456');
     await userEvent.click(screen.getByRole('button', { name: 'Включить' }));
 

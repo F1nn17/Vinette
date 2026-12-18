@@ -312,12 +312,14 @@
         "disableBody": "Signing in goes back to the password alone, unless passkeys remain. Enter your password to confirm.",
         "setupTitle": "Connect an app",
         "setupIntro": "Enter your password to begin. You will then get a key for the app.",
-        "setupSteps": "Open your authenticator app, add a new account and enter this key (or open the link on your phone). Then enter the code the app shows.",
+        "setupSteps": "Open the authenticator app, choose “Add” and point its camera at this code. If there is no camera, type the key below (or open the link on your phone). Then enter the code the app shows.",
         "key": "Key for the app",
         "openInApp": "Open in the app",
         "code": "Code from the app",
         "codeHint": "Six digits. It changes every 30 seconds.",
-        "enable": "Turn on"
+        "enable": "Turn on",
+        "qr": "QR code for the authenticator app",
+        "qrHint": "Point the camera of the app at it. It is for this sign-in only and is saved nowhere."
       },
       "passkeys": {
         "title": "Passkeys",

@@ -21,6 +21,8 @@
   --bg: #f3f4f6;
   --surface: #ffffff;
   --surface-2: #fbfbfc;
+  --qr-bg: #ffffff; /* a QR code is always dark on light, in both themes: readers do not take it the other way round */
+  --qr-fg: #000000;
 
   /* Borders */
   --border: #e2e4e9;
