@@ -25,7 +25,7 @@ export function AttachmentList({ messageId, attachments }: AttachmentListProps) 
       <h2 id={headingId} className="text-secondary font-semibold text-ink">
         {t('reader.attachments', { count: attachments.length })}
       </h2>
-      <ul className="grid grid-cols-2 gap-3 max-md:grid-cols-1">
+      <ul className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-3 max-md:grid-cols-1">
         {attachments.map((attachment) => {
           const size = formatBytes(Number(attachment.size), i18n.language);
           const extension = extensionOf(attachment.fileName);

@@ -142,20 +142,34 @@ describe('the page inside the frame', () => {
 describe('MessageFrame in the dark theme', () => {
   afterEach(() => document.documentElement.removeAttribute('data-theme'));
 
-  it('shows the mail on its own light page with the colors of the light theme, never inverted', () => {
+  it('turns the page dark: the frame is inverted, the pictures are turned back inside it', () => {
     document.documentElement.setAttribute('data-theme', 'dark');
     render(<MessageFrame title="Subject" body="<p>hello</p>" format="html" />);
 
     const page = frame().getAttribute('srcdoc') ?? '';
-    expect(page).toContain('background:#ffffff');
+    expect(frame().style.filter).toBe('invert(1) hue-rotate(180deg)');
+    expect(page).toContain('img,video,picture,svg{filter:invert(1) hue-rotate(180deg)}');
+    expect(page).toContain('background:transparent');
     expect(page).toContain('color:#23262d');
-    expect(page).toContain('<meta name="color-scheme" content="light">');
+    // the canvas is the inverse of the surface, so that the filter gives the screen's own color back
+    expect(page).toContain('html{-webkit-text-size-adjust:100%;background:#e5e3de}');
+    expect(page).not.toContain('background:#ffffff');
+  });
+
+  it('shows the mail as it was written, on a light sheet, when asked', () => {
+    document.documentElement.setAttribute('data-theme', 'dark');
+    render(<MessageFrame title="Subject" body="<p>hello</p>" format="html" original />);
+
+    const page = frame().getAttribute('srcdoc') ?? '';
+    expect(page).toContain('background:#ffffff');
     expect(page).not.toContain('invert');
+    expect(frame().style.filter).toBe('');
   });
 
   it('keeps the page transparent on the light theme', () => {
     render(<MessageFrame title="Subject" body="<p>hello</p>" format="html" />);
 
     expect(frame().getAttribute('srcdoc')).toContain('background:transparent');
+    expect(frame().getAttribute('srcdoc')).not.toContain('invert');
   });
 });
