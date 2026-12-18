@@ -42,7 +42,7 @@ docker compose -f deploy/docker/compose.dev.yaml up -d
 Нужны IMAP-расширения (SPECIAL-USE, IDLE, QRESYNC, QUOTA, METADATA)? Используйте почту на настоящем Dovecot (логин — полный адрес, пароли те же), одновременно с GreenMail не запускать:
 
 ```bash
-make dev-mail         # запустить
+make dev-mail         # запустить (и адресную книгу Radicale на :5232)
 make dev-mail-check   # проверить расширения IMAP
 make dev-mail-down    # остановить и удалить данные
 make seed             # загрузить тестовые письма в ящики alice и bob (нужен Python 3)

@@ -50,6 +50,9 @@ export default defineConfig({
             VINETTE_Filters__Host: 'localhost',
             VINETTE_Filters__Port: '4190',
             VINETTE_Filters__AllowInvalidCertificate: 'true',
+            // The address book is the Radicale of the dev mail setup (any login is accepted there).
+            VINETTE_Contacts__Enabled: 'true',
+            VINETTE_Contacts__Url: 'http://localhost:5232/{user}/',
             // Passkeys: the page is opened at the Vite address (the proxy changes the Host) or at the backend's own.
             VINETTE_TwoFactor__Origins__0: frontendUrl,
             VINETTE_TwoFactor__Origins__1: backendUrl,
