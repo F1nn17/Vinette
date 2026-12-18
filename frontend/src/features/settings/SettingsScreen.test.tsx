@@ -15,6 +15,8 @@ interface State {
     labelColors: Record<string, string>;
     trustedImageSenders: string[];
     signatures: unknown[];
+    undoSendSeconds?: number;
+    replyTemplates?: unknown[];
   };
   patches: Record<string, unknown>[];
   fail?: boolean;
@@ -44,13 +46,15 @@ function mockApi(overrides: Partial<State['settings']> = {}): State {
         return Promise.resolve(json({ address: 'alice@example.org', canChangePassword }));
       if (url === '/api/v1/settings') {
         if (init?.method === 'PATCH') {
-          const body = JSON.parse(String(init.body)) as Record<string, string | null>;
+          const body = JSON.parse(String(init.body)) as Record<string, string | number | null>;
           state.patches.push(body);
           if (state.fail)
             return Promise.resolve(json({ code: 'internal_error', title: 'x' }, { status: 500 }));
-          if (body.density) state.settings.density = body.density;
+          if (body.density) state.settings.density = String(body.density);
+          if (typeof body.undoSendSeconds === 'number')
+            state.settings.undoSendSeconds = body.undoSendSeconds;
           if (body.language !== null && body.language !== undefined)
-            state.settings.language = body.language || null;
+            state.settings.language = String(body.language) || null;
           if (body.untrustImagesFrom)
             state.settings.trustedImageSenders = state.settings.trustedImageSenders.filter(
               (a) => a !== body.untrustImagesFrom,
@@ -147,6 +151,21 @@ describe('SettingsScreen', () => {
     await waitFor(() =>
       expect(state.patches).toEqual([{ density: 'compact', language: null, labelColors: null }]),
     );
+  });
+
+  it('chooses how long a sent message can be taken back and saves it at once', async () => {
+    const state = mockApi({ undoSendSeconds: 10 });
+    const user = userEvent.setup();
+    show();
+
+    const group = within(await screen.findByRole('group', { name: 'Время на отмену отправки' }));
+    expect(group.getByRole('button', { name: '10 с' })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(group.getByRole('button', { name: '30 с' }));
+
+    expect(group.getByRole('button', { name: '30 с' })).toHaveAttribute('aria-pressed', 'true');
+    await waitFor(() => expect(state.patches.at(-1)).toMatchObject({ undoSendSeconds: 30 }));
+    await user.click(group.getByRole('button', { name: 'Сразу' }));
+    await waitFor(() => expect(state.patches.at(-1)).toMatchObject({ undoSendSeconds: 0 }));
   });
 
   it('changes the language at once, saves it, and "same as the browser" saves an empty one', async () => {

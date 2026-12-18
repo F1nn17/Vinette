@@ -7436,6 +7436,53 @@
           }
         }
       },
+      "ReplyTemplateDto": {
+        "required": [
+          "id",
+          "name",
+          "text"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "ReplyTemplateInput": {
+        "required": [
+          "id",
+          "name",
+          "text"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "text": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "SavedSearchDto": {
         "required": [
           "id",
@@ -7896,7 +7943,9 @@
           "signatures",
           "identities",
           "savedSearches",
-          "groupConversations"
+          "groupConversations",
+          "undoSendSeconds",
+          "replyTemplates"
         ],
         "type": "object",
         "properties": {
@@ -7941,6 +7990,20 @@
           },
           "groupConversations": {
             "type": "boolean"
+          },
+          "undoSendSeconds": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "replyTemplates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReplyTemplateDto"
+            }
           }
         }
       },
@@ -8017,6 +8080,24 @@
               "null",
               "boolean"
             ]
+          },
+          "undoSendSeconds": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "replyTemplates": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ReplyTemplateInput"
+            }
           }
         }
       },

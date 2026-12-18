@@ -58,3 +58,15 @@ export async function emptyScheduled(page: Page): Promise<void> {
     }
   });
 }
+
+/** Sets the seconds a sent message waits for "Undo" (0 sends at once); the other scenarios of the mailbox are not meant to wait. */
+export async function setUndoSend(page: Page, seconds: number): Promise<void> {
+  await page.evaluate(async (value) => {
+    const { token } = (await (await fetch('/api/v1/csrf')).json()) as { token: string };
+    await fetch('/api/v1/settings', {
+      method: 'PATCH',
+      headers: { 'X-CSRF-Token': token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ undoSendSeconds: value }),
+    });
+  }, seconds);
+}

@@ -6,12 +6,15 @@ export function Confirm({
   title,
   text,
   confirm,
+  cancel,
   onConfirm,
   onClose,
 }: {
   title: string;
   text: string;
   confirm: string;
+  /** The words of the way out; "Cancel" unless given. */
+  cancel?: string;
   onConfirm: () => void;
   onClose: () => void;
 }) {
@@ -21,7 +24,7 @@ export function Confirm({
       <p className="text-base text-text-2">{text}</p>
       <div className="mt-5 flex justify-end gap-2">
         <Button variant="secondary" onClick={onClose}>
-          {t('common.cancel')}
+          {cancel ?? t('common.cancel')}
         </Button>
         <Button onClick={onConfirm}>{confirm}</Button>
       </div>

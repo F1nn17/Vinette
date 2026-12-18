@@ -170,7 +170,21 @@
       "create": "Create a signature",
       "manage": "Manage signatures"
     },
-    "form": "Message"
+    "form": "Message",
+    "undo": {
+      "pending": "The message will be sent in {{seconds}} s",
+      "cancel": "Undo",
+      "cancelled": "Sending cancelled. You can keep editing the message."
+    },
+    "noAttachmentTitle": "Forgot the attachment?",
+    "noAttachmentText": "The message mentions an attachment, but there is no file. Send it anyway?",
+    "noAttachmentBack": "Go back",
+    "template": {
+      "button": "Template",
+      "list": "Reply templates",
+      "none": "No templates yet.",
+      "manage": "Add templates"
+    }
   },
   "quickReply": {
     "title": "Quick reply",
@@ -362,6 +376,18 @@
       "off": "By message",
       "on": "By conversation",
       "hint": "By conversation: messages of one exchange in a folder's list are one row, and actions apply to all of them. A conversation is made of the messages already loaded in the list."
+    },
+    "templates": {
+      "hint": "Ready-made text for frequent replies. In a message press “Template” and choose one: the text appears where the cursor is."
+    },
+    "sending": {
+      "title": "Sending"
+    },
+    "undo": {
+      "title": "Time to undo sending",
+      "off": "Immediately",
+      "seconds": "{{seconds}} s",
+      "hint": "After “Send” the message waits a few seconds and can be taken back into the editor. While the countdown runs, better not close the tab: the message will stay in drafts."
     }
   },
   "account": {
@@ -927,5 +953,18 @@
     "afterDays_other": "In {{count}} days",
     "remindDone_one": "We will remind you if nobody answers in {{count}} day.",
     "remindDone_other": "We will remind you if nobody answers in {{count}} days."
+  },
+  "templates": {
+    "title": "Reply templates",
+    "list": "List of templates",
+    "add": "New template",
+    "unnamed": "Untitled",
+    "none": "No templates yet. Create the first one.",
+    "name": "Name",
+    "text": "Template text",
+    "delete": "Delete template",
+    "nameNeeded": "Every template needs a name.",
+    "save": "Save",
+    "saved": "Templates saved."
   }
 }

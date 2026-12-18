@@ -1,7 +1,8 @@
 import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
-import { Code, Link as LinkIcon, List, ListOrdered, Quote } from 'lucide-react';
+import { Code, FileText, Link as LinkIcon, List, ListOrdered, Quote } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
+import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/shared/lib/cn';
 import { textToHtml, normalizeLink, type ComposeBody } from './editor-text';
@@ -11,6 +12,8 @@ export interface MessageEditorProps {
   onChange: (value: ComposeBody) => void;
   /** Puts the cursor at the start of the text when the editor appears (an answer: write above the quote). */
   autoFocus?: boolean;
+  /** The user's ready answers (VIN-220): the "Template" button puts one into the text where the cursor is. */
+  templates?: ReadonlyArray<{ id: string; name: string; text: string }>;
 }
 
 const buttonClass =
@@ -53,13 +56,15 @@ const bodyOf = (editor: Editor, plain: boolean): ComposeBody => ({
  * `http`, `https` or `mailto` only. "Plain text" drops the formatting and shows a text field; going back to formatting brings the old
  * formatting back if the text was not changed, and otherwise builds paragraphs from the text.
  */
-export function MessageEditor({ value, onChange, autoFocus }: MessageEditorProps) {
+export function MessageEditor({ value, onChange, autoFocus, templates }: MessageEditorProps) {
   const { t } = useTranslation();
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkText, setLinkText] = useState('');
   const [linkError, setLinkError] = useState(false);
   // What the formatted body was when the user went to plain text, to bring it back if the text stays as it was.
   const stashed = useRef<ComposeBody | null>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
 
   const editor = useEditor({
     extensions: [
@@ -162,6 +167,30 @@ export function MessageEditor({ value, onChange, autoFocus }: MessageEditorProps
 
   const plain = value.plain;
 
+  // A ready answer goes in where the cursor is (in place of the selection), as text: never as markup.
+  const insertTemplate = (text: string) => {
+    setTemplatesOpen(false);
+    if (plain) {
+      const area = field.current;
+      const from = area?.selectionStart ?? value.text.length;
+      const to = area?.selectionEnd ?? from;
+      const next = value.text.slice(0, from) + text + value.text.slice(to);
+      onChange({ plain: true, html: '', text: next });
+      const caret = from + text.length;
+      requestAnimationFrame(() => {
+        area?.focus();
+        area?.setSelectionRange(caret, caret);
+      });
+    } else if (editor) {
+      const lines = text.split('\n');
+      const content = lines.flatMap((line, i) => [
+        ...(i > 0 ? [{ type: 'hardBreak' }] : []),
+        ...(line === '' ? [] : [{ type: 'text', text: line }]),
+      ]);
+      editor.chain().focus().insertContent(content).run();
+    }
+  };
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div
@@ -236,11 +265,62 @@ export function MessageEditor({ value, onChange, autoFocus }: MessageEditorProps
             </ToolbarButton>
           </>
         )}
+        <div
+          className="relative ml-auto"
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget)) setTemplatesOpen(false);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' && templatesOpen) {
+              e.preventDefault();
+              e.stopPropagation();
+              setTemplatesOpen(false);
+            }
+          }}
+        >
+          <button
+            type="button"
+            aria-expanded={templatesOpen}
+            aria-haspopup="true"
+            onClick={() => setTemplatesOpen((open) => !open)}
+            className="inline-flex h-8 items-center gap-1.5 rounded-xs border border-control px-3 text-meta text-text-2 transition-colors hover:bg-bg aria-expanded:bg-accent-soft aria-expanded:text-accent max-md:h-11"
+          >
+            <FileText size={16} strokeWidth={1.8} aria-hidden />
+            {t('compose.template.button')}
+          </button>
+          {templatesOpen && (
+            <div className="absolute right-0 z-20 mt-1 w-64 rounded-md border border-line bg-surface p-1 shadow-card">
+              {templates && templates.length > 0 ? (
+                <ul aria-label={t('compose.template.list')}>
+                  {templates.map((template) => (
+                    <li key={template.id}>
+                      <button
+                        type="button"
+                        onClick={() => insertTemplate(template.text)}
+                        className="flex min-h-10 w-full items-center rounded-sm px-3 text-left text-base text-text-2 hover:bg-bg max-md:min-h-11"
+                      >
+                        <span className="truncate">{template.name}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="px-3 py-2 text-secondary text-muted">{t('compose.template.none')}</p>
+              )}
+              <Link
+                to="/settings"
+                className="flex min-h-10 items-center rounded-sm px-3 text-secondary text-accent hover:bg-bg max-md:min-h-11"
+              >
+                {t('compose.template.manage')}
+              </Link>
+            </div>
+          )}
+        </div>
         <button
           type="button"
           aria-pressed={plain}
           onClick={plain ? toRich : toPlain}
-          className="ml-auto inline-flex h-8 items-center rounded-xs border border-control px-3 text-meta text-text-2 transition-colors hover:bg-bg aria-pressed:bg-accent-soft aria-pressed:text-accent max-md:h-11"
+          className="inline-flex h-8 items-center rounded-xs border border-control px-3 text-meta text-text-2 transition-colors hover:bg-bg aria-pressed:bg-accent-soft aria-pressed:text-accent max-md:h-11"
         >
           {t('compose.plainText')}
         </button>
@@ -292,6 +372,7 @@ export function MessageEditor({ value, onChange, autoFocus }: MessageEditorProps
 
       {plain ? (
         <textarea
+          ref={field}
           aria-label={t('compose.body')}
           value={value.text}
           onChange={(e) => onChange({ plain: true, html: '', text: e.target.value })}

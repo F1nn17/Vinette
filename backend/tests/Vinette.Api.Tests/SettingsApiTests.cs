@@ -101,6 +101,53 @@ public sealed class SettingsApiTests : IDisposable
     }
 
     [Fact]
+    public async Task The_Time_To_Take_A_Sent_Message_Back_Is_Ten_Seconds_Until_Changed_And_Only_The_Offered_Ones_Are_Accepted()
+    {
+        var (client, session) = await SignInAsync("alice@vinette.test");
+
+        var (_, first) = await GetAsync(client, session);
+        var (status, changed) = await PatchAsync(client, session, new { undoSendSeconds = 30 });
+        var (_, other) = await PatchAsync(client, session, new { density = "compact" });
+        var (zero, off) = await PatchAsync(client, session, new { undoSendSeconds = 0 });
+        var (refused, _) = await PatchAsync(client, session, new { undoSendSeconds = 7 });
+        var (_, kept) = await GetAsync(client, session);
+
+        Assert.Equal(10, first.GetProperty("undoSendSeconds").GetInt32());
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Equal(30, changed.GetProperty("undoSendSeconds").GetInt32());
+        Assert.Equal(30, other.GetProperty("undoSendSeconds").GetInt32());
+        Assert.Equal(HttpStatusCode.OK, zero);
+        Assert.Equal(0, off.GetProperty("undoSendSeconds").GetInt32());
+        Assert.Equal(HttpStatusCode.BadRequest, refused);
+        Assert.Equal(0, kept.GetProperty("undoSendSeconds").GetInt32());
+    }
+
+    [Fact]
+    public async Task Ready_Answers_Are_Kept_With_Ids_Replaced_As_A_List_And_Refused_When_Too_Many_Or_Nameless()
+    {
+        var (client, session) = await SignInAsync("alice@vinette.test");
+
+        var (_, made) = await PatchAsync(client, session, new { replyTemplates = new[] { new { name = " Thanks ", text = "Thank you!\r\nBest\r\n\r\n" }, new { name = "Later", text = "I will answer soon." } } });
+        var templates = made.GetProperty("replyTemplates");
+        var keepId = templates[1].GetProperty("id").GetString();
+        var (_, replaced) = await PatchAsync(client, session, new { replyTemplates = new[] { new { id = keepId, name = "Later", text = "Soon." } } });
+        var (nameless, _) = await PatchAsync(client, session, new { replyTemplates = new[] { new { name = "  ", text = "x" } } });
+        var (tooMany, _) = await PatchAsync(client, session, new { replyTemplates = Enumerable.Range(0, 31).Select(i => new { name = $"T{i}", text = "x" }).ToArray() });
+        var (tooLong, _) = await PatchAsync(client, session, new { replyTemplates = new[] { new { name = "Long", text = new string('x', 5001) } } });
+        var (_, kept) = await GetAsync(client, session);
+
+        Assert.Equal("Thanks", templates[0].GetProperty("name").GetString());
+        Assert.Equal("Thank you!\nBest", templates[0].GetProperty("text").GetString());
+        Assert.Equal(2, templates.GetArrayLength());
+        Assert.Equal(1, replaced.GetProperty("replyTemplates").GetArrayLength());
+        Assert.Equal(keepId, replaced.GetProperty("replyTemplates")[0].GetProperty("id").GetString());
+        Assert.Equal(HttpStatusCode.BadRequest, nameless);
+        Assert.Equal(HttpStatusCode.BadRequest, tooMany);
+        Assert.Equal(HttpStatusCode.BadRequest, tooLong);
+        Assert.Equal("Soon.", kept.GetProperty("replyTemplates")[0].GetProperty("text").GetString());
+    }
+
+    [Fact]
     public async Task A_Change_Is_Saved_Returned_And_Seen_By_The_Next_Sign_In()
     {
         var (client, session) = await SignInAsync("alice@vinette.test");

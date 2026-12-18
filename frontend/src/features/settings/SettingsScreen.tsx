@@ -5,12 +5,19 @@ import { describeApiError } from '@/shared/api/describe-error';
 import { Chip, IconButton, Select } from '@/shared/ui';
 import { LANGUAGES } from '@/shared/i18n/language';
 import { setThemePreference, THEME_PREFERENCES, useThemePreference } from '@/shared/theme';
-import { useSettings, useUntrustImageSender, useUpdateSettings, type ListDensity } from './api';
+import {
+  UNDO_SEND_CHOICES,
+  useSettings,
+  useUntrustImageSender,
+  useUpdateSettings,
+  type ListDensity,
+} from './api';
 import { useCanChangePassword, useCanUseTwoFactor } from '@/features/auth';
 import { FoldersEditor } from '@/features/mailbox/FoldersEditor';
 import { IdentitiesEditor } from './IdentitiesEditor';
 import { PasswordCard } from './PasswordCard';
 import { SignaturesEditor } from './SignaturesEditor';
+import { TemplatesEditor } from './TemplatesEditor';
 import { TwoFactorCard } from './TwoFactorCard';
 
 const DENSITIES: ListDensity[] = ['comfortable', 'compact'];
@@ -163,6 +170,34 @@ export function SettingsScreen() {
         hint={t('settings.signatures.hint')}
       >
         <SignaturesEditor />
+      </Section>
+
+      <Section
+        id="settings-templates"
+        title={t('templates.title')}
+        hint={t('settings.templates.hint')}
+      >
+        <TemplatesEditor />
+      </Section>
+
+      <Section id="settings-sending" title={t('settings.sending.title')}>
+        <div role="group" aria-labelledby="settings-undo" className="flex flex-col gap-2">
+          <p id="settings-undo" className="text-secondary font-medium text-text-2">
+            {t('settings.undo.title')}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {UNDO_SEND_CHOICES.map((seconds) => (
+              <Chip
+                key={seconds}
+                pressed={Number(data.undoSendSeconds) === seconds}
+                onClick={() => update.mutate({ undoSendSeconds: seconds })}
+              >
+                {seconds === 0 ? t('settings.undo.off') : t('settings.undo.seconds', { seconds })}
+              </Chip>
+            ))}
+          </div>
+          <p className="text-secondary text-muted">{t('settings.undo.hint')}</p>
+        </div>
       </Section>
 
       <Section

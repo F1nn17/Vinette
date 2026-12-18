@@ -1616,6 +1616,16 @@ export interface components {
             type?: string;
             folder: string;
         };
+        ReplyTemplateDto: {
+            id: string;
+            name: string;
+            text: string;
+        };
+        ReplyTemplateInput: {
+            id: null | string;
+            name: null | string;
+            text: null | string;
+        };
         SavedSearchDto: {
             id: string;
             name: string;
@@ -1711,6 +1721,9 @@ export interface components {
             identities: components["schemas"]["IdentityDto"][];
             savedSearches: components["schemas"]["SavedSearchDto"][];
             groupConversations: boolean;
+            /** Format: int32 */
+            undoSendSeconds: number | string;
+            replyTemplates: components["schemas"]["ReplyTemplateDto"][];
         };
         SettingsPatch: {
             density: null | string;
@@ -1724,6 +1737,9 @@ export interface components {
             identities?: null | components["schemas"]["IdentityInput"][];
             savedSearches?: null | components["schemas"]["SavedSearchInput"][];
             groupConversations?: null | boolean;
+            /** Format: int32 */
+            undoSendSeconds?: null | number | string;
+            replyTemplates?: null | components["schemas"]["ReplyTemplateInput"][];
         };
         SignatureDto: {
             id: string;
