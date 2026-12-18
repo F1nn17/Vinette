@@ -1,6 +1,8 @@
 using Vinette.Api.Errors;
 using Vinette.Api.Sessions;
+using Vinette.Api.Settings;
 using Vinette.Core.Mail;
+using Vinette.Core.Settings;
 
 namespace Vinette.Api.Mail;
 
@@ -22,8 +24,8 @@ public sealed record RemindResult(DateTimeOffset At);
 public sealed record WakeResultDto(int Woken, int Reminded);
 
 /// <summary>
-/// Postponing mail and reminders (VIN-221). All of it is kept on the mail server (a folder and keywords), none in Vinette, so it works from any
-/// instance and survives restarts. Bringing back is done when the client asks (<c>POST /snooze/wake</c>, which the screen does on opening and now and then).
+/// Postponing mail and reminders (VIN-221). What is postponed lives on the mail server (a folder and the keyword <c>$VinetteWake</c>); the time it comes back is kept in the user's settings document under the Message-ID of
+/// the message (VNT-22: a keyword for each time would fill the keyword vocabulary, which some servers limit), so it works from any instance and survives restarts. No password is kept. Bringing back is done when the client asks (<c>POST /snooze/wake</c>, which the screen does on opening and now and then).
 /// </summary>
 public static class SnoozeEndpoints
 {
@@ -57,7 +59,7 @@ public static class SnoozeEndpoints
 
     public const int MaxReminderDays = 30;
 
-    private static async Task<IResult> SnoozeAsync(SnoozeRequest? request, HttpContext http, IMailGateway gateway, SessionService sessions, TimeProvider clock, CancellationToken cancellationToken)
+    private static async Task<IResult> SnoozeAsync(SnoozeRequest? request, HttpContext http, IMailGateway gateway, SessionService sessions, IUserSettingsStore settings, TimeProvider clock, CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();
         if (request?.Ids is not { Count: > 0 } raw || request.Until is not { } until || until <= now || until - now > SnoozeNames.MaxAhead)
@@ -86,11 +88,20 @@ public static class SnoozeEndpoints
             return Problem(StatusCodes.Status409Conflict, "These messages are already postponed.", ErrorCodes.Conflict);
         }
 
-        var done = await gateway.ExecuteAsync(http.GetMailCredentials(sessions), (session, token) => session.SnoozeMessagesAsync(ids, until, token), cancellationToken);
-        return Results.Ok(new SnoozeResult(done.Count));
+        var credentials = http.GetMailCredentials(sessions);
+        var schedule = new SettingsSnoozeSchedule(settings, credentials.Address);
+        try
+        {
+            var done = await gateway.ExecuteAsync(credentials, (session, token) => session.SnoozeMessagesAsync(ids, until, schedule, token), cancellationToken);
+            return Results.Ok(new SnoozeResult(done.Count));
+        }
+        catch (TooManySnoozesException)
+        {
+            return Problem(StatusCodes.Status409Conflict, "Too many messages are postponed or awaited. Wait until some come back.", ErrorCodes.TooManySnoozed);
+        }
     }
 
-    private static async Task<IResult> RemindAsync(MessageId id, RemindRequest? request, HttpContext http, IMailGateway gateway, SessionService sessions, TimeProvider clock, CancellationToken cancellationToken)
+    private static async Task<IResult> RemindAsync(MessageId id, RemindRequest? request, HttpContext http, IMailGateway gateway, SessionService sessions, IUserSettingsStore settings, TimeProvider clock, CancellationToken cancellationToken)
     {
         if (request?.Days is not { } days || days is < 1 or > MaxReminderDays)
         {
@@ -98,8 +109,13 @@ public static class SnoozeEndpoints
         }
 
         var at = clock.GetUtcNow().AddDays(days);
-        var outcome = await gateway.ExecuteAsync(
-            http.GetMailCredentials(sessions),
+        var credentials = http.GetMailCredentials(sessions);
+        var schedule = new SettingsSnoozeSchedule(settings, credentials.Address);
+        bool outcome;
+        try
+        {
+            outcome = await gateway.ExecuteAsync(
+            credentials,
             async (session, token) =>
             {
                 var folders = FolderRoleGuesser.Complete(await session.GetFoldersAsync(token));
@@ -108,25 +124,32 @@ public static class SnoozeEndpoints
                     return false;
                 }
 
-                await session.SetReminderAsync(id, at, token);
+                await session.SetReminderAsync(id, at, schedule, token);
                 return true;
             },
             cancellationToken);
+        }
+        catch (TooManySnoozesException)
+        {
+            return Problem(StatusCodes.Status409Conflict, "Too many messages are postponed or awaited. Wait until some come back.", ErrorCodes.TooManySnoozed);
+        }
+
         return outcome
             ? Results.Ok(new RemindResult(at))
             : Problem(StatusCodes.Status409Conflict, "A reminder can be set on a sent message only.", ErrorCodes.NotInSent);
     }
 
-    private static async Task<IResult> WakeAsync(HttpContext http, IMailGateway gateway, SessionService sessions, TimeProvider clock, CancellationToken cancellationToken)
+    private static async Task<IResult> WakeAsync(HttpContext http, IMailGateway gateway, SessionService sessions, IUserSettingsStore settings, TimeProvider clock, CancellationToken cancellationToken)
     {
         var credentials = http.GetMailCredentials(sessions);
+        var schedule = new SettingsSnoozeSchedule(settings, credentials.Address);
         var result = await gateway.ExecuteAsync(
             credentials,
             async (session, token) =>
             {
                 var folders = FolderRoleGuesser.Complete(await session.GetFoldersAsync(token));
                 var sent = folders.FirstOrDefault(f => f.Role == FolderRole.Sent && f.CanContainMessages)?.Path;
-                return await session.WakeDueAsync(credentials.Address, sent, clock.GetUtcNow(), token);
+                return await session.WakeDueAsync(credentials.Address, sent, clock.GetUtcNow(), schedule, token);
             },
             cancellationToken);
         http.Response.Headers.CacheControl = "private, no-store";

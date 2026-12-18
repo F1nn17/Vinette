@@ -73,6 +73,9 @@ public sealed record UserSettings
     /// <summary>The seconds a sent message can wait for «Undo» (0 sends at once).</summary>
     public static IReadOnlyList<int> UndoSendChoices { get; } = [0, 5, 10, 20, 30];
 
+    /// <summary>The most times of postponed messages and reminders a user can have kept (VNT-22).</summary>
+    public const int MaxSnoozes = 500;
+
     /// <summary>The most addresses «From» a user can add.</summary>
     public const int MaxIdentities = 10;
 
@@ -123,6 +126,9 @@ public sealed record UserSettings
 
     /// <summary>The addresses the user may send from besides the mailbox itself, in the order they are listed.</summary>
     public IReadOnlyList<Identity> Identities { get; init; } = [];
+
+    /// <summary>When postponed messages come back and when answers are awaited (VNT-22); not shown in the interface, kept here so that they live with the other settings.</summary>
+    public IReadOnlyList<Mail.SnoozeEntry> Snoozes { get; init; } = [];
 
     /// <summary>The searches the user kept, in the order of the sidebar.</summary>
     public IReadOnlyList<SavedSearch> SavedSearches { get; init; } = [];
@@ -281,6 +287,14 @@ public sealed record UserSettings
         else if (SavedSearches.Select(s => s.Id).Distinct(StringComparer.Ordinal).Count() != SavedSearches.Count || SavedSearches.Select(s => s.Name.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() != SavedSearches.Count)
         {
             problem = "Two saved searches have the same id or name.";
+        }
+        else if (Snoozes.Count > MaxSnoozes)
+        {
+            problem = $"At most {MaxSnoozes} postponed messages and reminders can be kept.";
+        }
+        else if (Snoozes.Any(e => !Enum.IsDefined(e.Kind) || e.MessageId.Length is 0 or > 400 || e.Folder.Length is 0 or > 255 || e.MessageId.Any(char.IsControl) || e.Folder.Any(char.IsControl)))
+        {
+            problem = "A postponed message needs a folder and a Message-ID of 1 to 400 characters without control characters.";
         }
         else if (DefaultSignatureId is { } chosen && !Signatures.Any(g => g.Id == chosen))
         {

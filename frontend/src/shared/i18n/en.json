@@ -473,7 +473,8 @@
     "two_factor_unavailable": "The sign-in settings are not available right now. Try again later.",
     "two_factor_conflict": "Connect an app or a passkey first.",
     "unsubscribe_failed": "The mailing list did not accept the request. Try again later or unsubscribe on the sender's site.",
-    "archive_too_large": "The attachments are too large, or too many, to put in one archive. Download the files one by one."
+    "archive_too_large": "The attachments are too large, or too many, to put in one archive. Download the files one by one.",
+    "too_many_snoozed": "Too many messages are postponed. Wait until some of them come back and try again."
   },
   "folders": {
     "inbox": "Inbox",
