@@ -311,5 +311,31 @@
     "inlineContentIds": [],
     "authenticationResults": null,
     "notes": "30 folded To recipients plus Cc; for address list parsing and reply-all."
+  },
+  {
+    "file": "21-list-unsubscribe.eml",
+    "subject": "Weekly news",
+    "from": "news@lists.example.org",
+    "textContains": [
+      "This week in brief."
+    ],
+    "htmlContains": [],
+    "attachments": [
+      {
+        "name": "notes.txt",
+        "contentType": "text/plain"
+      },
+      {
+        "name": "notes.txt",
+        "contentType": "text/plain"
+      },
+      {
+        "name": "../../evil.txt",
+        "contentType": "text/plain"
+      }
+    ],
+    "inlineContentIds": [],
+    "authenticationResults": null,
+    "notes": "List-Unsubscribe with an https and a mailto address plus List-Unsubscribe-Post (one click); two attachments with the same name and one with a path in it, for the archive of attachments."
   }
 ]

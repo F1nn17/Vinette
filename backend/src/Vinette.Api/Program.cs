@@ -137,6 +137,8 @@ api.MapAttachments();
 api.MapDrafts();
 api.MapSend();
 api.MapReceipts();
+api.MapUnsubscribe();
+api.MapMessageTools();
 api.MapScheduled();
 api.MapQuote();
 api.MapRecipientSuggestions();

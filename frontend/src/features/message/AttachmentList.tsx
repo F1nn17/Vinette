@@ -3,6 +3,7 @@ import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatBytes } from '@/shared/lib';
 import type { MessageAttachment } from './api';
+import { attachmentsArchiveHref } from './api';
 import { attachmentHref, extensionOf } from './attachment-helpers';
 
 export interface AttachmentListProps {
@@ -22,9 +23,21 @@ export function AttachmentList({ messageId, attachments }: AttachmentListProps) 
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3">
-      <h2 id={headingId} className="text-secondary font-semibold text-ink">
-        {t('reader.attachments', { count: attachments.length })}
-      </h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id={headingId} className="text-secondary font-semibold text-ink">
+          {t('reader.attachments', { count: attachments.length })}
+        </h2>
+        {attachments.length > 1 && (
+          <a
+            href={attachmentsArchiveHref(messageId)}
+            download
+            className="inline-flex min-h-8 items-center gap-2 rounded-sm px-2 text-secondary font-medium text-accent hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent max-md:min-h-11"
+          >
+            <Download size={16} strokeWidth={1.8} aria-hidden />
+            {t('reader.downloadAll')}
+          </a>
+        )}
+      </div>
       <ul className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-3 max-md:grid-cols-1">
         {attachments.map((attachment) => {
           const size = formatBytes(Number(attachment.size), i18n.language);

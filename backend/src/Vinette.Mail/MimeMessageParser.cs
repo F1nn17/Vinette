@@ -130,7 +130,28 @@ public sealed class MimeMessageParser : IMessageParser
             string.IsNullOrWhiteSpace(message.InReplyTo) ? null : message.InReplyTo,
             [.. message.References],
             [.. message.ReplyTo.Mailboxes.Select(ToAddress)],
-            ReceiptRequestOf(message));
+            ReceiptRequestOf(message),
+            UnsubscribeHeaders.Parse(message.Headers[HeaderId.ListUnsubscribe], message.Headers["List-Unsubscribe-Post"]));
+    }
+
+    public async Task<IReadOnlyList<MessageHeader>> ReadHeadersAsync(Stream source, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        HeaderList headers;
+        try
+        {
+            headers = await HeaderList.LoadAsync(source, cancellationToken).ConfigureAwait(false);
+        }
+        catch (FormatException)
+        {
+            return [];
+        }
+
+        return [.. headers.Take(IMessageParser.MaxHeaders).Select(h =>
+        {
+            var value = h.Value ?? string.Empty;
+            return new MessageHeader(h.Field, value.Length > IMessageParser.MaxHeaderChars ? value[..IMessageParser.MaxHeaderChars] : value);
+        })];
     }
 
     /// <summary>The first address of Disposition-Notification-To (RFC 8098), or null if there is none or it cannot be read.</summary>

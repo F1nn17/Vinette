@@ -43,6 +43,11 @@ public sealed record OutgoingMessage(
 /// <param name="OriginalDate">When it was sent, if known.</param>
 public sealed record ReceiptRequest(MailAddressInfo From, MailAddressInfo To, string? OriginalMessageId, string OriginalSubject, DateTimeOffset? OriginalDate);
 
+/// <summary>What is needed to build the mail of a <c>mailto:</c> unsubscribe.</summary>
+/// <param name="From">The reader.</param>
+/// <param name="To">The address, subject and text the list asks for.</param>
+public sealed record UnsubscribeRequest(MailAddressInfo From, UnsubscribeMail To);
+
 /// <summary>A message built into a mail, ready to be sent or kept as a draft.</summary>
 /// <param name="Raw">The whole mail as it goes on the wire (RFC 5322, seven-bit safe).</param>
 /// <param name="Envelope">Who it is sent from and to, hidden recipients included.</param>
@@ -88,6 +93,12 @@ public interface IMessageComposer
     /// "displayed", sent by hand. Throws <see cref="ArgumentException"/> if an address is not an address.
     /// </summary>
     ComposedMessage ComposeReceipt(ReceiptRequest request);
+
+    /// <summary>
+    /// Builds the short plain mail that a <c>List-Unsubscribe</c> <c>mailto:</c> link asks for, from the reader to the list. Throws
+    /// <see cref="ArgumentException"/> if an address is not an address.
+    /// </summary>
+    ComposedMessage ComposeUnsubscribe(UnsubscribeRequest request);
 
     /// <summary>
     /// The mail with its hidden recipients written into it as a <c>Bcc</c> header, so that it can be kept as a draft (the sent form has no

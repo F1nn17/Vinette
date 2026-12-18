@@ -42,6 +42,8 @@ export function describeApiError(error: unknown, t: Translate): string {
       case 'send_refused':
       case 'send_too_large':
       case 'send_uncertain':
+      case 'unsubscribe_failed':
+      case 'archive_too_large':
       case 'schedule_too_soon':
       case 'schedule_too_late':
       case 'too_many_scheduled':

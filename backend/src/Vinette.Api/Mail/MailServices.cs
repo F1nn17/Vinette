@@ -76,6 +76,9 @@ public static class MailServices
             provider.GetRequiredService<IOptions<ExternalImagesOptions>>(),
             provider.GetRequiredService<IDnsResolver>(),
             provider.GetRequiredService<ILogger<ExternalImageFetcher>>()));
+        services.AddSingleton<IUnsubscribePoster>(provider => new UnsubscribePoster(
+            provider.GetRequiredService<IOptions<ExternalImagesOptions>>(),
+            provider.GetRequiredService<IDnsResolver>()));
         services.AddHostedService<MailConnectionCleanupService>();
         services.AddHostedService<SenderCheckStartupNote>();
         return services;

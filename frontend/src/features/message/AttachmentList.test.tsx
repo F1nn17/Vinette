@@ -18,6 +18,23 @@ const file = (
 });
 
 describe('AttachmentList', () => {
+  it('offers all the files in one archive when there are two or more, and not for one', () => {
+    const { rerender } = render(
+      <AttachmentList
+        messageId="SU5CT1g.1.7"
+        attachments={[file('1.2', 'a.pdf'), file('1.3', 'b.png')]}
+      />,
+    );
+
+    const all = screen.getByRole('link', { name: 'Скачать все вложения' });
+    expect(all).toHaveAttribute('href', '/api/v1/messages/SU5CT1g.1.7/attachments-archive');
+    expect(all).toHaveAttribute('download');
+
+    rerender(<AttachmentList messageId="SU5CT1g.1.7" attachments={[file('1.2', 'a.pdf')]} />);
+
+    expect(screen.queryByRole('link', { name: 'Скачать все вложения' })).not.toBeInTheDocument();
+  });
+
   it('has a heading with the number of files and a card for each', () => {
     render(
       <AttachmentList
@@ -59,7 +76,7 @@ describe('AttachmentList', () => {
     ).toBeInTheDocument();
   });
 
-  it('is reached with the keyboard: one Tab stop per card, in order', async () => {
+  it('is reached with the keyboard: the archive first, then one Tab stop per card, in order', async () => {
     const user = userEvent.setup();
     render(
       <AttachmentList
@@ -68,6 +85,8 @@ describe('AttachmentList', () => {
       />,
     );
 
+    await user.tab();
+    expect(screen.getByRole('link', { name: 'Скачать все вложения' })).toHaveFocus();
     await user.tab();
     expect(within(screen.getAllByRole('listitem')[0]!).getByRole('link')).toHaveFocus();
     await user.tab();

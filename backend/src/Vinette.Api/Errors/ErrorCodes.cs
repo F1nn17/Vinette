@@ -32,6 +32,12 @@ public static class ErrorCodes
     public const string SendRefused = "send_refused";
     public const string SendTooLarge = "send_too_large";
     public const string SendUncertain = "send_uncertain";
+
+    /// <summary>The mailing list did not accept the request to leave it, or could not be reached (502).</summary>
+    public const string UnsubscribeFailed = "unsubscribe_failed";
+
+    /// <summary>The message has too many or too large attachments to be put in one archive (413).</summary>
+    public const string ArchiveTooLarge = "archive_too_large";
     public const string ScheduleTooSoon = "schedule_too_soon";
     public const string ScheduleTooLate = "schedule_too_late";
     public const string TooManyScheduled = "too_many_scheduled";

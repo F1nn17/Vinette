@@ -13,10 +13,13 @@ import {
   replyTargets,
 } from '@/shared/lib';
 import { Avatar, Button, LabelTag } from '@/shared/ui';
-import { useMessage, verdictOf, type MessageDetail } from './api';
+import { messageSourceHref, useMessage, verdictOf, type MessageDetail } from './api';
 import { AttachmentList } from './AttachmentList';
 import { useSetFlags } from './flags';
+import { HeadersDialog } from './HeadersDialog';
 import { ImageTrust } from './ImageTrust';
+import { PrintView } from './PrintView';
+import { UnsubscribeNotice } from './UnsubscribeNotice';
 import { ReceiptRequest } from './ReceiptRequest';
 import { MessageFrame } from './MessageFrame';
 import { ReaderActionBar, type ComposeFrom, type ReaderAction } from './ReaderActionBar';
@@ -187,6 +190,8 @@ function Header({ message, address, imagesAsked, imagesLoading, onShowImages }: 
 
       <ReceiptRequest message={message} />
 
+      <UnsubscribeNotice message={message} />
+
       {blocked > 0 && (
         <div className="flex flex-wrap items-center gap-3 rounded-md bg-bg px-4 py-3 text-secondary text-text-2">
           <ImageOff size={18} strokeWidth={1.8} aria-hidden className="shrink-0 text-muted" />
@@ -233,6 +238,8 @@ export function ReadingPane({
   const dark = useResolvedTheme() === 'dark';
   const [originalFor, setOriginalFor] = useState<string | null>(null); // the message shown as it was written (dark theme only)
   const original = messageId !== undefined && originalFor === messageId;
+  const [headersFor, setHeadersFor] = useState<string | null>(null); // the message whose headers are shown
+  const [printing, setPrinting] = useState(false);
   const [imagesFor, setImagesFor] = useState<string | null>(null); // the message whose pictures were asked for
   const images = messageId !== undefined && imagesFor === messageId;
   const query = useMessage(messageId, { full, images });
@@ -244,6 +251,21 @@ export function ReadingPane({
   const labelsFor = labelsForProp !== undefined ? labelsForProp : ownLabelsFor;
   const setLabelsFor = onLabelsForChange ?? setOwnLabelsFor;
   const labelsOpen = messageId !== undefined && labelsFor === messageId;
+
+  // Printing: the application's own screens are hidden (see `printing-message` in global.css), the printable copy of the message is the page, and the
+  // browser's print window opens; when it closes, everything is back.
+  useEffect(() => {
+    if (!printing) return;
+    document.body.classList.add('printing-message');
+    const done = () => setPrinting(false);
+    window.addEventListener('afterprint', done);
+    const frame = requestAnimationFrame(() => window.print());
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('afterprint', done);
+      document.body.classList.remove('printing-message');
+    };
+  }, [printing]);
 
   // Opening an unread message reads it. Decided once per message, when it is first shown: a message that was read when it
   // opened is not read again if it is marked unread while it is open ("Mark as unread", or a mark made elsewhere), and if the
@@ -294,6 +316,11 @@ export function ReadingPane({
         onCompose={onCompose}
         onEdit={onEdit}
         flagged={message.flagged}
+        tools={{
+          onHeaders: () => setHeadersFor(messageId),
+          onDownloadSource: () => window.location.assign(messageSourceHref(messageId)),
+          onPrint: () => setPrinting(true),
+        }}
         labels={{
           open: labelsOpen,
           onToggle: () => setLabelsFor(labelsOpen ? null : messageId),
@@ -312,6 +339,12 @@ export function ReadingPane({
           )
         }
       />
+      <HeadersDialog
+        messageId={messageId}
+        open={headersFor === messageId}
+        onClose={() => setHeadersFor(null)}
+      />
+      {printing && <PrintView message={message} />}
       {flagFailed && (
         <p
           role="alert"
