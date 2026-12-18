@@ -32,3 +32,4 @@
 | `18-reply-with-quote.eml` | Reply with In-Reply-To/References and a quoted block (for quote folding and reply composition tests). |
 | `19-subject-split-encoded-words.eml` | One UTF-8 character is split between two RFC 2047 encoded words (non-conforming but common); decoders must join bytes before decoding. |
 | `20-many-recipients.eml` | 30 folded To recipients plus Cc; for address list parsing and reply-all. |
+| `21-list-unsubscribe.eml` | List-Unsubscribe (https and mailto) with List-Unsubscribe-Post; two attachments with one name and one with a path in the name: the unsubscribe offer and the zip of attachments (names made unique, no path). |

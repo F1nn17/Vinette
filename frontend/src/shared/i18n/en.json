@@ -439,7 +439,9 @@
     "forwarding_not_confirmed": "Confirm that your mail is to be forwarded, then save again.",
     "two_factor_disabled": "The second step of sign-in cannot be turned on here.",
     "two_factor_unavailable": "The sign-in settings are not available right now. Try again later.",
-    "two_factor_conflict": "Connect an app or a passkey first."
+    "two_factor_conflict": "Connect an app or a passkey first.",
+    "unsubscribe_failed": "The mailing list did not accept the request. Try again later or unsubscribe on the sender's site.",
+    "archive_too_large": "The attachments are too large, or too many, to put in one archive. Download the files one by one."
   },
   "folders": {
     "inbox": "Inbox",
@@ -559,7 +561,34 @@
     "labels": "Labels",
     "purge": "Delete forever",
     "showAsIs": "Show as it is",
-    "showDark": "Back to dark"
+    "showDark": "Back to dark",
+    "headers": {
+      "title": "All headers",
+      "menu": "Show all headers",
+      "none": "This message has no headers."
+    },
+    "downloadSource": "Download message",
+    "print": "Print",
+    "downloadAll": "Download all attachments",
+    "unsubscribe": {
+      "title": "Unsubscribe from the mailing list",
+      "hint": "This is a mailing list. The sender lets you unsubscribe from it.",
+      "button": "Unsubscribe",
+      "openPage": "Open the unsubscribe page",
+      "confirmTitle": "Unsubscribe from this mailing list?",
+      "confirmSite": "We will tell {{target}} that you unsubscribe. The message stays where it is.",
+      "confirmMail": "We will send a short message in your name to {{target}} asking to remove you. It will appear in Sent.",
+      "confirm": "Unsubscribe",
+      "doneToast": "The request to unsubscribe was sent",
+      "done": "The request to unsubscribe was sent. New messages may still arrive for a few days."
+    },
+    "printed": {
+      "from": "From",
+      "to": "To",
+      "cc": "Cc",
+      "date": "Date",
+      "attachments": "Attachments"
+    }
   },
   "labels": {
     "menu": "Labels",

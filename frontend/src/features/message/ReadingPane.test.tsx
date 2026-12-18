@@ -74,6 +74,75 @@ function renderPane(
 afterEach(() => vi.unstubAllGlobals());
 
 describe('ReadingPane', () => {
+  it('prints the message as plain text on a page of its own, and puts the screens back afterwards', async () => {
+    mockApi(() =>
+      message({
+        body: '<p>Printed <b>words</b></p><img src="https://tracker.example/x.gif">',
+        attachments: [
+          {
+            partId: '1.2',
+            fileName: 'plan.pdf',
+            contentType: 'application/pdf',
+            size: 10,
+            isMessage: false,
+          },
+        ],
+      }),
+    );
+    const print = vi.fn(() => window.dispatchEvent(new Event('afterprint')));
+    vi.stubGlobal('print', print);
+    renderPane();
+    await screen.findByRole('article');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Ещё' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Печать' }));
+
+    await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(document.querySelector('[data-print-root]')).toBeNull());
+    expect(document.body.classList.contains('printing-message')).toBe(false);
+  });
+
+  it('shows the printable copy only as text while it prints', async () => {
+    mockApi(() =>
+      message({ body: '<p>Printed <b>words</b></p><img src="https://tracker.example/x.gif">' }),
+    );
+    let copy = '';
+    let hasImage = true;
+    vi.stubGlobal(
+      'print',
+      vi.fn(() => {
+        copy = document.querySelector('[data-print-root]')?.textContent ?? '';
+        hasImage = document.querySelector('[data-print-root] img') !== null;
+        window.dispatchEvent(new Event('afterprint'));
+      }),
+    );
+    renderPane();
+    await screen.findByRole('article');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Ещё' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Печать' }));
+
+    await waitFor(() => expect(copy).toContain('Printed words'));
+    expect(copy).toContain('Layouts, second iteration');
+    expect(hasImage).toBe(false);
+  });
+
+  it('lists all the headers from the More menu', async () => {
+    const urls = mockApi(() => message());
+    renderPane();
+    await screen.findByRole('article');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(json({ items: [{ name: 'Received', value: 'from x' }] }))),
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Ещё' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Показать все заголовки' }));
+
+    expect(await screen.findByText('from x')).toBeInTheDocument();
+    expect(urls.some((u) => u.endsWith('/headers'))).toBe(false); // that call went through the new stub
+  });
+
   it('shows the quick reply under the message, told whom it answers, and not in the drafts folder', async () => {
     mockApi(() => message());
     const slot = (m: { id: string; senderName: string }) => (

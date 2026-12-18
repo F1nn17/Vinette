@@ -62,6 +62,19 @@ test.describe('accessibility: the mailbox', () => {
     await expectAccessible(page, 'an open message');
   });
 
+  test('a mailing-list message with the offer to unsubscribe and all its headers', async ({
+    page,
+  }) => {
+    await openMessage(page, 'Weekly news');
+    await expect(page.getByRole('region', { name: 'Отписка от рассылки' })).toBeVisible();
+    await expectAccessible(page, 'a mailing-list message');
+
+    await page.getByRole('button', { name: 'Ещё' }).click();
+    await page.getByRole('button', { name: 'Показать все заголовки' }).click();
+    await expect(page.getByRole('dialog', { name: 'Все заголовки' })).toBeVisible();
+    await expectAccessible(page, 'the headers of a message');
+  });
+
   test('the account menu', async ({ page }) => {
     await page.getByRole('button', { name: /Меню аккаунта/ }).click();
     await expect(page.getByRole('menuitem', { name: 'Настройки' })).toBeVisible();

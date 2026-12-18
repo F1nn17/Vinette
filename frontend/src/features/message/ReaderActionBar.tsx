@@ -4,6 +4,9 @@ import {
   ArrowLeft,
   Flag,
   Eraser,
+  FileDown,
+  FileText,
+  Printer,
   Forward,
   Pencil,
   MailPlus,
@@ -40,6 +43,8 @@ export interface ReaderActionBarProps {
   onEdit?: () => void;
   /** The "Labels" button and the panel it opens (VIN-078); without it the button is not shown. */
   labels?: { open: boolean; onToggle: () => void; menu: ReactNode };
+  /** What the reader can do with the message besides answering it (VIN-216): see every header, take the mail as a file, print it. */
+  tools?: { onHeaders: () => void; onDownloadSource: () => void; onPrint: () => void };
 }
 
 /**
@@ -56,6 +61,7 @@ export function ReaderActionBar({
   onCompose,
   onEdit,
   labels,
+  tools,
 }: ReaderActionBarProps) {
   const { t } = useTranslation();
   const icon = { size: 18, strokeWidth: 1.8, 'aria-hidden': true } as const;
@@ -250,6 +256,28 @@ export function ReaderActionBar({
               onSelect: () => onAction?.('unread'),
               disabled: !onAction,
             },
+            ...(tools
+              ? [
+                  {
+                    key: 'headers',
+                    label: t('reader.headers.menu'),
+                    icon: <FileText {...icon} />,
+                    onSelect: tools.onHeaders,
+                  },
+                  {
+                    key: 'source',
+                    label: t('reader.downloadSource'),
+                    icon: <FileDown {...icon} />,
+                    onSelect: tools.onDownloadSource,
+                  },
+                  {
+                    key: 'print',
+                    label: t('reader.print'),
+                    icon: <Printer {...icon} />,
+                    onSelect: tools.onPrint,
+                  },
+                ]
+              : []),
           ]}
         />
       </div>

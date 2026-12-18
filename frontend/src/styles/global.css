@@ -111,3 +111,16 @@ body {
     scroll-behavior: auto !important;
   }
 }
+
+/* Printing a message (VIN-216): the screens of the application are hidden, only the printable copy of the message (made of text) is on paper. */
+@media print {
+  body.printing-message > *:not([data-print-root]) {
+    display: none !important;
+  }
+}
+
+@media screen {
+  [data-print-root] {
+    display: none;
+  }
+}

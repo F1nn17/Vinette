@@ -138,6 +138,26 @@ public sealed partial class MimeMessageComposer(TimeProvider? timeProvider = nul
         return new ComposedMessage(stream.ToArray(), new OutgoingEnvelope(from.Address, [to.Address]), id);
     }
 
+    public ComposedMessage ComposeUnsubscribe(UnsubscribeRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var from = Address(request.From);
+        var to = Address(new MailAddressInfo(string.Empty, request.To.Address));
+        var mime = new MimeMessage();
+        mime.From.Add(from);
+        mime.To.Add(to);
+        mime.Subject = OneLine(string.IsNullOrWhiteSpace(request.To.Subject) ? "unsubscribe" : request.To.Subject);
+        mime.Date = time.GetUtcNow();
+        var id = MimeUtils.GenerateMessageId(from.Domain);
+        mime.MessageId = id;
+        mime.Body = new TextPart("plain") { Text = string.IsNullOrWhiteSpace(request.To.Body) ? "unsubscribe" : request.To.Body };
+        mime.Prepare(EncodingConstraint.SevenBit);
+
+        using var stream = new MemoryStream();
+        mime.WriteTo(Wire, stream);
+        return new ComposedMessage(stream.ToArray(), new OutgoingEnvelope(from.Address, [to.Address]), id);
+    }
+
     public ReadOnlyMemory<byte> AddHiddenRecipients(ReadOnlyMemory<byte> raw, IReadOnlyList<MailAddressInfo> hidden)
     {
         ArgumentNullException.ThrowIfNull(hidden);

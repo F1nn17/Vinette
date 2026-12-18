@@ -59,3 +59,39 @@ export function verdictOf(message: MessageDetail): SenderVerdict {
     ? message.sender.verdict
     : 'unknown';
 }
+
+export type MessageHeader = components['schemas']['HeaderDto'];
+export type UnsubscribeOffer = components['schemas']['UnsubscribeDto'];
+
+/** The address of the mail as a file (`.eml`): always a download, never shown in the browser. */
+export const messageSourceHref = (id: string) =>
+  `/api/v1/messages/${encodeURIComponent(id)}/source`;
+
+/** The address of all the attachments of a message in one zip: always a download. */
+export const attachmentsArchiveHref = (id: string) =>
+  `/api/v1/messages/${encodeURIComponent(id)}/attachments-archive`;
+
+/** All the header lines of a message, as text; asked for only while the window that shows them is open. */
+export function useMessageHeaders(id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ['message-headers', id],
+    enabled,
+    staleTime: 5 * 60_000,
+    queryFn: ({ signal }) =>
+      apiGet<{ items: MessageHeader[] }>(
+        `/api/v1/messages/${encodeURIComponent(id)}/headers`,
+        signal,
+      ).then((r) => r.items),
+  });
+}
+
+/** Leaves the mailing list the message came from (`POST /messages/{id}/unsubscribe`); the server knows the way, the request carries nothing. */
+export function useUnsubscribe(id: string) {
+  return useMutation({
+    mutationFn: () =>
+      apiRequest<{ method: string }>(
+        'POST',
+        `/api/v1/messages/${encodeURIComponent(id)}/unsubscribe`,
+      ),
+  });
+}

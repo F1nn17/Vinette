@@ -45,6 +45,7 @@ public sealed record InlinePart(string PartId, string ContentId, string ContentT
 /// <param name="References">The Message-IDs of the References header without angle brackets, oldest first.</param>
 /// <param name="ReplyTo">The Reply-To header: where the sender asks answers to go; empty if absent.</param>
 /// <param name="ReceiptTo">The first address of the Disposition-Notification-To header: where the sender asks a read receipt to be sent (RFC 8098); null if the message asks for none.</param>
+/// <param name="Unsubscribe">How the message says its reader can leave the list (<c>List-Unsubscribe</c>); null if it says nothing usable.</param>
 public sealed record ParsedMessage(
     string Subject,
     MailAddressInfo? From,
@@ -61,7 +62,8 @@ public sealed record ParsedMessage(
     string? InReplyTo = null,
     IReadOnlyList<string>? References = null,
     IReadOnlyList<MailAddressInfo>? ReplyTo = null,
-    MailAddressInfo? ReceiptTo = null);
+    MailAddressInfo? ReceiptTo = null,
+    UnsubscribeInfo? Unsubscribe = null);
 
 /// <summary>An attached file with its bytes.</summary>
 /// <param name="Attachment">What the message lists about it: safe name, declared type, size.</param>
@@ -79,4 +81,16 @@ public interface IMessageParser
     /// that <see cref="ParseAsync"/> lists; null if the mail has no such attachment (a body or an inline picture is not one).
     /// </summary>
     Task<AttachmentContent?> ExtractAttachmentAsync(Stream source, string partId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The header lines of the mail in <paramref name="source"/> as text, in their order, for the reader to look at (only the headers are read, at
+    /// most <see cref="MaxHeaders"/> of them, each value cut at <see cref="MaxHeaderChars"/>); a mail that cannot be read has none.
+    /// </summary>
+    Task<IReadOnlyList<MessageHeader>> ReadHeadersAsync(Stream source, CancellationToken cancellationToken);
+
+    /// <summary>The most header lines <see cref="ReadHeadersAsync"/> returns.</summary>
+    public const int MaxHeaders = 300;
+
+    /// <summary>The most characters of one header value <see cref="ReadHeadersAsync"/> returns.</summary>
+    public const int MaxHeaderChars = 4000;
 }
