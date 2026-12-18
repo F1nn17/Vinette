@@ -180,6 +180,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SearchMessages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/messages/{id}": {
         parameters: {
             query?: never;
@@ -1506,6 +1522,16 @@ export interface components {
             type?: string;
             folder: string;
         };
+        SavedSearchDto: {
+            id: string;
+            name: string;
+            query: string;
+        };
+        SavedSearchInput: {
+            id: null | string;
+            name: null | string;
+            query: null | string;
+        };
         ScheduledDto: {
             id: string;
             /** Format: date-time */
@@ -1541,6 +1567,15 @@ export interface components {
         ScheduleResponse: {
             item: components["schemas"]["ScheduledDto"];
             draftRemoved: boolean;
+        };
+        SearchResponse: {
+            items: components["schemas"]["MessageListItemDto"][];
+            next: null | string;
+            /** Format: int32 */
+            total: number | string;
+            truncated: boolean;
+            /** Format: int32 */
+            foldersSearched: number | string;
         };
         SecondFactorCodeBody: {
             code: string;
@@ -1580,6 +1615,7 @@ export interface components {
             trustedImageSenders: string[];
             signatures: components["schemas"]["SignatureDto"][];
             identities: components["schemas"]["IdentityDto"][];
+            savedSearches: components["schemas"]["SavedSearchDto"][];
         };
         SettingsPatch: {
             density: null | string;
@@ -1591,6 +1627,7 @@ export interface components {
             untrustImagesFrom?: null | string;
             signatures?: null | components["schemas"]["SignatureInput"][];
             identities?: null | components["schemas"]["IdentityInput"][];
+            savedSearches?: null | components["schemas"]["SavedSearchInput"][];
         };
         SignatureDto: {
             id: string;
@@ -2173,6 +2210,53 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SearchMessages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

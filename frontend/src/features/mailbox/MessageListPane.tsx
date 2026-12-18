@@ -2,10 +2,20 @@ import { RefreshCw, Search } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router';
+import { describeApiError } from '@/shared/api/describe-error';
+import { useToast } from '@/shared/toast';
 import { dateGroupKey, dateGroupLabel, groupByDate } from '@/shared/lib';
 import { cn } from '@/shared/lib';
 import { Avatar, Button, Chip, IconButton, SearchField } from '@/shared/ui';
 import { MessageLabelsMenu, labelPath, useLabelMessages } from '@/features/labels';
+import {
+  LazySaveSearchDialog,
+  LazySearchDialog,
+  SearchViewBar,
+  searchPath,
+  useSaveSearches,
+  useSearchResults,
+} from '@/features/search';
 import { useListDensity, useSettings, useUpdateSettings } from '@/features/settings';
 import { useFolders, useMessages, type ListFilter, type MessageItem } from './api';
 import { folderOfId, useMessageBatch, type BatchAction } from './batch';
@@ -57,6 +67,8 @@ export interface MessageListPaneProps {
   folderSlug: string;
   /** The list is not of a folder but of the messages that have this label, from all folders (VIN-078). */
   labelName?: string;
+  /** The list is the result of a search across folders (VIN-217): `id` of the saved search or `new`, `query` its parameters. */
+  searchView?: { id: string; query: string };
   /** The open message, if any; its row is highlighted. */
   messageId?: string;
   /** The signed-in address: its initials are the account button of the mobile header. */
@@ -73,16 +85,28 @@ export interface MessageListPaneProps {
 export function MessageListPane({
   folderSlug: slug,
   labelName,
+  searchView,
   messageId,
   address,
   onOpenLabels,
 }: MessageListPaneProps) {
   const { t, i18n } = useTranslation();
   const [params, setParams] = useSearchParams();
-  const labelMode = labelName !== undefined;
+  // A list of a label or of a search is not of one folder: it is one page of messages from all of them.
+  const labelMode = labelName !== undefined || searchView !== undefined;
+  const settingsSearches = useSettings().data?.savedSearches;
+  const savedSearch =
+    searchView === undefined ? undefined : settingsSearches?.find((x) => x.id === searchView.id);
+  const [searchOpen2, setSearchOpen2] = useState<'edit' | 'save' | null>(null);
+  const saveSearches = useSaveSearches();
+  const toast = useToast();
   // The list of a label has no filters: it is one page of what has the label, from all folders.
   const filter = labelMode ? 'all' : filterOf(params.get('filter'));
-  const basePath = labelMode ? labelPath(labelName) : `/mail/${encodeURIComponent(slug)}`;
+  const basePath = searchView
+    ? searchPath(searchView.id)
+    : labelName !== undefined
+      ? labelPath(labelName)
+      : `/mail/${encodeURIComponent(slug)}`;
   const online = useOnline();
   const connectionLost = useConnectionLost();
   const { layout } = useShell();
@@ -98,7 +122,7 @@ export function MessageListPane({
   const emptying = useEmptyFolder();
   // The selection belongs to one folder and filter: another list starts with nothing selected.
   const listKey = labelMode
-    ? `@label|${labelName}`
+    ? `${searchView ? '@search' : '@label'}|${searchView?.query ?? labelName}`
     : `${slug}|${params.get('filter') ?? ''}|${searchBox.query}`;
   const [selectionState, setSelectionState] = useState<{
     key: string;
@@ -121,7 +145,12 @@ export function MessageListPane({
     searchBox.query,
   );
   const labelMessages = useLabelMessages(labelName, !compact, !settings.isPending);
-  const messages = labelMode ? labelMessages : folderMessages;
+  const searchMessages = useSearchResults(searchView?.query, !settings.isPending);
+  const messages = searchView
+    ? searchMessages
+    : labelName !== undefined
+      ? labelMessages
+      : folderMessages;
 
   const items = messages.data?.pages.flatMap((p) => p.items) ?? [];
   const unread = folder && !labelMode ? Number(folder.unread) : 0;
@@ -229,13 +258,15 @@ export function MessageListPane({
     help: () => setHelpOpen(true),
   });
   const showRecipient = !labelMode && (folder?.role === 'sent' || folder?.role === 'drafts');
-  const title = labelMode
-    ? labelName
-    : folder
-      ? folderLabel(folder, t)
-      : slug === 'inbox'
-        ? t('folders.inbox')
-        : '';
+  const title = searchView
+    ? (savedSearch?.name ?? t('search.results'))
+    : labelMode
+      ? labelName
+      : folder
+        ? folderLabel(folder, t)
+        : slug === 'inbox'
+          ? t('folders.inbox')
+          : '';
   useDocumentTitle(title);
   const error =
     folders.isError && !labelMode ? folders.error : messages.isError ? messages.error : null;
@@ -387,6 +418,52 @@ export function MessageListPane({
             ))}
           </div>
         )}
+        {searchView && !selecting && (
+          <SearchViewBar
+            found={Number(searchMessages.data?.pages[0]?.total ?? 0)}
+            folders={Number(searchMessages.data?.pages[0]?.foldersSearched ?? 0)}
+            truncated={searchMessages.data?.pages[0]?.truncated ?? false}
+            saved={savedSearch !== undefined}
+            onEdit={() => setSearchOpen2('edit')}
+            onSave={() => setSearchOpen2('save')}
+            onRemove={() => {
+              const rest = (settingsSearches ?? []).filter((x) => x.id !== searchView.id);
+              saveSearches.mutate(rest, {
+                onSuccess: () => void navigate('/mail/inbox'),
+                onError: (error) =>
+                  toast.show({ tone: 'error', message: describeApiError(error, t) }),
+              });
+            }}
+          />
+        )}
+        {searchView && (
+          <>
+            <LazySearchDialog
+              open={searchOpen2 === 'edit'}
+              onClose={() => setSearchOpen2(null)}
+              initialQuery={savedSearch?.query ?? searchView.query}
+            />
+            <LazySaveSearchDialog
+              open={searchOpen2 === 'save'}
+              onClose={() => setSearchOpen2(null)}
+              saving={saveSearches.isPending}
+              onSave={(name) =>
+                saveSearches.mutate(
+                  [...(settingsSearches ?? []), { id: null, name, query: searchView.query }],
+                  {
+                    onSuccess: (saved) => {
+                      setSearchOpen2(null);
+                      const made = saved.savedSearches.find((x) => x.name === name);
+                      if (made) void navigate(searchPath(made.id), { replace: true });
+                    },
+                    onError: (error) =>
+                      toast.show({ tone: 'error', message: describeApiError(error, t) }),
+                  },
+                )
+              }
+            />
+          </>
+        )}
       </header>
 
       {(!online || connectionLost) && <OfflineBanner />}
@@ -409,7 +486,7 @@ export function MessageListPane({
           (searching ? (
             <ListNoResults query={searchBox.query} onClear={searchBox.clear} />
           ) : (
-            <ListEmpty label={labelMode} />
+            <ListEmpty label={labelMode} search={searchView !== undefined} />
           ))}
 
         {items.length > 0 && (

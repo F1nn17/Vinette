@@ -641,6 +641,56 @@
         }
       }
     },
+    "/api/v1/search": {
+      "get": {
+        "tags": [
+          "Mail"
+        ],
+        "operationId": "SearchMessages",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/messages/{id}": {
       "get": {
         "tags": [
@@ -6969,6 +7019,53 @@
           }
         }
       },
+      "SavedSearchDto": {
+        "required": [
+          "id",
+          "name",
+          "query"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "query": {
+            "type": "string"
+          }
+        }
+      },
+      "SavedSearchInput": {
+        "required": [
+          "id",
+          "name",
+          "query"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "query": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "ScheduledDto": {
         "required": [
           "id",
@@ -7164,6 +7261,49 @@
           }
         }
       },
+      "SearchResponse": {
+        "required": [
+          "items",
+          "next",
+          "total",
+          "truncated",
+          "foldersSearched"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MessageListItemDto"
+            }
+          },
+          "next": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "total": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "foldersSearched": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "SecondFactorCodeBody": {
         "required": [
           "code"
@@ -7337,7 +7477,8 @@
           "labelColors",
           "trustedImageSenders",
           "signatures",
-          "identities"
+          "identities",
+          "savedSearches"
         ],
         "type": "object",
         "properties": {
@@ -7372,6 +7513,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/IdentityDto"
+            }
+          },
+          "savedSearches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SavedSearchDto"
             }
           }
         }
@@ -7433,6 +7580,15 @@
             ],
             "items": {
               "$ref": "#/components/schemas/IdentityInput"
+            }
+          },
+          "savedSearches": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/SavedSearchInput"
             }
           }
         }

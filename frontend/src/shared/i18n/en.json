@@ -847,5 +847,39 @@
       "rules": "Copies of some mail are sent to {{addresses}} by your rules. The rules go on after a password change.",
       "rulesLink": "See the rules"
     }
+  },
+  "search": {
+    "title": "Advanced search",
+    "sidebar": "Searches",
+    "advanced": "Advanced search",
+    "words": "Words",
+    "in": "Look for the words in",
+    "where": {
+      "all": "Everywhere",
+      "from": "In the sender",
+      "subject": "In the subject",
+      "body": "In the message text"
+    },
+    "from": "From",
+    "folder": "In which folder",
+    "everywhere": "All folders except trash and spam",
+    "since": "From date",
+    "before": "Until date",
+    "minSize": "Size from, MB",
+    "maxSize": "Size up to, MB",
+    "attachment": "Only with attachments",
+    "unread": "Only unread",
+    "flagged": "Only flagged",
+    "submit": "Search",
+    "results": "Search results",
+    "summary": "Messages found: {{found}}. Folders searched: {{folders}}.",
+    "truncated": "There are too many messages, the newest are shown. Narrow the search to find what you need.",
+    "edit": "Change search",
+    "save": "Save search",
+    "remove": "Delete search",
+    "saveTitle": "Save search",
+    "name": "Name",
+    "saveSubmit": "Save",
+    "empty": "Nothing matches these conditions. Change the search."
   }
 }

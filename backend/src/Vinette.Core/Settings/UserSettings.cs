@@ -21,6 +21,12 @@ public sealed record Signature(string Id, string Name, string Text);
 /// <param name="Name">The name shown with the address ("Anna Smith"); may be empty.</param>
 public sealed record Identity(string Address, string Name);
 
+/// <summary>A search kept under a name (VIN-217): it shows in the sidebar like a folder and is looked for again each time it is opened.</summary>
+/// <param name="Id">Opaque id (assigned by the server).</param>
+/// <param name="Name">The name in the sidebar.</param>
+/// <param name="Query">The parameters of <c>GET /api/v1/search</c> as a query string (<c>q=invoice&amp;attachment=true</c>), without the leading question mark.</param>
+public sealed record SavedSearch(string Id, string Name, string Query);
+
 /// <summary>
 /// What a user chose in the interface and what does not belong in the mailbox itself: list density, language, colors of
 /// labels. One document per mailbox. New settings are added as new properties with a default, so documents written by an
@@ -51,6 +57,12 @@ public sealed record UserSettings
 
     /// <summary>The most addresses «From» a user can add.</summary>
     public const int MaxIdentities = 10;
+
+    /// <summary>The most searches a user can keep.</summary>
+    public const int MaxSavedSearches = 30;
+
+    /// <summary>The longest name of a saved search.</summary>
+    public const int MaxSavedSearchNameLength = 60;
 
     /// <summary>The longest name shown with an address «From», in UTF-16 units.</summary>
     public const int MaxIdentityNameLength = 100;
@@ -84,6 +96,9 @@ public sealed record UserSettings
 
     /// <summary>The addresses the user may send from besides the mailbox itself, in the order they are listed.</summary>
     public IReadOnlyList<Identity> Identities { get; init; } = [];
+
+    /// <summary>The searches the user kept, in the order of the sidebar.</summary>
+    public IReadOnlyList<SavedSearch> SavedSearches { get; init; } = [];
 
     /// <summary>The chosen color of a label (a key of <see cref="LabelPalette"/>), or null if it has none; the name is compared without regard to case.</summary>
     public string? ColorOf(string label) =>
@@ -207,6 +222,18 @@ public sealed record UserSettings
         else if (Identities.Select(i => i.Address).Distinct(StringComparer.OrdinalIgnoreCase).Count() != Identities.Count)
         {
             problem = "The same sender address is listed twice.";
+        }
+        else if (SavedSearches.Count > MaxSavedSearches)
+        {
+            problem = $"At most {MaxSavedSearches} searches can be kept.";
+        }
+        else if (SavedSearches.Any(s => s.Id.Length is 0 or > 64 || s.Name.Trim().Length is 0 || s.Name.Length > MaxSavedSearchNameLength || s.Name.Any(char.IsControl) || s.Query.Length is 0 or > 1000 || s.Query.Any(char.IsControl)))
+        {
+            problem = $"A saved search needs a name of 1 to {MaxSavedSearchNameLength} characters and a query of 1 to 1000 characters, without control characters.";
+        }
+        else if (SavedSearches.Select(s => s.Id).Distinct(StringComparer.Ordinal).Count() != SavedSearches.Count || SavedSearches.Select(s => s.Name.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() != SavedSearches.Count)
+        {
+            problem = "Two saved searches have the same id or name.";
         }
         else if (DefaultSignatureId is { } chosen && !Signatures.Any(g => g.Id == chosen))
         {

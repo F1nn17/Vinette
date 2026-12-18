@@ -28,6 +28,18 @@ public sealed record IdentityDto(string Address, string Name);
 /// <param name="Name">The name shown with it.</param>
 public sealed record IdentityInput(string? Address, string? Name);
 
+/// <summary>A saved search as the client sees it.</summary>
+/// <param name="Id">The id.</param>
+/// <param name="Name">The name in the sidebar.</param>
+/// <param name="Query">The parameters of <c>GET /api/v1/search</c> as a query string.</param>
+public sealed record SavedSearchDto(string Id, string Name, string Query);
+
+/// <summary>A saved search to keep.</summary>
+/// <param name="Id">The id of one that exists (it keeps it); absent for a new one.</param>
+/// <param name="Name">The name in the sidebar.</param>
+/// <param name="Query">The parameters of the search; they must be a search the server accepts.</param>
+public sealed record SavedSearchInput(string? Id, string? Name, string? Query);
+
 /// <summary>What the user has chosen in the interface.</summary>
 /// <param name="Density"><c>comfortable</c> (a row has the preview) or <c>compact</c> (without it).</param>
 /// <param name="Language">The interface language ("ru", "en"); absent follows the browser.</param>
@@ -35,7 +47,8 @@ public sealed record IdentityInput(string? Address, string? Name);
 /// <param name="TrustedImageSenders">The sender addresses (lower case) whose pictures from the web are shown without asking, when the sender check says "verified".</param>
 /// <param name="Signatures">The signatures, in the order they are listed.</param>
 /// <param name="Identities">The addresses «From» the user added besides the mailbox itself.</param>
-public sealed record SettingsDto(string Density, string? Language, IReadOnlyDictionary<string, string> LabelColors, IReadOnlyList<string> TrustedImageSenders, IReadOnlyList<SignatureDto> Signatures, IReadOnlyList<IdentityDto> Identities);
+/// <param name="SavedSearches">The searches kept under a name, in the order of the sidebar.</param>
+public sealed record SettingsDto(string Density, string? Language, IReadOnlyDictionary<string, string> LabelColors, IReadOnlyList<string> TrustedImageSenders, IReadOnlyList<SignatureDto> Signatures, IReadOnlyList<IdentityDto> Identities, IReadOnlyList<SavedSearchDto> SavedSearches);
 
 /// <summary>A change of settings: only the members that are present are changed.</summary>
 /// <param name="Density"><c>comfortable</c> or <c>compact</c>.</param>
@@ -44,6 +57,7 @@ public sealed record SettingsDto(string Density, string? Language, IReadOnlyDict
 /// <param name="TrustImagesFrom">An address to add to the senders whose pictures are shown without asking.</param>
 /// <param name="UntrustImagesFrom">An address to remove from them.</param>
 /// <param name="Signatures">Replaces all signatures (send the whole list, the ones to keep with their ids); the one marked <c>default</c> becomes the default, none marked means no default.</param>
+/// <param name="SavedSearches">Replaces all saved searches (the whole list; the ones to keep with their ids); each query must be accepted by <c>GET /search</c>, else 400.</param>
 /// <param name="Identities">Replaces all addresses «From» (the whole list); each must be on the domain of the mailbox or an allowed one, else 400 <c>identity_not_allowed</c>.</param>
 public sealed record SettingsPatch(
     string? Density,
@@ -52,7 +66,8 @@ public sealed record SettingsPatch(
     string? TrustImagesFrom = null,
     string? UntrustImagesFrom = null,
     List<SignatureInput>? Signatures = null,
-    List<IdentityInput>? Identities = null);
+    List<IdentityInput>? Identities = null,
+    List<SavedSearchInput>? SavedSearches = null);
 
 public static class SettingsEndpoints
 {
@@ -127,6 +142,20 @@ public static class SettingsEndpoints
             }
         }
 
+        List<SavedSearchInput>? searches = patch.SavedSearches;
+        if (searches is not null)
+        {
+            foreach (var input in searches)
+            {
+                var text = (input.Query ?? string.Empty).TrimStart('?');
+                if (text.Length is 0 or > Vinette.Api.Mail.SearchEndpoints.MaxQueryLength
+                    || !Vinette.Api.Mail.SearchEndpoints.TryParse(Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(text).ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal), out _, out _))
+                {
+                    return Bad(text.Length == 0 ? "A saved search needs a query." : "The query of a saved search is not a search the application accepts.");
+                }
+            }
+        }
+
         try
         {
             var saved = await store.UpdateAsync(
@@ -149,6 +178,11 @@ public static class SettingsEndpoints
                         changed = changed with { Identities = identities };
                     }
 
+                    if (searches is not null)
+                    {
+                        changed = WithSavedSearches(changed, searches);
+                    }
+
                     if (patch.UntrustImagesFrom is not null)
                     {
                         changed = changed.WithImageSender(patch.UntrustImagesFrom, trusted: false);
@@ -166,6 +200,7 @@ public static class SettingsEndpoints
             if (patch.UntrustImagesFrom is not null) { fields.Add("untrustImagesFrom"); }
             if (patch.Signatures is not null) { fields.Add("signatures"); }
             if (patch.Identities is not null) { fields.Add("identities"); }
+            if (patch.SavedSearches is not null) { fields.Add("savedSearches"); }
 
             audit.Record(new Vinette.Api.Audit.AuditEvent("settings.change", "succeeded", user.Identity!.Name, http.Connection.RemoteIpAddress?.ToString(), new Dictionary<string, string> { ["fields"] = string.Join(',', fields) }));
             return Results.Ok(ToDto(saved));
@@ -196,6 +231,21 @@ public static class SettingsEndpoints
         return current with { Signatures = list, DefaultSignatureId = defaultId };
     }
 
+    /// <summary>The settings with the saved searches replaced: those that exist keep their ids, new ones get one.</summary>
+    private static UserSettings WithSavedSearches(UserSettings current, List<SavedSearchInput> inputs)
+    {
+        var known = current.SavedSearches.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
+        var used = new HashSet<string>(StringComparer.Ordinal);
+        var list = new List<SavedSearch>(inputs.Count);
+        foreach (var input in inputs)
+        {
+            var id = input.Id is { } given && known.Contains(given) && used.Add(given) ? given : NewId(used);
+            list.Add(new SavedSearch(id, (input.Name ?? string.Empty).Trim(), (input.Query ?? string.Empty).TrimStart('?')));
+        }
+
+        return current with { SavedSearches = list };
+    }
+
     private static string NewId(HashSet<string> used)
     {
         string id;
@@ -213,7 +263,8 @@ public static class SettingsEndpoints
         settings.LabelColors,
         settings.TrustedImageSenders,
         [.. settings.Signatures.Select(g => new SignatureDto(g.Id, g.Name, g.Text, g.Id == settings.DefaultSignatureId))],
-        [.. settings.Identities.Select(i => new IdentityDto(i.Address, i.Name))]);
+        [.. settings.Identities.Select(i => new IdentityDto(i.Address, i.Name))],
+        [.. settings.SavedSearches.Select(s => new SavedSearchDto(s.Id, s.Name, s.Query))]);
 
     private static IResult Bad(string title) =>
         Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: title, extensions: new Dictionary<string, object?> { ["code"] = ErrorCodes.BadRequest });
