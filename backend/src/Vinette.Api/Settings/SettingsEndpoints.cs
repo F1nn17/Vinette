@@ -48,7 +48,8 @@ public sealed record SavedSearchInput(string? Id, string? Name, string? Query);
 /// <param name="Signatures">The signatures, in the order they are listed.</param>
 /// <param name="Identities">The addresses «From» the user added besides the mailbox itself.</param>
 /// <param name="SavedSearches">The searches kept under a name, in the order of the sidebar.</param>
-public sealed record SettingsDto(string Density, string? Language, IReadOnlyDictionary<string, string> LabelColors, IReadOnlyList<string> TrustedImageSenders, IReadOnlyList<SignatureDto> Signatures, IReadOnlyList<IdentityDto> Identities, IReadOnlyList<SavedSearchDto> SavedSearches);
+/// <param name="GroupConversations">The list shows one row per conversation (VIN-215).</param>
+public sealed record SettingsDto(string Density, string? Language, IReadOnlyDictionary<string, string> LabelColors, IReadOnlyList<string> TrustedImageSenders, IReadOnlyList<SignatureDto> Signatures, IReadOnlyList<IdentityDto> Identities, IReadOnlyList<SavedSearchDto> SavedSearches, bool GroupConversations);
 
 /// <summary>A change of settings: only the members that are present are changed.</summary>
 /// <param name="Density"><c>comfortable</c> or <c>compact</c>.</param>
@@ -59,6 +60,7 @@ public sealed record SettingsDto(string Density, string? Language, IReadOnlyDict
 /// <param name="Signatures">Replaces all signatures (send the whole list, the ones to keep with their ids); the one marked <c>default</c> becomes the default, none marked means no default.</param>
 /// <param name="SavedSearches">Replaces all saved searches (the whole list; the ones to keep with their ids); each query must be accepted by <c>GET /search</c>, else 400.</param>
 /// <param name="Identities">Replaces all addresses «From» (the whole list); each must be on the domain of the mailbox or an allowed one, else 400 <c>identity_not_allowed</c>.</param>
+/// <param name="GroupConversations">Turns the list by conversations on or off.</param>
 public sealed record SettingsPatch(
     string? Density,
     string? Language,
@@ -67,7 +69,8 @@ public sealed record SettingsPatch(
     string? UntrustImagesFrom = null,
     List<SignatureInput>? Signatures = null,
     List<IdentityInput>? Identities = null,
-    List<SavedSearchInput>? SavedSearches = null);
+    List<SavedSearchInput>? SavedSearches = null,
+    bool? GroupConversations = null);
 
 public static class SettingsEndpoints
 {
@@ -165,6 +168,7 @@ public static class SettingsEndpoints
                     var changed = current with
                     {
                         Density = density ?? current.Density,
+                        GroupConversations = patch.GroupConversations ?? current.GroupConversations,
                         Language = patch.Language is null ? current.Language : patch.Language.Length == 0 ? null : patch.Language,
                         LabelColors = patch.LabelColors is null ? current.LabelColors : new Dictionary<string, string>(patch.LabelColors),
                     };
@@ -195,6 +199,7 @@ public static class SettingsEndpoints
             var fields = new List<string>();
             if (patch.Density is not null) { fields.Add("density"); }
             if (patch.Language is not null) { fields.Add("language"); }
+            if (patch.GroupConversations is not null) { fields.Add("groupConversations"); }
             if (patch.LabelColors is not null) { fields.Add("labelColors"); }
             if (patch.TrustImagesFrom is not null) { fields.Add("trustImagesFrom"); }
             if (patch.UntrustImagesFrom is not null) { fields.Add("untrustImagesFrom"); }
@@ -264,7 +269,8 @@ public static class SettingsEndpoints
         settings.TrustedImageSenders,
         [.. settings.Signatures.Select(g => new SignatureDto(g.Id, g.Name, g.Text, g.Id == settings.DefaultSignatureId))],
         [.. settings.Identities.Select(i => new IdentityDto(i.Address, i.Name))],
-        [.. settings.SavedSearches.Select(s => new SavedSearchDto(s.Id, s.Name, s.Query))]);
+        [.. settings.SavedSearches.Select(s => new SavedSearchDto(s.Id, s.Name, s.Query))],
+        settings.GroupConversations);
 
     private static IResult Bad(string title) =>
         Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: title, extensions: new Dictionary<string, object?> { ["code"] = ErrorCodes.BadRequest });

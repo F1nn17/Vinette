@@ -20,6 +20,7 @@ import { HeadersDialog } from './HeadersDialog';
 import { ImageTrust } from './ImageTrust';
 import { PrintView } from './PrintView';
 import { UnsubscribeNotice } from './UnsubscribeNotice';
+import { ConversationStrip } from '@/features/conversations';
 import { ReceiptRequest } from './ReceiptRequest';
 import { MessageFrame } from './MessageFrame';
 import { ReaderActionBar, type ComposeFrom, type ReaderAction } from './ReaderActionBar';
@@ -191,6 +192,8 @@ function Header({ message, address, imagesAsked, imagesLoading, onShowImages }: 
       <ReceiptRequest message={message} />
 
       <UnsubscribeNotice message={message} />
+
+      <ConversationStrip messageId={message.id} address={address} />
 
       {blocked > 0 && (
         <div className="flex flex-wrap items-center gap-3 rounded-md bg-bg px-4 py-3 text-secondary text-text-2">

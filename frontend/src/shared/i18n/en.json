@@ -356,6 +356,12 @@
         "two_factor_conflict": "Connect an app or a passkey first: recovery codes stand in for them.",
         "two_factor_unavailable": "The sign-in settings could not be changed right now, and nothing changed. Try again later."
       }
+    },
+    "conversations": {
+      "title": "Conversations",
+      "off": "By message",
+      "on": "By conversation",
+      "hint": "By conversation: messages of one exchange in a folder's list are one row, and actions apply to all of them. A conversation is made of the messages already loaded in the list."
     }
   },
   "account": {
@@ -881,5 +887,16 @@
     "name": "Name",
     "saveSubmit": "Save",
     "empty": "Nothing matches these conditions. Change the search."
+  },
+  "conversation": {
+    "title": "Conversation",
+    "summary_one": "Conversation: {{count}} message",
+    "summary_other": "Conversation: {{count}} messages",
+    "more": "and more",
+    "you": "You",
+    "listHeading": "List",
+    "byConversation": "By conversation",
+    "messages_one": "{{count}} message in the conversation",
+    "messages_other": "{{count}} messages in the conversation"
   }
 }

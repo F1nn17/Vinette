@@ -691,6 +691,76 @@
         }
       }
     },
+    "/api/v1/messages/{id}/conversation": {
+      "get": {
+        "tags": [
+          "Mail"
+        ],
+        "operationId": "GetConversation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/messages/{id}": {
       "get": {
         "tags": [
@@ -4886,7 +4956,8 @@
               "hasAttachments",
               "labels",
               "size",
-              "preview"
+              "preview",
+              "threadKey"
             ],
             "type": "object",
             "properties": {
@@ -4963,6 +5034,9 @@
                 "format": "int64"
               },
               "preview": {
+                "type": "string"
+              },
+              "threadKey": {
                 "type": "string"
               }
             }
@@ -5372,6 +5446,24 @@
               "string"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "ConversationResponse": {
+        "required": [
+          "items",
+          "truncated"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MessageListItemDto"
+            }
+          },
+          "truncated": {
+            "type": "boolean"
           }
         }
       },
@@ -6593,7 +6685,8 @@
           "hasAttachments",
           "labels",
           "size",
-          "preview"
+          "preview",
+          "threadKey"
         ],
         "type": "object",
         "properties": {
@@ -6653,6 +6746,9 @@
             "format": "int64"
           },
           "preview": {
+            "type": "string"
+          },
+          "threadKey": {
             "type": "string"
           }
         }
@@ -7478,7 +7574,8 @@
           "trustedImageSenders",
           "signatures",
           "identities",
-          "savedSearches"
+          "savedSearches",
+          "groupConversations"
         ],
         "type": "object",
         "properties": {
@@ -7520,6 +7617,9 @@
             "items": {
               "$ref": "#/components/schemas/SavedSearchDto"
             }
+          },
+          "groupConversations": {
+            "type": "boolean"
           }
         }
       },
@@ -7590,6 +7690,12 @@
             "items": {
               "$ref": "#/components/schemas/SavedSearchInput"
             }
+          },
+          "groupConversations": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },

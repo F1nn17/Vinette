@@ -85,6 +85,22 @@ public sealed class SettingsApiTests : IDisposable
     }
 
     [Fact]
+    public async Task The_List_By_Conversations_Is_Off_Until_Turned_On_And_Stays_On_Without_Being_Mentioned()
+    {
+        var (client, session) = await SignInAsync("alice@vinette.test");
+
+        var (_, first) = await GetAsync(client, session);
+        var (_, on) = await PatchAsync(client, session, new { groupConversations = true });
+        var (_, other) = await PatchAsync(client, session, new { density = "compact" });
+        var (_, off) = await PatchAsync(client, session, new { groupConversations = false });
+
+        Assert.False(first.GetProperty("groupConversations").GetBoolean());
+        Assert.True(on.GetProperty("groupConversations").GetBoolean());
+        Assert.True(other.GetProperty("groupConversations").GetBoolean());
+        Assert.False(off.GetProperty("groupConversations").GetBoolean());
+    }
+
+    [Fact]
     public async Task A_Change_Is_Saved_Returned_And_Seen_By_The_Next_Sign_In()
     {
         var (client, session) = await SignInAsync("alice@vinette.test");

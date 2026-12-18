@@ -39,6 +39,17 @@ Hello.
   return Promise.resolve();
 }
 
+/** Puts a mail written out in full (with its own headers) into a folder of a mailbox of the dev mail server. */
+export function saveMail(user: string, folder: string, message: string): void {
+  execFileSync(
+    'docker',
+    ['exec', '-i', mailContainer(), 'doveadm', 'save', '-u', user, '-m', folder],
+    {
+      input: message,
+    },
+  );
+}
+
 export interface Item {
   id: string;
   subject: string;

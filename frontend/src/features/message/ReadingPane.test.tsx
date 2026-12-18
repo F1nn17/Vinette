@@ -211,9 +211,9 @@ describe('ReadingPane', () => {
     expect(
       await screen.findByRole('heading', { name: 'Layouts, second iteration' }),
     ).toBeInTheDocument();
-    expect(urls.filter((url) => url.includes('/messages/'))).toEqual([
-      '/api/v1/messages/SU5CT1g.1.7',
-    ]);
+    expect(
+      urls.filter((url) => url.includes('/messages/') && !url.includes('/conversation')),
+    ).toEqual(['/api/v1/messages/SU5CT1g.1.7']);
     expect(screen.getByText('Anna Smirnova')).toBeInTheDocument();
     expect(screen.getByText('anna@studio.example')).toBeInTheDocument();
     expect(screen.getByText('Кому: вы <user@example.com>')).toBeInTheDocument();
@@ -591,7 +591,12 @@ describe('ReadingPane', () => {
         ).toContain('data:image/png'),
       );
       expect(
-        urls.filter((u) => u.includes('/messages/SU5CT1g.1.7') && !u.includes('/flags')),
+        urls.filter(
+          (u) =>
+            u.includes('/messages/SU5CT1g.1.7') &&
+            !u.includes('/flags') &&
+            !u.includes('/conversation'),
+        ),
       ).toEqual(['/api/v1/messages/SU5CT1g.1.7', '/api/v1/messages/SU5CT1g.1.7?images=true']);
       expect(screen.queryByText(/Внешние изображения скрыты/u)).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Показать' })).not.toBeInTheDocument();
@@ -955,7 +960,12 @@ describe('ReadingPane', () => {
         ).toContain('the beginning and the rest'),
       );
       expect(
-        urls.filter((u) => u.includes('/messages/SU5CT1g.1.7') && !u.includes('/flags')),
+        urls.filter(
+          (u) =>
+            u.includes('/messages/SU5CT1g.1.7') &&
+            !u.includes('/flags') &&
+            !u.includes('/conversation'),
+        ),
       ).toEqual(['/api/v1/messages/SU5CT1g.1.7', '/api/v1/messages/SU5CT1g.1.7?full=true']);
       expect(
         screen.queryByText('Письмо очень длинное: показано только его начало.'),

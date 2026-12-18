@@ -1212,7 +1212,7 @@ internal sealed class ImapMailSession(ImapClient client, bool previewExtension =
 
     private const MessageSummaryItems SummaryItems =
         MessageSummaryItems.UniqueId | MessageSummaryItems.Envelope | MessageSummaryItems.Flags | MessageSummaryItems.InternalDate
-        | MessageSummaryItems.BodyStructure | MessageSummaryItems.Size;
+        | MessageSummaryItems.BodyStructure | MessageSummaryItems.Size | MessageSummaryItems.References;
 
     private async Task<int> CountUpToAsync(IMailFolder folder, uint uid, bool newestFirst, CancellationToken cancellationToken)
     {
@@ -1253,7 +1253,84 @@ internal sealed class ImapMailSession(ImapClient client, bool previewExtension =
             message.Attachments.Any(),
             Labels(message),
             message.Size ?? 0,
-            PreviewText.Normalize(message.PreviewText));
+            PreviewText.Normalize(message.PreviewText),
+            ThreadKeyOf(message.References?.FirstOrDefault(), envelope?.InReplyTo, envelope?.MessageId));
+    }
+
+    /// <summary>The conversation of a message: the root of its <c>References</c>, else what it answers, else itself.</summary>
+    internal static string ThreadKeyOf(string? firstReference, string? inReplyTo, string? messageId)
+    {
+        var key = new[] { firstReference, inReplyTo, messageId }.Select(k => k?.Trim().Trim('<', '>').Trim()).FirstOrDefault(k => !string.IsNullOrEmpty(k)) ?? string.Empty;
+        return key.Length > 200 ? key[..200] : key;
+    }
+
+    /// <summary>The search that finds the messages of a conversation: those that name its root in <c>References</c> or <c>In-Reply-To</c>, or are the root.</summary>
+    internal static SearchQuery ConversationQuery(IEnumerable<string> keys) =>
+        keys.Where(k => k.Length > 0)
+            .Select(k => SearchQuery.HeaderContains("References", k).Or(SearchQuery.HeaderContains("In-Reply-To", k)).Or(SearchQuery.HeaderContains("Message-ID", k)))
+            .Aggregate((a, b) => a.Or(b));
+
+    public async Task<MessageSearchResult> GetConversationAsync(MessageId id, CancellationToken cancellationToken)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var (own, uidValidity) = await OpenAsync(id.Folder, cancellationToken).ConfigureAwait(false);
+        if (id.UidValidity != uidValidity)
+        {
+            throw new UidValidityChangedException(id.Folder, id.UidValidity, uidValidity);
+        }
+
+        var summaries = await own.FetchAsync([new UniqueId(id.Uid)], SummaryItems, cancellationToken).ConfigureAwait(false);
+        var self = summaries.FirstOrDefault() ?? throw new MailMessageNotFoundException("The message is not in the folder.");
+        var selfItem = ToSummary(id.Folder, uidValidity, self);
+        var keys = new[] { selfItem.ThreadKey, self.Envelope?.MessageId?.Trim('<', '>') ?? string.Empty }.Where(k => k.Length > 0).Distinct(StringComparer.Ordinal).ToList();
+        if (keys.Count == 0)
+        {
+            return new MessageSearchResult([selfItem], 1, false); // nothing to link it by: a conversation of one
+        }
+
+        var search = ConversationQuery(keys);
+        var known = (await GetFoldersAsync(cancellationToken).ConfigureAwait(false)).Where(f => f.CanContainMessages && f.Role is not (FolderRole.Trash or FolderRole.Junk)).ToList();
+        var truncated = known.Count > MessageSearchRequest.MaxFolders;
+        var found = new Dictionary<MessageId, MessageListItem> { [selfItem.Id] = selfItem };
+        var searched = 0;
+        foreach (var info in known.Take(MessageSearchRequest.MaxFolders))
+        {
+            if (clock.Elapsed > MessageSearchRequest.Budget)
+            {
+                truncated = true;
+                break;
+            }
+
+            try
+            {
+                var (folder, validity) = await OpenAsync(info.Path, cancellationToken).ConfigureAwait(false);
+                var uids = (await folder.SearchAsync(search, cancellationToken).ConfigureAwait(false)).Select(u => u.Id).OrderDescending().ToList();
+                searched++;
+                if (uids.Count > MessageSearchRequest.PerFolderCandidates)
+                {
+                    truncated = true;
+                    uids = uids.GetRange(0, MessageSearchRequest.PerFolderCandidates);
+                }
+
+                if (uids.Count == 0)
+                {
+                    continue;
+                }
+
+                var fetched = await folder.FetchAsync([.. uids.Select(u => new UniqueId(u))], SummaryItems, cancellationToken).ConfigureAwait(false);
+                foreach (var item in fetched.Select(m => ToSummary(info.Path, validity, m)).Where(i => i.ThreadKey == selfItem.ThreadKey || i.Id == selfItem.Id))
+                {
+                    found[item.Id] = item;
+                }
+            }
+            catch (FolderNotFoundException)
+            {
+                truncated = true;
+            }
+        }
+
+        var ordered = found.Values.OrderBy(i => i.Date).ThenBy(i => i.Id.Folder, StringComparer.Ordinal).ThenBy(i => i.Id.Uid).ToList();
+        return new MessageSearchResult(ordered.Take(MessageSearchRequest.MaxLimit).ToList(), searched, truncated || ordered.Count > MessageSearchRequest.MaxLimit);
     }
 
     private static MailAddressInfo ToAddress(MimeKit.MailboxAddress mailbox) => new(mailbox.Name ?? string.Empty, mailbox.Address);
