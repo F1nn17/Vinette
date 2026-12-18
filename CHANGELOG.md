@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Connecting an authenticator app (Settings, second step of sign-in) now shows a QR code to point the app's camera at; the key in letters and the link stay for typing in. The code is drawn in the browser and saved nowhere.
+
 ### Changed
 - Reading a message: the body now fills the width of the reading area and is taller, the attachments come above the body instead of below it, and the quick reply is narrower with a two-line field.
 - In the dark theme a message is shown dark too (the page of the message is inverted, pictures stay as they are). Where a message becomes hard to read, "Show as it is" above it returns the light page for that message.
@@ -24,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Users can change the password of their mailbox in Settings (`PasswordChange:Enabled`, off by default; not in the sign-in-through-the-organization mode). Vinette asks a small service of the administrator over https (`PasswordChange:Url`, `PasswordChange:Secret`) to make the change, because where passwords live (a file, SQL, LDAP) is the administrator's choice; samples in `docs/password-change.md`, decision in ADR-0022. The old password is asked again (a wrong one counts like at sign-in), then every other session of the mailbox ends, scheduled messages go back to Drafts and this browser stays signed in with the new password. `auth.password_change` is recorded in the audit log without passwords.
 - `Branding:Headline` (Helm `branding.headline`): the big heading on the dark panel of the sign-in screen can be set by the organization, like the line under it (`Branding:Tagline`). Empty keeps the built-in text.
 - Addresses «From»: in Settings a user can add other addresses to send from (a shared address of the team, an alias) with the name shown beside each. The editor's "From" row offers them, an answer to a message that was written to such an address comes from it, and a draft or a scheduled message keeps the choice. The server accepts only the mailbox itself and saved addresses on the domain of the mailbox or on `Identities:AllowedDomains` (else 400 `identity_not_allowed`); whether the mail server lets the mailbox send as that address stays its decision (Postfix `smtpd_sender_login_maps`). API: `identities` in `/settings`, `fromAddress` in send, draft and schedule.
+
 
 ### Changed
 - The hint of the second step in Settings now says that it protects signing in to Vinette and that mail programs connected to the mail directly do not ask for it. The administrator guide, the pilot checklist and the threat model explain how to close that gap (close the ports, separate passwords for mail programs, or accept it), tell how to check that Postfix refuses a foreign sender, and the Helm guide lists the ports (ManageSieve 4190, CardDAV, password service) to add to `networkPolicy.extraPorts` when egress is restricted.
@@ -51,6 +55,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Releases now carry a CycloneDX SBOM next to the SPDX one (both signed and attached to the image), the arm64 image is scanned for vulnerabilities as well as the amd64 one, and a separate job verifies the published image and archive from outside after every release. `scripts/verify-release.sh VERSION` does the same checks (signature, SBOMs, provenance, archive checksum and signature) for an administrator.
 - `Session:MaxSessionsPerMailbox` (off by default): limits how many sessions one mailbox may have at the same time. A sign-in past the limit ends the sessions used least recently, closes their mail connections and is recorded in the audit log as `session.evicted`.
 - Audit log (`Audit:Enabled`, `Audit:Path`): a separate record of who signed in (password or SSO, with refusals and throttling), signed out, sent or scheduled a message, cancelled a scheduled one, deleted a message for good and changed which settings. It goes to the application log under the category `Vinette.Audit` and, with `Audit:Path`, to one JSON line per event in a file per day that a log shipper can read. Passwords, tokens, subjects, message text, recipient addresses and setting values are never recorded. See `docs/adr/0020-audit-log.md`.
+
 
 ### Changed
 - "Sign out everywhere" now puts the messages that wait to be sent later back among the drafts (nothing goes out afterwards in the name of the mailbox, nothing is lost); one that is being sent at that moment cannot be taken back and goes. The audit event `auth.logout_all` carries `scheduledReturned`.
@@ -135,6 +140,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `GET /api/v1/health/live` (the process runs) and `GET /api/v1/health/ready` (Redis answers when it is used, and the data directories can be written; otherwise `503` without details) for an orchestrator. The chart uses them as probes. `GET /api/v1/health` stays.
 - README: what Vinette can do and where its limits are.
 
+
 ### Changed
 - `make test-integration` runs the two projects that have integration tests and fails when no test ran (it used to ignore that).
 
@@ -152,6 +158,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - "Sign out on all devices" in the account menu (`POST /api/v1/auth/logout-all`).
 - The message header shows the address in full, the sender badge names the verified domain ("Sender verified: example.com"), a display name that looks like another address is flagged, and a message with a `Reply-To` shows where your answer will go, in the header and in the quick reply (with a warning when it is another domain). The opened message API returns `replyTo`.
 - `Imap:MaxConnectionAge` (default 15 minutes, `0` turns it off).
+
 
 ### Changed
 - A reply goes to the `Reply-To` address when the message has one.
@@ -260,6 +267,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Attachments can be uploaded for a message that is being written: `POST /api/v1/attachments` (one file, `multipart/form-data`, read as it arrives), `GET /api/v1/attachments` (waiting files and the limits) and `DELETE /api/v1/attachments/{id}` (also cancels a finished upload). Limits per mailbox: 20 MB per file, 25 MB in all, 20 files (`Attachments:MaxFileBytes`, `MaxTotalBytes`, `MaxFiles`); a refused upload leaves nothing behind (`413 attachment_too_large` / `attachments_too_large`, `409 too_many_attachments`). Files wait in `Attachments:Path` (`VINETTE_Attachments__Path`; `/data/attachments` in the Docker image, `/var/lib/vinette/attachments` in the systemd unit) and are removed after `Attachments:Lifetime` (24 h).
 - Drafts: `POST /api/v1/drafts` keeps what is being written in the mailbox's Drafts folder as an ordinary mail flagged as a draft (so other mail programs see it too; no recipient is needed, hidden recipients and the uploaded files are kept) and removes the version it replaces, `GET /api/v1/drafts/{id}` opens one to continue it (its files come back among the uploaded files), `DELETE /api/v1/drafts/{id}` deletes one for good. Only messages of the Drafts folder can be reached this way; a mailbox without a Drafts folder gets `409 no_target_folder` (none is created).
 - Recipient suggestions: `GET /api/v1/recipients/suggestions?q=&limit=` returns the people to offer while a recipient is typed (1 to 20, 8 by default): the people the mailbox has written to and received from, those written to and the recent ones first, found by the beginning of an address, of a name or of a word of a name (Cyrillic works). Only the newest 1000 messages of the Sent folder and of the inbox are read, once per ten minutes, and kept in memory; an answer comes from memory however big the mailbox is.
+
 
 ### Changed
 - The title of the browser tab names the screen ("Inbox — Vinette", the subject of an open message, "Settings — Vinette"), so that tabs, history and screen readers tell screens apart (WCAG 2.4.2). It carries the product name set in `Branding:Name`.

@@ -16,6 +16,7 @@ import {
   Select,
   TextArea,
   TextField,
+  QrCode,
   Toast,
 } from '@/shared/ui';
 import { MessageFrame } from '@/features/message';
@@ -162,6 +163,10 @@ export function DevUiPage() {
         >
           <p className="text-base text-text-2">Escape, the cross and a click outside close it.</p>
         </Dialog>
+      </Section>
+
+      <Section title="QrCode">
+        <QrCode value="https://example.org" label="Example code" />
       </Section>
 
       <Section title="Toast">
