@@ -33,6 +33,14 @@ public interface IMailSession : IAsyncDisposable
     Task<MessageSearchResult> SearchMessagesAsync(MessageSearchRequest request, CancellationToken cancellationToken);
 
     /// <summary>
+    /// The conversation a message belongs to (VIN-215): the messages of all folders (but the trash and spam) that share its
+    /// thread by <c>References</c>, <c>In-Reply-To</c> and <c>Message-ID</c>, oldest first, the message itself included; at most
+    /// <see cref="MessageSearchRequest.MaxLimit"/>, within the same time budget as a search.
+    /// </summary>
+    /// <exception cref="MailMessageNotFoundException">The message is not in the folder.</exception>
+    Task<MessageSearchResult> GetConversationAsync(MessageId id, CancellationToken cancellationToken);
+
+    /// <summary>
     /// The raw mail and the flags of one message. Reading does not mark the message as read. A mail larger than
     /// <see cref="MessageLimits.MaxViewableBytes"/> is not downloaded.
     /// </summary>

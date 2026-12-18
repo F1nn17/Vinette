@@ -95,6 +95,23 @@ export function SettingsScreen() {
           </div>
           <p className="text-secondary text-muted">{t('settings.density.hint')}</p>
         </div>
+        <div role="group" aria-labelledby="settings-conversations" className="flex flex-col gap-2">
+          <p id="settings-conversations" className="text-secondary font-medium text-text-2">
+            {t('settings.conversations.title')}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {[false, true].map((on) => (
+              <Chip
+                key={String(on)}
+                pressed={data.groupConversations === on}
+                onClick={() => update.mutate({ groupConversations: on })}
+              >
+                {t(on ? 'settings.conversations.on' : 'settings.conversations.off')}
+              </Chip>
+            ))}
+          </div>
+          <p className="text-secondary text-muted">{t('settings.conversations.hint')}</p>
+        </div>
         <div role="group" aria-labelledby="settings-theme" className="flex flex-col gap-2">
           <p id="settings-theme" className="text-secondary font-medium text-text-2">
             {t('settings.theme.title')}

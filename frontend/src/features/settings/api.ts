@@ -28,13 +28,20 @@ export function useListDensity(): ListDensity {
 export function useUpdateSettings() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (change: { density?: ListDensity; language?: string }) =>
+    mutationFn: (change: {
+      density?: ListDensity;
+      language?: string;
+      groupConversations?: boolean;
+    }) =>
       apiRequest<Settings>('PATCH', '/api/v1/settings', {
         // Only what is present is changed; an empty language goes back to following the browser.
         body: {
           density: change.density ?? null,
           language: change.language ?? null,
           labelColors: null,
+          ...(change.groupConversations === undefined
+            ? {}
+            : { groupConversations: change.groupConversations }),
         },
       }),
     onMutate: async (change) => {
@@ -45,6 +52,7 @@ export function useUpdateSettings() {
           ...before,
           density: change.density ?? before.density,
           language: change.language === undefined ? before.language : change.language || null,
+          groupConversations: change.groupConversations ?? before.groupConversations,
         });
       }
       return { before };

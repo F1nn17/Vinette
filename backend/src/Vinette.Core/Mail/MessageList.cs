@@ -20,6 +20,7 @@ public sealed record MailAddressInfo(string Name, string Address);
 /// <param name="Labels">The message's own keywords (labels), without the system ones that begin with "$" or "\".</param>
 /// <param name="Size">The size on the server, in bytes.</param>
 /// <param name="Preview">The beginning of the text, one line, at most <see cref="PreviewText.MaxLength"/> characters; empty if there is none or it was not asked for.</param>
+/// <param name="ThreadKey">Names the conversation the message belongs to: the first <c>References</c> entry, else <c>In-Reply-To</c>, else its own <c>Message-ID</c> (VIN-215); empty if the message has none of them. Messages of one conversation share it, in whatever folders they lie.</param>
 public sealed record MessageListItem(
     MessageId Id,
     MailAddressInfo? From,
@@ -33,7 +34,8 @@ public sealed record MessageListItem(
     bool HasAttachments,
     IReadOnlyList<string> Labels,
     long Size,
-    string Preview);
+    string Preview,
+    string ThreadKey = "");
 
 /// <summary>
 /// A position in a message list: the last message the client has, so the next page starts right after it. It names the

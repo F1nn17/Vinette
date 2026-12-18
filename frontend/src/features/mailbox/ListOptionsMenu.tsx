@@ -7,6 +7,9 @@ import type { ListDensity } from '@/features/settings';
 export interface ListOptionsMenuProps {
   density: ListDensity;
   onDensityChange: (density: ListDensity) => void;
+  /** The list shows one row per conversation (VIN-215). */
+  grouped?: boolean;
+  onGroupedChange?: (grouped: boolean) => void;
 }
 
 const DENSITIES: ListDensity[] = ['comfortable', 'compact'];
@@ -15,7 +18,12 @@ const DENSITIES: ListDensity[] = ['comfortable', 'compact'];
  * "List options" (DESIGN.md §5): a button that opens a small panel with the density of the list. The panel closes on
  * Escape, on a click outside it and when the choice is made.
  */
-export function ListOptionsMenu({ density, onDensityChange }: ListOptionsMenuProps) {
+export function ListOptionsMenu({
+  density,
+  onDensityChange,
+  grouped = false,
+  onGroupedChange,
+}: ListOptionsMenuProps) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -71,6 +79,16 @@ export function ListOptionsMenu({ density, onDensityChange }: ListOptionsMenuPro
               </Chip>
             ))}
           </div>
+          {onGroupedChange && (
+            <>
+              <p className="mt-1 text-caps font-semibold tracking-wider text-muted uppercase">
+                {t('conversation.listHeading')}
+              </p>
+              <Chip pressed={grouped} onClick={() => onGroupedChange(!grouped)}>
+                {t('conversation.byConversation')}
+              </Chip>
+            </>
+          )}
         </div>
       )}
     </div>

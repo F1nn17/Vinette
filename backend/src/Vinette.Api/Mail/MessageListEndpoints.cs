@@ -22,6 +22,7 @@ public sealed record AddressDto(string Name, string Address);
 /// <param name="Labels">The message's labels (keywords).</param>
 /// <param name="Size">Size in bytes.</param>
 /// <param name="Preview">The beginning of the text in one line (up to 200 characters); empty if none or <c>preview=false</c> was passed.</param>
+/// <param name="ThreadKey">Messages of one conversation have the same key, in whatever folders they lie; empty if the message cannot be linked to others (VIN-215).</param>
 public sealed record MessageListItemDto(
     string Id,
     AddressDto? From,
@@ -35,7 +36,8 @@ public sealed record MessageListItemDto(
     bool HasAttachments,
     IReadOnlyList<string> Labels,
     long Size,
-    string Preview);
+    string Preview,
+    string ThreadKey);
 
 /// <summary>A page of messages in arrival order.</summary>
 /// <param name="Items">The messages in the requested order.</param>
@@ -164,5 +166,6 @@ public static class MessageListEndpoints
         item.HasAttachments,
         item.Labels,
         item.Size,
-        item.Preview);
+        item.Preview,
+        item.ThreadKey);
 }

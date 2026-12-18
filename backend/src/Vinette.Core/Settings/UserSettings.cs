@@ -76,6 +76,9 @@ public sealed record UserSettings
     /// <summary>The list density.</summary>
     public ListDensity Density { get; init; } = ListDensity.Comfortable;
 
+    /// <summary>Whether the list shows one row per conversation (VIN-215) instead of one per message.</summary>
+    public bool GroupConversations { get; init; }
+
     /// <summary>The interface language ("ru", "en"); null follows the browser.</summary>
     public string? Language { get; init; }
 

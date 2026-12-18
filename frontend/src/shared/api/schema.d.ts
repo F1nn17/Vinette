@@ -196,6 +196,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/messages/{id}/conversation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetConversation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/messages/{id}": {
         parameters: {
             query?: never;
@@ -1080,6 +1096,7 @@ export interface components {
                 /** Format: int64 */
                 size: number | string;
                 preview: string;
+                threadKey: string;
             };
             type?: string;
             folder: string;
@@ -1167,6 +1184,10 @@ export interface components {
             skipped: number | string;
             /** Format: int32 */
             failed: number | string;
+        };
+        ConversationResponse: {
+            items: components["schemas"]["MessageListItemDto"][];
+            truncated: boolean;
         };
         CountersEventDto: {
             /** Format: int32 */
@@ -1443,6 +1464,7 @@ export interface components {
             /** Format: int64 */
             size: number | string;
             preview: string;
+            threadKey: string;
         };
         MessageListResponse: {
             items: components["schemas"]["MessageListItemDto"][];
@@ -1616,6 +1638,7 @@ export interface components {
             signatures: components["schemas"]["SignatureDto"][];
             identities: components["schemas"]["IdentityDto"][];
             savedSearches: components["schemas"]["SavedSearchDto"][];
+            groupConversations: boolean;
         };
         SettingsPatch: {
             density: null | string;
@@ -1628,6 +1651,7 @@ export interface components {
             signatures?: null | components["schemas"]["SignatureInput"][];
             identities?: null | components["schemas"]["IdentityInput"][];
             savedSearches?: null | components["schemas"]["SavedSearchInput"][];
+            groupConversations?: null | boolean;
         };
         SignatureDto: {
             id: string;
@@ -2257,6 +2281,64 @@ export interface operations {
             };
             /** @description Unauthorized */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

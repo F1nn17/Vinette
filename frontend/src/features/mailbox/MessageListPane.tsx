@@ -2,6 +2,7 @@ import { RefreshCw, Search } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router';
+import { groupByConversation } from '@/features/conversations/group';
 import { describeApiError } from '@/shared/api/describe-error';
 import { useToast } from '@/shared/toast';
 import { dateGroupKey, dateGroupLabel, groupByDate } from '@/shared/lib';
@@ -152,7 +153,15 @@ export function MessageListPane({
       ? labelMessages
       : folderMessages;
 
-  const items = messages.data?.pages.flatMap((p) => p.items) ?? [];
+  const loaded = messages.data?.pages.flatMap((p) => p.items) ?? [];
+  // By conversations (VIN-215): the messages of one conversation in this folder fold into one row; what is done to the row is done to them all.
+  const grouped =
+    settings.data?.groupConversations === true && !labelMode && !searching
+      ? groupByConversation(loaded)
+      : null;
+  const items = grouped ? grouped.rows : loaded;
+  const expand = (ids: string[]) =>
+    grouped ? ids.flatMap((id) => grouped.members.get(id) ?? [id]) : ids;
   const unread = folder && !labelMode ? Number(folder.unread) : 0;
   const found = searching ? Number(messages.data?.pages[0]?.total ?? 0) : 0;
   const search = params.toString() ? `?${params.toString()}` : '';
@@ -197,11 +206,15 @@ export function MessageListPane({
     // The list shows the result at once (see `useMessageBatch`), so the selection ends now; if the server refuses, the
     // rows come back and so does the selection, and a toast says what happened.
     clearSelection();
-    if (messageId && ids.includes(messageId) && MOVING.includes(action)) {
+    const all = expand(ids);
+    if (messageId && all.includes(messageId) && MOVING.includes(action)) {
       // The open message goes to another folder: the reading pane would show a message that is no longer here.
       void navigate(`${basePath}${search}`);
     }
-    batch.mutate({ ids, action }, { onError: () => apply({ selection: before, capped: false }) });
+    batch.mutate(
+      { ids: all, action },
+      { onError: () => apply({ selection: before, capped: false }) },
+    );
   };
 
   // The keyboard (VIN-077): a place in the list ("current") that j and k move and Enter opens. Without one the open message is it.
@@ -309,7 +322,7 @@ export function MessageListPane({
               // for good: asked first (the trash only)
               onAction={(action) =>
                 action === 'delete'
-                  ? purge.ask(selectedIds, () => afterPurge(selectedIds))
+                  ? purge.ask(expand(selectedIds), () => afterPurge(expand(selectedIds)))
                   : runBatch(action)
               }
               narrow={mobile}
@@ -374,6 +387,8 @@ export function MessageListPane({
                 <ListOptionsMenu
                   density={density}
                   onDensityChange={(next) => updateSettings.mutate({ density: next })}
+                  grouped={settings.data?.groupConversations === true}
+                  onGroupedChange={(next) => updateSettings.mutate({ groupConversations: next })}
                 />
               </>
             )}
@@ -502,7 +517,12 @@ export function MessageListPane({
               <MessageRow
                 message={m}
                 to={`${basePath}/${m.id}${search}`}
-                selected={m.id === messageId}
+                selected={
+                  m.id === messageId ||
+                  (messageId !== undefined &&
+                    grouped?.members.get(m.id)?.includes(messageId) === true)
+                }
+                conversationCount={grouped?.members.get(m.id)?.length}
                 showRecipient={showRecipient}
                 now={now}
                 avatar={mobile}

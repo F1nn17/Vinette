@@ -28,6 +28,8 @@ export interface MessageRowProps {
   selecting?: boolean;
   /** Selects or unselects the row (`toggle`), or selects the range from the last clicked row (`range`); absent: no selection. */
   onSelect?: (how: 'toggle' | 'range') => void;
+  /** The row stands for a conversation of this many messages (VIN-215); shown when more than one. */
+  conversationCount?: number;
 }
 
 /** How long a finger stays on a row to select it (phones). */
@@ -47,6 +49,7 @@ export function MessageRow({
   current = false,
   selecting = false,
   onSelect,
+  conversationCount = 1,
 }: MessageRowProps) {
   const { t, i18n } = useTranslation();
   const press = useRef<{ timer: ReturnType<typeof setTimeout> | null; fired: boolean }>({
@@ -64,6 +67,14 @@ export function MessageRow({
 
   const marks = (
     <>
+      {conversationCount > 1 && (
+        <span className="shrink-0 rounded-pill bg-line px-1.5 text-meta text-text-2">
+          <span aria-hidden="true">{conversationCount}</span>
+          <span className="sr-only">
+            {t('conversation.messages', { count: conversationCount })}
+          </span>
+        </span>
+      )}
       {message.flagged && (
         <Flag
           size={14}
