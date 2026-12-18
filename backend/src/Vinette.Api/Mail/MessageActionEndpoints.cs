@@ -33,6 +33,7 @@ public static class MessageActionEndpoints
     {
         MapMove(api, "/messages/{id}/archive", "ArchiveMessage", FolderRole.Archive);
         MapMove(api, "/messages/{id}/spam", "MarkMessageAsSpam", FolderRole.Junk);
+        MapMove(api, "/messages/{id}/not-spam", "MarkMessageAsNotSpam", FolderRole.Inbox);
         MapMove(api, "/messages/{id}/trash", "TrashMessage", FolderRole.Trash);
         api.MapPost("/messages/{id}/move", MoveAsync)
             .WithName("MoveMessage")

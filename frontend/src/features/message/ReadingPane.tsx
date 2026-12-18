@@ -20,6 +20,9 @@ import { HeadersDialog } from './HeadersDialog';
 import { ImageTrust } from './ImageTrust';
 import { PrintView } from './PrintView';
 import { UnsubscribeNotice } from './UnsubscribeNotice';
+import { useSenderLists } from '@/features/filters';
+import { LazySnoozeDialog } from '@/features/snooze';
+import { useToast } from '@/shared/toast';
 import { ConversationStrip } from '@/features/conversations';
 import { ReceiptRequest } from './ReceiptRequest';
 import { MessageFrame } from './MessageFrame';
@@ -39,6 +42,8 @@ export interface ReadingPaneProps {
   folderRole?: string;
   /** Archives, marks as spam, deletes or marks as unread the open message; the screen decides where to go afterwards. */
   onAction?: (action: ReaderAction) => void;
+  /** The open message was put off or is awaited an answer to (VIN-221); the screen goes back to the list for a put-off one. */
+  onPostponed?: (kind: 'snooze' | 'remind') => void;
   /** Starts an answer or a forward of the open message; the screen decides where the editor opens. */
   onCompose?: (mode: ComposeFrom) => void;
   /** Opens the open draft in the editor (only in the drafts folder). */
@@ -229,6 +234,7 @@ export function ReadingPane({
   onBack,
   folderRole,
   onAction,
+  onPostponed,
   onCompose,
   onEdit,
   quickReply,
@@ -246,6 +252,9 @@ export function ReadingPane({
   const [imagesFor, setImagesFor] = useState<string | null>(null); // the message whose pictures were asked for
   const images = messageId !== undefined && imagesFor === messageId;
   const query = useMessage(messageId, { full, images });
+  const [postponing, setPostponing] = useState<'snooze' | 'remind' | null>(null);
+  const toast = useToast();
+  const senderLists = useSenderLists(query.data?.from?.address);
   const flags = useSetFlags(messageId);
   const markedRead = useRef<string | null>(null);
   const [failedFor, setFailedFor] = useState<string | null>(null); // the message whose flag could not be saved
@@ -312,6 +321,15 @@ export function ReadingPane({
   const message = query.data;
   return (
     <article aria-labelledby="reader-subject" className="flex h-full flex-col">
+      <LazySnoozeDialog
+        open={postponing !== null}
+        mode={postponing ?? 'snooze'}
+        ids={[messageId]}
+        onClose={() => setPostponing(null)}
+        onDone={() => {
+          if (postponing) onPostponed?.(postponing);
+        }}
+      />
       <ReaderActionBar
         onBack={onBack}
         folderRole={folderRole}
@@ -319,6 +337,30 @@ export function ReadingPane({
         onCompose={onCompose}
         onEdit={onEdit}
         flagged={message.flagged}
+        postpone={{
+          onSnooze: () => setPostponing('snooze'),
+          onRemind: folderRole === 'sent' ? () => setPostponing('remind') : undefined,
+        }}
+        senderLists={
+          senderLists.available
+            ? {
+                onBlock: () => {
+                  senderLists.add('block').then(
+                    () => toast.show({ message: t('reader.senderBlocked') }),
+                    (error: unknown) =>
+                      toast.show({ tone: 'error', message: describeApiError(error, t) }),
+                  );
+                },
+                onAllow: () => {
+                  senderLists.add('allow').then(
+                    () => toast.show({ message: t('reader.senderAllowed') }),
+                    (error: unknown) =>
+                      toast.show({ tone: 'error', message: describeApiError(error, t) }),
+                  );
+                },
+              }
+            : undefined
+        }
         tools={{
           onHeaders: () => setHeadersFor(messageId),
           onDownloadSource: () => window.location.assign(messageSourceHref(messageId)),

@@ -2,6 +2,11 @@ import {
   AlertCircle,
   Archive,
   ArrowLeft,
+  Ban,
+  BellRing,
+  Clock,
+  ShieldCheck,
+  UserCheck,
   Flag,
   Eraser,
   FileDown,
@@ -24,7 +29,7 @@ import { MoreMenu } from './MoreMenu';
 export type ComposeFrom = 'reply' | 'replyAll' | 'forward';
 
 /** What the buttons that move or mark the open message ask for. */
-export type ReaderAction = 'archive' | 'spam' | 'trash' | 'unread' | 'delete';
+export type ReaderAction = 'archive' | 'spam' | 'notspam' | 'trash' | 'unread' | 'delete';
 
 export interface ReaderActionBarProps {
   /** The message is marked with a flag. */
@@ -45,6 +50,10 @@ export interface ReaderActionBarProps {
   labels?: { open: boolean; onToggle: () => void; menu: ReactNode };
   /** What the reader can do with the message besides answering it (VIN-216): see every header, take the mail as a file, print it. */
   tools?: { onHeaders: () => void; onDownloadSource: () => void; onPrint: () => void };
+  /** Putting the message off (VIN-221): "Snooze until…" for any message, "Remind me if nobody answers" only for a sent one. */
+  postpone?: { onSnooze: () => void; onRemind?: () => void };
+  /** The sender's lists (VIN-219): always to the spam folder, or never (needs the mail rules); without it the entries are not shown. */
+  senderLists?: { onBlock: () => void; onAllow: () => void };
 }
 
 /**
@@ -62,6 +71,8 @@ export function ReaderActionBar({
   onEdit,
   labels,
   tools,
+  postpone,
+  senderLists,
 }: ReaderActionBarProps) {
   const { t } = useTranslation();
   const icon = { size: 18, strokeWidth: 1.8, 'aria-hidden': true } as const;
@@ -129,6 +140,15 @@ export function ReaderActionBar({
             onClick={() => onAction?.('spam')}
           >
             <AlertCircle {...icon} />
+          </IconButton>
+        )}
+        {folderRole === 'junk' && (
+          <IconButton
+            aria-label={t('reader.notSpam')}
+            disabled={!onAction}
+            onClick={() => onAction?.('notspam')}
+          >
+            <ShieldCheck {...icon} />
           </IconButton>
         )}
         {folderRole !== 'trash' && (
@@ -206,6 +226,18 @@ export function ReaderActionBar({
                   },
                 ]
               : []),
+            ...(folderRole === 'junk'
+              ? [
+                  {
+                    key: 'notspam',
+                    label: t('reader.notSpam'),
+                    icon: <ShieldCheck {...icon} />,
+                    onSelect: () => onAction?.('notspam'),
+                    disabled: !onAction,
+                    phoneOnly: true,
+                  },
+                ]
+              : []),
             ...(folderRole !== 'trash'
               ? [
                   {
@@ -256,6 +288,43 @@ export function ReaderActionBar({
               onSelect: () => onAction?.('unread'),
               disabled: !onAction,
             },
+            ...(postpone && folderRole !== 'drafts'
+              ? [
+                  {
+                    key: 'snooze',
+                    label: t('reader.snooze'),
+                    icon: <Clock {...icon} />,
+                    onSelect: postpone.onSnooze,
+                  },
+                ]
+              : []),
+            ...(postpone?.onRemind
+              ? [
+                  {
+                    key: 'remind',
+                    label: t('reader.remind'),
+                    icon: <BellRing {...icon} />,
+                    onSelect: postpone.onRemind,
+                  },
+                ]
+              : []),
+            ...(senderLists
+              ? [
+                  folderRole === 'junk'
+                    ? {
+                        key: 'allow',
+                        label: t('reader.senderAllow'),
+                        icon: <UserCheck {...icon} />,
+                        onSelect: senderLists.onAllow,
+                      }
+                    : {
+                        key: 'block',
+                        label: t('reader.senderBlock'),
+                        icon: <Ban {...icon} />,
+                        onSelect: senderLists.onBlock,
+                      },
+                ]
+              : []),
             ...(tools
               ? [
                   {

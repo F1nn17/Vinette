@@ -1335,6 +1335,153 @@ internal sealed class ImapMailSession(ImapClient client, bool previewExtension =
 
     private static MailAddressInfo ToAddress(MimeKit.MailboxAddress mailbox) => new(mailbox.Name ?? string.Empty, mailbox.Address);
 
+    public async Task<IReadOnlyList<MessageId>> SnoozeMessagesAsync(IReadOnlyList<MessageId> ids, DateTimeOffset until, CancellationToken cancellationToken)
+    {
+        var (source, present) = await OpenBatchAsync(ids, cancellationToken).ConfigureAwait(false);
+        if (present.Count == 0)
+        {
+            return [];
+        }
+
+        var target = await EnsureSnoozeFolderAsync(cancellationToken).ConfigureAwait(false);
+        var keywords = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { SnoozeNames.WakeKeyword(until) };
+
+        // The keyword goes on first: it travels with the message, so a server that does not say the new UID (no UIDPLUS) cannot lose the time.
+        await source.AddFlagsAsync(present, MessageFlags.None, keywords, silent: true, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            _ = await MoveMessagesAsync([.. present.Select(u => new MessageId(ids[0].Folder, ids[0].UidValidity, u.Id))], target, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            await source.RemoveFlagsAsync(present, MessageFlags.None, keywords, silent: true, CancellationToken.None).ConfigureAwait(false);
+            throw;
+        }
+
+        return [.. present.Select(u => new MessageId(ids[0].Folder, ids[0].UidValidity, u.Id))];
+    }
+
+    private async Task<string> EnsureSnoozeFolderAsync(CancellationToken cancellationToken)
+    {
+        var known = await GetFoldersAsync(cancellationToken).ConfigureAwait(false);
+        return known.FirstOrDefault(f => string.Equals(f.Path, SnoozeNames.Folder, StringComparison.OrdinalIgnoreCase))?.Path
+            ?? await CreateFolderAsync(null, SnoozeNames.Folder, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task SetReminderAsync(MessageId id, DateTimeOffset at, CancellationToken cancellationToken)
+    {
+        var (folder, uidValidity) = await OpenAsync(id.Folder, cancellationToken, FolderAccess.ReadWrite).ConfigureAwait(false);
+        if (id.UidValidity != uidValidity)
+        {
+            throw new UidValidityChangedException(id.Folder, id.UidValidity, uidValidity);
+        }
+
+        var uid = new UniqueId(id.Uid);
+        _ = await FlagsOfAsync(folder, uid, cancellationToken).ConfigureAwait(false) ?? throw new MailMessageNotFoundException("The message is not in the folder.");
+        await folder.AddFlagsAsync(uid, MessageFlags.None, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { SnoozeNames.RemindMark, SnoozeNames.RemindKeyword(at) }, silent: true, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<WakeResult> WakeDueAsync(string ownAddress, string? sentFolder, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var woken = await WakeSnoozedAsync(now, cancellationToken).ConfigureAwait(false);
+        var reminded = sentFolder is null ? 0 : await RemindUnansweredAsync(ownAddress, sentFolder, now, cancellationToken).ConfigureAwait(false);
+        return new WakeResult(woken, reminded);
+    }
+
+    private async Task<int> WakeSnoozedAsync(DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var known = await GetFoldersAsync(cancellationToken).ConfigureAwait(false);
+        if (!known.Any(f => string.Equals(f.Path, SnoozeNames.Folder, StringComparison.OrdinalIgnoreCase)))
+        {
+            return 0; // nothing was ever postponed
+        }
+
+        var (folder, validity) = await OpenAsync(SnoozeNames.Folder, cancellationToken, FolderAccess.ReadWrite).ConfigureAwait(false);
+        var found = await folder.FetchAsync(new UniqueIdRange(UniqueId.MinValue, UniqueId.MaxValue), MessageSummaryItems.UniqueId | MessageSummaryItems.Flags, cancellationToken).ConfigureAwait(false);
+        var due = found
+            .Select(m => (m.UniqueId, Keywords: m.Keywords.Where(k => SnoozeNames.TimeOf(k, SnoozeNames.WakePrefix) is not null).ToList()))
+            .Where(m => m.Keywords.Count > 0 && m.Keywords.Min(k => SnoozeNames.TimeOf(k, SnoozeNames.WakePrefix)!.Value) <= now)
+            .ToList();
+        if (due.Count == 0)
+        {
+            return 0;
+        }
+
+        var ids = due.Select(m => new MessageId(SnoozeNames.Folder, validity, m.UniqueId.Id)).ToList();
+        IReadOnlyList<MovedMessage> moved;
+        try
+        {
+            moved = await MoveMessagesAsync(ids, "INBOX", cancellationToken).ConfigureAwait(false);
+        }
+        catch (MailMessageNotFoundException)
+        {
+            return 0; // another instance was quicker
+        }
+
+        var (inbox, inboxValidity) = await OpenAsync("INBOX", cancellationToken, FolderAccess.ReadWrite).ConfigureAwait(false);
+        var arrived = moved.Where(m => m.To is { } to && to.UidValidity == inboxValidity).Select(m => new UniqueId(m.To!.Value.Uid)).ToList();
+        if (arrived.Count > 0)
+        {
+            // Back as new mail: unread, and the time is no longer on it.
+            await inbox.RemoveFlagsAsync(arrived, MessageFlags.Seen, silent: true, cancellationToken).ConfigureAwait(false);
+            await inbox.RemoveFlagsAsync(arrived, MessageFlags.None, due.SelectMany(m => m.Keywords).ToHashSet(StringComparer.OrdinalIgnoreCase), silent: true, cancellationToken).ConfigureAwait(false);
+        }
+
+        return moved.Count;
+    }
+
+    private async Task<int> RemindUnansweredAsync(string ownAddress, string sentFolder, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var (folder, validity) = await OpenAsync(sentFolder, cancellationToken, FolderAccess.ReadWrite).ConfigureAwait(false);
+        var marked = await folder.SearchAsync(SearchQuery.HasKeyword(SnoozeNames.RemindMark), cancellationToken).ConfigureAwait(false);
+        if (marked.Count == 0)
+        {
+            return 0;
+        }
+
+        var summaries = await folder.FetchAsync(marked, SummaryItems, cancellationToken).ConfigureAwait(false);
+        var reminded = 0;
+        foreach (var summary in summaries)
+        {
+            var times = summary.Keywords.Select(k => SnoozeNames.TimeOf(k, SnoozeNames.RemindPrefix)).Where(t => t is not null).Select(t => t!.Value).ToList();
+            if (times.Count == 0 || times.Min() > now)
+            {
+                continue;
+            }
+
+            var item = ToSummary(sentFolder, validity, summary);
+            var conversation = await GetConversationAsync(item.Id, cancellationToken).ConfigureAwait(false);
+            var answered = conversation.Items.Any(i =>
+                i.Date > item.Date
+                && i.Id != item.Id
+                && !string.Equals(i.From?.Address, ownAddress, StringComparison.OrdinalIgnoreCase)
+                && (item.ThreadKey.Length == 0 || i.ThreadKey == item.ThreadKey));
+
+            // The conversation was looked for in other folders: the sent folder is opened for writing again.
+            (folder, _) = await OpenAsync(sentFolder, cancellationToken, FolderAccess.ReadWrite).ConfigureAwait(false);
+
+            // The time is taken off first: another instance that comes later finds nothing to do, and a failure below does not repeat the reminder.
+            var keywords = summary.Keywords.Where(k => k == SnoozeNames.RemindMark || SnoozeNames.TimeOf(k, SnoozeNames.RemindPrefix) is not null).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            await folder.RemoveFlagsAsync(summary.UniqueId, MessageFlags.None, keywords, silent: true, cancellationToken).ConfigureAwait(false);
+            if (answered)
+            {
+                continue;
+            }
+
+            var copy = await folder.CopyToAsync(summary.UniqueId, client.Inbox, cancellationToken).ConfigureAwait(false);
+            if (copy is { } where)
+            {
+                var (inbox, _) = await OpenAsync("INBOX", cancellationToken, FolderAccess.ReadWrite).ConfigureAwait(false);
+                await inbox.RemoveFlagsAsync(where, MessageFlags.Seen, silent: true, cancellationToken).ConfigureAwait(false);
+                await inbox.AddFlagsAsync(where, MessageFlags.Flagged, silent: true, cancellationToken).ConfigureAwait(false);
+            }
+
+            reminded++;
+        }
+
+        return reminded;
+    }
+
     public async Task<MailQuota?> GetQuotaAsync(CancellationToken cancellationToken)
     {
         if (!client.Capabilities.Contains(ImapCapability.Quota))

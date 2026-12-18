@@ -481,7 +481,8 @@
     "read": "Mark as read",
     "limit": "You can select at most {{max}} messages at a time.",
     "labels": "Labels",
-    "purge": "Delete forever"
+    "purge": "Delete forever",
+    "notSpam": "Not spam"
   },
   "list": {
     "noSender": "No sender",
@@ -594,7 +595,14 @@
       "cc": "Cc",
       "date": "Date",
       "attachments": "Attachments"
-    }
+    },
+    "notSpam": "Not spam",
+    "snooze": "Snooze…",
+    "remind": "Remind me if nobody answers…",
+    "senderBlock": "Always send this sender to spam",
+    "senderAllow": "Never send this sender to spam",
+    "senderBlocked": "Done: mail from this sender will go to Spam. The rule is in Filters.",
+    "senderAllowed": "Done: mail from this sender will arrive in the inbox. The rule is in Filters."
   },
   "labels": {
     "menu": "Labels",
@@ -852,7 +860,9 @@
       "off": "Turn forwarding off",
       "rules": "Copies of some mail are sent to {{addresses}} by your rules. The rules go on after a password change.",
       "rulesLink": "See the rules"
-    }
+    },
+    "senderBlockName": "Always to spam: {{address}}",
+    "senderAllowName": "Never to spam: {{address}}"
   },
   "search": {
     "title": "Advanced search",
@@ -898,5 +908,24 @@
     "byConversation": "By conversation",
     "messages_one": "{{count}} message in the conversation",
     "messages_other": "{{count}} messages in the conversation"
+  },
+  "snooze": {
+    "title": "Snooze until…",
+    "preset": {
+      "later": "Later today",
+      "tomorrow": "Tomorrow morning",
+      "weekend": "This weekend",
+      "nextWeek": "Next week"
+    },
+    "custom": "A time of your own",
+    "past": "That time has already passed.",
+    "submit": "Snooze",
+    "done": "The message will come back to the inbox {{when}}.",
+    "remindTitle": "Remind me if nobody answers",
+    "remindHint": "If nobody answers in that time, a reminder will appear in the inbox: this message, flagged.",
+    "afterDays_one": "In {{count}} day",
+    "afterDays_other": "In {{count}} days",
+    "remindDone_one": "We will remind you if nobody answers in {{count}} day.",
+    "remindDone_other": "We will remind you if nobody answers in {{count}} days."
   }
 }

@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider, type InfiniteData } from '@tanstack/react-query';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { ToastProvider } from '@/shared/toast';
 import { ReadingPane } from './ReadingPane';
 
 const json = (body: unknown, init: ResponseInit = {}) =>
@@ -86,7 +87,9 @@ function mockServer(messages: ReturnType<typeof message>[]): Server {
 function renderPane(queryClient: QueryClient, id: string) {
   const view = render(
     <QueryClientProvider client={queryClient}>
-      <ReadingPane messageId={id} address="user@example.com" />
+      <ToastProvider>
+        <ReadingPane messageId={id} address="user@example.com" />
+      </ToastProvider>
     </QueryClientProvider>,
   );
   return {
@@ -94,7 +97,9 @@ function renderPane(queryClient: QueryClient, id: string) {
     open: (next: string) =>
       view.rerender(
         <QueryClientProvider client={queryClient}>
-          <ReadingPane messageId={next} address="user@example.com" />
+          <ToastProvider>
+            <ReadingPane messageId={next} address="user@example.com" />
+          </ToastProvider>
         </QueryClientProvider>,
       ),
   };

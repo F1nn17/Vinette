@@ -6,7 +6,7 @@ namespace Vinette.Api.Mail;
 
 /// <summary>One action on several messages.</summary>
 /// <param name="Ids">The messages, 1 to 100, all of one folder (identifiers from the list).</param>
-/// <param name="Action"><c>archive</c>, <c>spam</c>, <c>trash</c>, <c>move</c> (with <c>to</c>), <c>read</c>, <c>unread</c>, <c>flag</c>, <c>unflag</c> or <c>delete</c> (for good; only for messages in the trash, otherwise 409 <c>not_in_trash</c>).</param>
+/// <param name="Action"><c>archive</c>, <c>spam</c>, <c>notspam</c> (back to the inbox), <c>trash</c>, <c>move</c> (with <c>to</c>), <c>read</c>, <c>unread</c>, <c>flag</c>, <c>unflag</c> or <c>delete</c> (for good; only for messages in the trash, otherwise 409 <c>not_in_trash</c>).</param>
 /// <param name="To">For <c>move</c>: the folder's <c>path</c>.</param>
 public sealed record MessageBatchRequest(IReadOnlyList<string>? Ids, string? Action, string? To);
 
@@ -31,6 +31,7 @@ public static class MessageBatchEndpoints
     {
         ["archive"] = FolderRole.Archive,
         ["spam"] = FolderRole.Junk,
+        ["notspam"] = FolderRole.Inbox,
         ["trash"] = FolderRole.Trash,
     };
 
@@ -127,7 +128,7 @@ public static class MessageBatchEndpoints
 
         if (!RoleActions.TryGetValue(action, out var role))
         {
-            return Problem(StatusCodes.Status400BadRequest, "action must be archive, spam, trash, move, read, unread, flag, unflag or delete.", ErrorCodes.BadRequest);
+            return Problem(StatusCodes.Status400BadRequest, "action must be archive, spam, notspam, trash, move, read, unread, flag, unflag or delete.", ErrorCodes.BadRequest);
         }
 
         var (folder, result) = await gateway.ExecuteAsync(
