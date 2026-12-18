@@ -26,9 +26,13 @@ function Offer({ message }: { message: MessageDetail }) {
 
   const confirm = () =>
     unsubscribe.mutate(undefined, {
-      onSuccess: () => {
+      onSuccess: (result) => {
         setAsking(false);
-        toast.show({ message: t('reader.unsubscribe.doneToast') });
+        // A copy in "Sent" that could not be kept is said, as for any message that is sent.
+        const noCopy = result.copy === 'failed' || result.copy === 'no_sent_folder';
+        toast.show({
+          message: t(noCopy ? 'reader.unsubscribe.doneNoCopy' : 'reader.unsubscribe.doneToast'),
+        });
       },
     });
 

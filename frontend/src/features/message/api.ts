@@ -89,7 +89,7 @@ export function useMessageHeaders(id: string, enabled: boolean) {
 export function useUnsubscribe(id: string) {
   return useMutation({
     mutationFn: () =>
-      apiRequest<{ method: string }>(
+      apiRequest<{ method: string; copy?: string | null }>(
         'POST',
         `/api/v1/messages/${encodeURIComponent(id)}/unsubscribe`,
       ),

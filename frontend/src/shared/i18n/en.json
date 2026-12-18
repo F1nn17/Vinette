@@ -473,7 +473,8 @@
     "two_factor_unavailable": "The sign-in settings are not available right now. Try again later.",
     "two_factor_conflict": "Connect an app or a passkey first.",
     "unsubscribe_failed": "The mailing list did not accept the request. Try again later or unsubscribe on the sender's site.",
-    "archive_too_large": "The attachments are too large, or too many, to put in one archive. Download the files one by one."
+    "archive_too_large": "The attachments are too large, or too many, to put in one archive. Download the files one by one.",
+    "too_many_snoozed": "Too many messages are postponed. Wait until some of them come back and try again."
   },
   "folders": {
     "inbox": "Inbox",
@@ -610,10 +611,11 @@
       "openPage": "Open the unsubscribe page",
       "confirmTitle": "Unsubscribe from this mailing list?",
       "confirmSite": "We will tell {{target}} that you unsubscribe. The message stays where it is.",
-      "confirmMail": "We will send a short message in your name to {{target}} asking to remove you. It will appear in Sent.",
+      "confirmMail": "We will send a message in your name with the single word “unsubscribe” (in the subject and in the text) to {{target}}. Whatever subject or text the list asked for is not used. The message will appear in Sent.",
       "confirm": "Unsubscribe",
       "doneToast": "The request to unsubscribe was sent",
-      "done": "The request to unsubscribe was sent. New messages may still arrive for a few days."
+      "done": "The request to unsubscribe was sent. New messages may still arrive for a few days.",
+      "doneNoCopy": "The request to unsubscribe was sent, but its copy could not be saved in Sent."
     },
     "printed": {
       "from": "From",

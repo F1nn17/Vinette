@@ -84,7 +84,7 @@ public static partial class SendEndpoints
 
     internal static MailAddressInfo ToInfo(AddressDto a) => new(a.Name ?? string.Empty, a.Address ?? string.Empty);
 
-    private static string CopyName(SentCopyOutcome outcome) => outcome switch
+    internal static string CopyName(SentCopyOutcome outcome) => outcome switch
     {
         SentCopyOutcome.Saved => "saved",
         SentCopyOutcome.NoSentFolder => "no_sent_folder",

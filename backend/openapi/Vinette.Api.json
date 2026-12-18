@@ -8297,6 +8297,12 @@
         "properties": {
           "method": {
             "type": "string"
+          },
+          "copy": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
