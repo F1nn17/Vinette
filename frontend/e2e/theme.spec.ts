@@ -35,7 +35,7 @@ test.describe('theme: the choice', () => {
     await light(page);
   });
 
-  test('a message is on a light page in the dark theme', async ({ page }) => {
+  test('a message is turned dark in the dark theme', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.goto('/mail/inbox');
     await dark(page);
@@ -43,8 +43,7 @@ test.describe('theme: the choice', () => {
     await page.locator('a[href^="/mail/inbox/"]').first().click();
     const frame = page.locator('iframe');
     await expect(frame).toBeVisible();
-    const paper = await frame.evaluate((el) => (el as HTMLIFrameElement).srcdoc);
-    expect(paper).toContain('background:#ffffff');
+    await expect(frame).toHaveCSS('filter', /invert/);
   });
 });
 

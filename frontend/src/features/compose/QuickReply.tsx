@@ -110,13 +110,13 @@ export function QuickReply({
       </label>
       <textarea
         id={fieldId}
-        rows={3}
+        rows={2}
         value={text}
         disabled={busy}
         placeholder={t('quickReply.placeholder', { name: senderName })}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={onKeyDown}
-        className="mt-2 block min-h-20 w-full resize-y bg-transparent text-base leading-normal text-ink placeholder:text-muted focus:outline-2 focus:outline-offset-4 focus:outline-accent"
+        className="mt-2 block min-h-14 w-full resize-y bg-transparent text-base leading-normal text-ink placeholder:text-muted focus:outline-2 focus:outline-offset-4 focus:outline-accent"
       />
       {answerGoesTo.length > 0 && (
         <p

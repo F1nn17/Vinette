@@ -22,6 +22,7 @@ import { MessageFrame } from './MessageFrame';
 import { ReaderActionBar, type ComposeFrom, type ReaderAction } from './ReaderActionBar';
 import { SenderCheckBadge } from './SenderCheckBadge';
 import { useDocumentTitle } from '@/shared/lib/document-title';
+import { useResolvedTheme } from '@/shared/theme';
 
 export interface ReadingPaneProps {
   /** The open message; none shows a hint. */
@@ -212,7 +213,7 @@ function Header({ message, address, imagesAsked, imagesLoading, onShowImages }: 
 
 /**
  * The reading area (DESIGN.md §5): the action bar, then subject, labels, sender, the sender check, the notice about hidden
- * pictures and the body in its sandboxed frame. The attachments follow the body; the quick reply (VIN-103) comes later.
+ * pictures and the body in its sandboxed frame. The attachments come before the body, so they are seen at once; the quick reply (VIN-103) follows it.
  */
 export function ReadingPane({
   messageId,
@@ -229,6 +230,9 @@ export function ReadingPane({
   const { t } = useTranslation();
   const [fullFor, setFullFor] = useState<string | null>(null); // the message whose whole body was asked for
   const full = messageId !== undefined && fullFor === messageId;
+  const dark = useResolvedTheme() === 'dark';
+  const [originalFor, setOriginalFor] = useState<string | null>(null); // the message shown as it was written (dark theme only)
+  const original = messageId !== undefined && originalFor === messageId;
   const [imagesFor, setImagesFor] = useState<string | null>(null); // the message whose pictures were asked for
   const images = messageId !== undefined && imagesFor === messageId;
   const query = useMessage(messageId, { full, images });
@@ -317,7 +321,7 @@ export function ReadingPane({
         </p>
       )}
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex min-h-full w-full max-w-[760px] flex-col gap-5 px-10 py-7 max-md:px-4">
+        <div className="flex min-h-full w-full flex-col gap-5 px-6 py-5 max-md:px-4">
           <Header
             message={message}
             address={address}
@@ -341,7 +345,21 @@ export function ReadingPane({
               )}
             </div>
           )}
-          <div className="flex min-h-[max(20rem,55vh)] flex-1 flex-col">
+          <AttachmentList messageId={message.id} attachments={message.attachments} />
+          <div className="flex min-h-[max(24rem,70vh)] flex-1 flex-col gap-2">
+            {dark && message.bodyFormat !== 'empty' && (
+              <div className="flex justify-end">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="max-md:h-11"
+                  aria-pressed={original}
+                  onClick={() => setOriginalFor(original ? null : messageId)}
+                >
+                  {t(original ? 'reader.showDark' : 'reader.showAsIs')}
+                </Button>
+              </div>
+            )}
             {message.bodyFormat === 'empty' ? (
               <p className="text-muted">{t('reader.emptyBody')}</p>
             ) : (
@@ -349,17 +367,20 @@ export function ReadingPane({
                 title={message.subject || t('list.noSubject')}
                 body={message.body}
                 format={message.bodyFormat === 'text' ? 'text' : 'html'}
+                original={original}
               />
             )}
           </div>
-          <AttachmentList messageId={message.id} attachments={message.attachments} />
-          {folderRole !== 'drafts' &&
-            quickReply?.({
-              id: message.id,
-              senderName: message.from?.name || message.from?.address || '',
-              from: message.from,
-              answerGoesTo: replyTargets(message, address ?? ''),
-            })}
+          {folderRole !== 'drafts' && (
+            <div className="w-full max-w-[640px]">
+              {quickReply?.({
+                id: message.id,
+                senderName: message.from?.name || message.from?.address || '',
+                from: message.from,
+                answerGoesTo: replyTargets(message, address ?? ''),
+              })}
+            </div>
+          )}
         </div>
       </div>
     </article>
