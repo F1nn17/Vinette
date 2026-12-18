@@ -5,7 +5,7 @@ import { ApiError } from '@/shared/api/client';
 import { describeApiError, type Translate } from '@/shared/api/describe-error';
 import { ForwardingNotice } from '@/features/filters/ForwardingNotice';
 import { PasskeyError, createPasskey, passkeysSupported } from '@/shared/lib/webauthn';
-import { Button, Checkbox, Dialog, IconButton, TextField } from '@/shared/ui';
+import { Button, Checkbox, Dialog, IconButton, QrCode, TextField } from '@/shared/ui';
 import {
   useTwoFactor,
   useTwoFactorActions,
@@ -153,6 +153,12 @@ function SetupAuthenticatorDialog({
           <p className="text-base text-text-2">
             {t('settings.twoFactor.authenticator.setupSteps')}
           </p>
+          <div className="flex flex-col items-start gap-2">
+            <QrCode value={setup.uri} label={t('settings.twoFactor.authenticator.qr')} />
+            <p className="text-secondary text-muted">
+              {t('settings.twoFactor.authenticator.qrHint')}
+            </p>
+          </div>
           <div className="flex flex-col gap-1">
             <p className="text-secondary text-muted">{t('settings.twoFactor.authenticator.key')}</p>
             <code

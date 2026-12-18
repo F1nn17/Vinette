@@ -46,6 +46,9 @@ async function connectApp(page: Page): Promise<{ key: string; codes: string[] }>
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Ваш пароль').fill(accounts.alice.password);
   await dialog.getByRole('button', { name: 'Продолжить' }).click();
+  await expect(
+    page.getByRole('img', { name: 'QR-код для приложения-аутентификатора' }),
+  ).toBeVisible();
   const key = (await page.getByTestId('authenticator-key').innerText()).replace(/\s/g, '');
   await dialog.getByLabel('Код из приложения').fill(totp(key));
   await dialog.getByRole('button', { name: 'Включить' }).click();

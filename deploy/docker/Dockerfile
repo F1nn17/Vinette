@@ -11,7 +11,7 @@ COPY frontend/ ./
 RUN pnpm build
 
 # ---- Backend: dotnet sdk; cross-compiles for the target architecture ----
-FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:11.0@sha256:6a14ece77c00a311b43289dd63ba7ae5aec70242374648fb9c32e629a1434f7d AS backend
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:11.0@sha256:2a660309f71c98a08ed4f643fa97af262918c1ceb692121c05b08ad9b5e36e01 AS backend
 ARG TARGETARCH
 WORKDIR /src
 COPY backend/global.json backend/Directory.Build.props backend/Directory.Packages.props backend/Vinette.sln backend/
@@ -30,7 +30,7 @@ COPY --from=frontend /src/frontend/dist /app/wwwroot
 RUN mkdir -p /data/keys /data/settings /data/attachments /data/scheduled /data/tmp
 
 # ---- Runtime base: chiseled (distroless-style), non-root ----
-FROM mcr.microsoft.com/dotnet/aspnet:11.0-resolute-chiseled@sha256:c0ae9f8e4c8d69cee1d66dbed6b0fcc9fbbe460ac20315ea4abd1fc11fc8adf6 AS runtime-base
+FROM mcr.microsoft.com/dotnet/aspnet:11.0-resolute-chiseled@sha256:a6fc620aae47a926d932f1e076c5f0e97028e39ae3619ddffb8bdc7570b163d4 AS runtime-base
 
 # ---- Security patch for the C library (VIN-166) ----
 # Microsoft rebuilds the chiseled image only now and then, so it may carry a libc6 that Ubuntu has already fixed. This stage cuts the newest libc6
