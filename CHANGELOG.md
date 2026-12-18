@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Reading a message: the body now fills the width of the reading area and is taller, the attachments come above the body instead of below it, and the quick reply is narrower with a two-line field.
+- In the dark theme a message is shown dark too (the page of the message is inverted, pictures stay as they are). Where a message becomes hard to read, "Show as it is" above it returns the light page for that message.
+
 ## [0.2.0] - 2026-12-17
 
 ### Added
