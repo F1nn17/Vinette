@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { ToastProvider } from '@/shared/toast';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import userEvent from '@testing-library/user-event';
@@ -58,15 +59,17 @@ function renderPane(
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
-      <ReadingPane
-        messageId={messageId ?? undefined}
-        address={address}
-        onBack={onBack}
-        onCompose={onCompose}
-        quickReply={quickReply}
-        folderRole={folderRole}
-        onEdit={onEdit}
-      />
+      <ToastProvider>
+        <ReadingPane
+          messageId={messageId ?? undefined}
+          address={address}
+          onBack={onBack}
+          onCompose={onCompose}
+          quickReply={quickReply}
+          folderRole={folderRole}
+          onEdit={onEdit}
+        />
+      </ToastProvider>
     </QueryClientProvider>,
   );
 }
@@ -641,7 +644,9 @@ describe('ReadingPane', () => {
         <QueryClientProvider
           client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
         >
-          <ReadingPane messageId="SU5CT1g.1.7" address="user@example.com" />
+          <ToastProvider>
+            <ReadingPane messageId="SU5CT1g.1.7" address="user@example.com" />
+          </ToastProvider>
         </QueryClientProvider>,
       );
       await user.click(await screen.findByRole('button', { name: 'Показать' }));
@@ -651,7 +656,9 @@ describe('ReadingPane', () => {
         <QueryClientProvider
           client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
         >
-          <ReadingPane messageId="SU5CT1g.1.8" address="user@example.com" />
+          <ToastProvider>
+            <ReadingPane messageId="SU5CT1g.1.8" address="user@example.com" />
+          </ToastProvider>
         </QueryClientProvider>,
       );
 
@@ -720,7 +727,9 @@ describe('ReadingPane', () => {
         <QueryClientProvider
           client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
         >
-          <ReadingPane messageId="SU5CT1g.1.7" address="user@example.com" {...props} />
+          <ToastProvider>
+            <ReadingPane messageId="SU5CT1g.1.7" address="user@example.com" {...props} />
+          </ToastProvider>
         </QueryClientProvider>,
       );
     const bar = () => screen.getByRole('toolbar', { name: 'Действия с письмом' });
@@ -1032,7 +1041,9 @@ describe('ReadingPane', () => {
       const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
       const view = render(
         <QueryClientProvider client={client}>
-          <ReadingPane messageId="SU5CT1g.1.7" address="user@example.com" />
+          <ToastProvider>
+            <ReadingPane messageId="SU5CT1g.1.7" address="user@example.com" />
+          </ToastProvider>
         </QueryClientProvider>,
       );
       await user.click(await screen.findByRole('button', { name: 'Показать целиком' }));
@@ -1042,7 +1053,9 @@ describe('ReadingPane', () => {
         <QueryClientProvider
           client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
         >
-          <ReadingPane messageId="SU5CT1g.1.8" address="user@example.com" />
+          <ToastProvider>
+            <ReadingPane messageId="SU5CT1g.1.8" address="user@example.com" />
+          </ToastProvider>
         </QueryClientProvider>,
       );
 

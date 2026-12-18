@@ -130,6 +130,7 @@ api.MapFolders();
 api.MapMessageList();
 api.MapSearch();
 api.MapConversation();
+api.MapSnooze();
 api.MapMessages();
 api.MapMessageActions();
 api.MapLabels();

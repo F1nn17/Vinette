@@ -57,7 +57,7 @@ import { useDocumentTitle } from '@/shared/lib/document-title';
 const FILTERS: ListFilter[] = ['all', 'unread', 'flagged'];
 
 /** The actions that take a message out of the list. */
-const MOVING: BatchAction[] = ['archive', 'spam', 'trash', 'delete'];
+const MOVING: BatchAction[] = ['archive', 'spam', 'notspam', 'trash', 'delete'];
 
 function filterOf(value: string | null): ListFilter {
   return value === 'unread' || value === 'flagged' ? value : 'all';

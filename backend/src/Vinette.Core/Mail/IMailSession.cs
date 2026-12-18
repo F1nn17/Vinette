@@ -41,6 +41,24 @@ public interface IMailSession : IAsyncDisposable
     Task<MessageSearchResult> GetConversationAsync(MessageId id, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Postpones messages (VIN-221): they move to the folder <see cref="SnoozeNames.Folder"/> (made if it is not there) with a keyword that names
+    /// the time they come back. All the messages must be in one folder. Returns what was postponed (a message that is gone is left out).
+    /// </summary>
+    Task<IReadOnlyList<MessageId>> SnoozeMessagesAsync(IReadOnlyList<MessageId> ids, DateTimeOffset until, CancellationToken cancellationToken);
+
+    /// <summary>Marks a sent message: if nobody has answered it by <paramref name="at"/>, <see cref="WakeDueAsync"/> puts a reminder into the inbox.</summary>
+    /// <exception cref="MailMessageNotFoundException">The message is not in the folder.</exception>
+    Task SetReminderAsync(MessageId id, DateTimeOffset at, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Brings back what is due: postponed messages go to the inbox, unread; a sent message that is awaited and unanswered gets a flagged, unread copy in
+    /// the inbox. Everything is kept on the mail server, so it is the same from any instance. Nothing happens without postponed mail.
+    /// </summary>
+    /// <param name="ownAddress">The mailbox's own address: a message from it is not an answer.</param>
+    /// <param name="sentFolder">The sent folder's path, if the mailbox has one; without it reminders are not looked at.</param>
+    Task<WakeResult> WakeDueAsync(string ownAddress, string? sentFolder, DateTimeOffset now, CancellationToken cancellationToken);
+
+    /// <summary>
     /// The raw mail and the flags of one message. Reading does not mark the message as read. A mail larger than
     /// <see cref="MessageLimits.MaxViewableBytes"/> is not downloaded.
     /// </summary>

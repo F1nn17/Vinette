@@ -13,7 +13,7 @@ import { expectRemoval } from '@/features/realtime/echo';
 import { FOLDERS_KEY, type Folder } from './api';
 
 export type BatchAction =
-  'archive' | 'spam' | 'trash' | 'read' | 'unread' | 'flag' | 'unflag' | 'delete'; // for good, from the trash
+  'archive' | 'spam' | 'notspam' | 'trash' | 'read' | 'unread' | 'flag' | 'unflag' | 'delete'; // for good, from the trash
 export type BatchResult = components['schemas']['MessageBatchResultDto'];
 
 type ListPage = components['schemas']['MessageListResponse'];
@@ -23,6 +23,7 @@ type Detail = components['schemas']['MessageDetailDto'];
 const TARGET_ROLE: Partial<Record<BatchAction, string>> = {
   archive: 'archive',
   spam: 'junk',
+  notspam: 'inbox',
   trash: 'trash',
 };
 

@@ -18,6 +18,7 @@ import { useSettings } from '@/features/settings';
 // Not from the barrel of the feature: that would pull the editor (ProseMirror, about 300 KB) into the first load; only the compose screen needs it.
 import { QuickReply } from '@/features/compose/QuickReply';
 import { ReadingPane } from '@/features/message';
+import { useWakeDue } from '@/features/snooze';
 
 /**
  * The mailbox screen: `/mail/:folder` and `/mail/:folder/:messageId`, or, for the messages of a label from all folders,
@@ -50,6 +51,7 @@ export function MailboxPage() {
   const role = folders.data?.find((f) =>
     virtual ? f.path === openFolder : folderSlug(f) === folder,
   )?.role;
+  useWakeDue(); // what was put off and is due comes back to the inbox
   const batch = useMessageBatch();
   const purge = usePurge();
   const [labelsFor, setLabelsFor] = useState<string | null>(null); // the message whose "Labels" panel is open
@@ -112,6 +114,10 @@ export function MailboxPage() {
             onCompose={(mode) => {
               if (messageId !== undefined)
                 void navigate(`/compose?${mode}=${encodeURIComponent(messageId)}`);
+            }}
+            onPostponed={(kind) => {
+              // A message put off leaves this list; one that is only awaited an answer to stays.
+              if (kind === 'snooze') void navigate(toList);
             }}
             onAction={(action) => {
               if (messageId === undefined) return;

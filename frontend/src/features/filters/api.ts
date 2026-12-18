@@ -23,8 +23,9 @@ export const OPERATORS = [
 export const ACTIONS = ['moveTo', 'markRead', 'flag', 'forwardCopy', 'reject', 'discard'] as const;
 
 /** What the mailbox has: the rules, the automatic answer, the forwarding (`GET /filters`). */
-export function useFilters() {
+export function useFilters(enabled = true) {
   return useQuery({
+    enabled,
     queryKey: FILTERS_KEY,
     queryFn: ({ signal }) => apiGet<Filters>('/api/v1/filters', signal),
     retry: false,

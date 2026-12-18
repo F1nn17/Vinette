@@ -51,6 +51,9 @@ public sealed class MailboxWatcherTests
 
         public Task<MessageSearchResult> SearchMessagesAsync(MessageSearchRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<MessageSearchResult> GetConversationAsync(MessageId id, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<MessageId>> SnoozeMessagesAsync(IReadOnlyList<MessageId> ids, DateTimeOffset until, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task SetReminderAsync(MessageId id, DateTimeOffset at, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<WakeResult> WakeDueAsync(string ownAddress, string? sentFolder, DateTimeOffset now, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task<MessageSource> GetMessageAsync(MessageId id, CancellationToken cancellationToken) => throw new NotSupportedException();
 

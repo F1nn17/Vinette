@@ -21,6 +21,7 @@ public static class ErrorCodes
     public const string Conflict = "conflict";
     public const string NoTargetFolder = "no_target_folder";
     public const string NotInTrash = "not_in_trash";
+    public const string NotInSent = "not_in_sent";
     public const string PayloadTooLarge = "payload_too_large";
     public const string AttachmentTooLarge = "attachment_too_large";
     public const string AttachmentsTooLarge = "attachments_too_large";

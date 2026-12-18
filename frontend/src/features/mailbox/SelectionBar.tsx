@@ -1,4 +1,14 @@
-import { AlertCircle, Archive, Eraser, ListChecks, MailOpen, Tag, Trash2, X } from 'lucide-react';
+import {
+  AlertCircle,
+  Archive,
+  Eraser,
+  ListChecks,
+  MailOpen,
+  ShieldCheck,
+  Tag,
+  Trash2,
+  X,
+} from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { IconButton } from '@/shared/ui';
@@ -75,6 +85,11 @@ export function SelectionBar({
         {folderRole !== 'junk' && (
           <IconButton aria-label={t('selection.spam')} onClick={() => onAction('spam')}>
             <AlertCircle size={18} strokeWidth={1.8} aria-hidden />
+          </IconButton>
+        )}
+        {folderRole === 'junk' && (
+          <IconButton aria-label={t('selection.notSpam')} onClick={() => onAction('notspam')}>
+            <ShieldCheck size={18} strokeWidth={1.8} aria-hidden />
           </IconButton>
         )}
         {folderRole !== 'trash' && (

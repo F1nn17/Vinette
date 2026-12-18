@@ -9,8 +9,9 @@ export const FOLDERS_KEY = ['folders'] as const;
 export const QUOTA_KEY = ['quota'] as const;
 
 /** The folders of the mailbox in the order to show them, with their counters. */
-export function useFolders() {
+export function useFolders(enabled = true) {
   return useQuery({
+    enabled,
     queryKey: FOLDERS_KEY,
     queryFn: async ({ signal }) =>
       (await apiGet<components['schemas']['FoldersResponse']>('/api/v1/folders', signal)).folders,
