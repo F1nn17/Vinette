@@ -51,6 +51,8 @@ public sealed record RecurrenceRule(
 /// <param name="Status"><c>CONFIRMED</c>, <c>TENTATIVE</c> or <c>CANCELLED</c> (upper case); <c>CONFIRMED</c> if not said.</param>
 /// <param name="Organizer">The organizer; null if the event names none (an event of one's own).</param>
 /// <param name="Attendees">The attendees, at most <see cref="ICalCodec.MaxAttendees"/>.</param>
+/// <param name="ReminderMinutes">How many minutes before the start the first plain reminder (a <c>VALARM</c> that shows or sounds, set relative to the start) fires; 0 at the start; null if the event has none.</param>
+/// <param name="OtherAlarms">The event has alarms besides that one (e-mail, after the end, at a fixed time, several): they are left as they are when the event is changed.</param>
 public sealed record CalendarEvent(
     string Uid,
     int Sequence,
@@ -68,7 +70,9 @@ public sealed record CalendarEvent(
     DateTimeOffset? RecurrenceId,
     string Status,
     CalendarPerson? Organizer,
-    IReadOnlyList<CalendarPerson> Attendees)
+    IReadOnlyList<CalendarPerson> Attendees,
+    int? ReminderMinutes = null,
+    bool OtherAlarms = false)
 {
     /// <summary>Whether the event is called off.</summary>
     public bool Cancelled => Status == "CANCELLED";
@@ -95,13 +99,20 @@ public sealed record CalendarOccurrence(CalendarEvent Event, DateTimeOffset Star
 /// <param name="AllDay">Whether it is a whole-day event.</param>
 /// <param name="TimeZone">The time zone of the user (an IANA name), used to keep a repeating event at the same local time through the change of summer time; may be null for a single event.</param>
 /// <param name="Repeat"><c>none</c>, <c>daily</c>, <c>weekly</c>, <c>monthly</c>, <c>yearly</c>; or <c>keep</c>: leave the repeat rule of the event as it is (a change of an event with a rule Vinette does not edit).</param>
-public sealed record CalendarEventInput(string Summary, string Description, string Location, DateTimeOffset Start, DateTimeOffset End, bool AllDay, string? TimeZone, string Repeat)
+/// <param name="ReminderMinutes">The reminder: null leaves the alarms of the event as they are (a new event gets none), <see cref="CalendarEventInput.NoReminder"/> takes the plain reminder away, 0 or more fires that many minutes before the start.</param>
+public sealed record CalendarEventInput(string Summary, string Description, string Location, DateTimeOffset Start, DateTimeOffset End, bool AllDay, string? TimeZone, string Repeat, int? ReminderMinutes = null)
 {
     public const int MaxSummary = 500;
 
     public const int MaxDescription = 20_000;
 
     public const int MaxLocation = 500;
+
+    /// <summary>The value of <see cref="ReminderMinutes"/> that takes the plain reminder away.</summary>
+    public const int NoReminder = -1;
+
+    /// <summary>The longest lead of a reminder: four weeks, in minutes.</summary>
+    public const int MaxReminderMinutes = 40_320;
 
     public static readonly IReadOnlyList<string> Repeats = ["none", "daily", "weekly", "monthly", "yearly", "keep"];
 
@@ -127,6 +138,10 @@ public sealed record CalendarEventInput(string Summary, string Description, stri
         else if (!Repeats.Contains(Repeat))
         {
             problem = "repeat must be none, daily, weekly, monthly, yearly or keep.";
+        }
+        else if (ReminderMinutes is < NoReminder or > MaxReminderMinutes)
+        {
+            problem = $"The reminder must be {NoReminder} (none) or 0 to {MaxReminderMinutes} minutes before the start.";
         }
         else if (TimeZone is not null && ICalCodec.FindZone(TimeZone) is null)
         {
