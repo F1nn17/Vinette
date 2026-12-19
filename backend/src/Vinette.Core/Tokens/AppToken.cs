@@ -23,7 +23,7 @@ public enum AppTokenScope
 public sealed record AppTokenWebhook(string Url, byte[] ProtectedSecret, bool IncludeSender, bool IncludeSubject, DateTimeOffset CreatedAt, DateTimeOffset? DisabledAt = null);
 
 /// <summary>
-/// A token for scripts and integrations (VIN-234, ADR-0029). The secret itself is never kept: only <see cref="SecretHash"/> (SHA-256 of a 256-bit random value). To open the
+/// A token for scripts and integrations (VIN-234, ADR-0030). The secret itself is never kept: only <see cref="SecretHash"/> (SHA-256 of a 256-bit random value). To open the
 /// mailbox without a browser the server must hold the password, so the token keeps it encrypted (Data Protection, as a session does), for as long as the token lives.
 /// </summary>
 /// <param name="Id">Identifies the token (8 hex characters; part of the token text, not a secret).</param>

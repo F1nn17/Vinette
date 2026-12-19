@@ -44,7 +44,7 @@ public sealed record WebhookBody(string? Url, bool IncludeSender, bool IncludeSu
 public sealed record WebhookSetResponse(string Secret, TokenDto Item);
 
 /// <summary>
-/// Tokens for scripts and integrations and their webhooks (VIN-234, ADR-0029): <c>/api/v1/tokens</c>. Only a signed-in browser session manages them; a token can never reach these
+/// Tokens for scripts and integrations and their webhooks (VIN-234, ADR-0030): <c>/api/v1/tokens</c>. Only a signed-in browser session manages them; a token can never reach these
 /// (<see cref="AppTokenAuth"/> names what a token may call, and this is not in it).
 /// </summary>
 public static class TokenEndpoints

@@ -3,7 +3,7 @@ using System.ComponentModel.DataAnnotations;
 namespace Vinette.Api.Configuration;
 
 /// <summary>
-/// Bound to the "AppTokens" section: tokens for scripts and integrations (VIN-234, ADR-0029). A token is a long random secret the user makes in the settings; the server keeps
+/// Bound to the "AppTokens" section: tokens for scripts and integrations (VIN-234, ADR-0030). A token is a long random secret the user makes in the settings; the server keeps
 /// only its hash, plus the mailbox password encrypted (Data Protection) so that the token can open the mailbox without a browser session. That stored password is the price of the
 /// feature, which is why it is off by default and not available in the sign-in-through-the-organization mode (there is no password).
 /// </summary>

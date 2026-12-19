@@ -4,7 +4,7 @@ namespace Vinette.Api.Tokens;
 
 public static class TokenServices
 {
-    /// <summary>Tokens for scripts and their webhooks (VIN-234, ADR-0029).</summary>
+    /// <summary>Tokens for scripts and their webhooks (VIN-234, ADR-0030).</summary>
     public static IServiceCollection AddVinetteAppTokens(this IServiceCollection services)
     {
         services.AddSingleton<IAppTokenStore>(sp => ActivatorUtilities.CreateInstance<FileAppTokenStore>(sp));

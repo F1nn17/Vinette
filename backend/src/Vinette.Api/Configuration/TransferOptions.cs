@@ -3,7 +3,7 @@ using System.ComponentModel.DataAnnotations;
 namespace Vinette.Api.Configuration;
 
 /// <summary>
-/// Bound to the "Transfer" section: taking mail out of a folder (<c>.mbox</c>, a zip of <c>.eml</c>) and putting it in (VIN-232, ADR-0029). Every limit is a bound on what one
+/// Bound to the "Transfer" section: taking mail out of a folder (<c>.mbox</c>, a zip of <c>.eml</c>) and putting it in (VIN-232, ADR-0030). Every limit is a bound on what one
 /// request may make the server read, hold or send to the mail server; the uploaded file is kept in the temporary directory (<c>/data/tmp</c> in the image) while it is read.
 /// </summary>
 public sealed class TransferOptions

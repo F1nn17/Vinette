@@ -14,7 +14,7 @@ namespace Vinette.Api.Tokens;
 public sealed record PresentedToken(AppTokenRecord Record, Session Session);
 
 /// <summary>
-/// Tokens for scripts (VIN-234, ADR-0029): making them, recognising them on a request, ending them. A token reads <c>vnt_&lt;mailbox part&gt;_&lt;id&gt;_&lt;secret&gt;</c>: the mailbox part
+/// Tokens for scripts (VIN-234, ADR-0030): making them, recognising them on a request, ending them. A token reads <c>vnt_&lt;mailbox part&gt;_&lt;id&gt;_&lt;secret&gt;</c>: the mailbox part
 /// and the id find the record, the secret (64 hex characters, 256 random bits) is compared by its SHA-256 in constant time. The secret exists in clear only in the answer to its creation.
 /// </summary>
 public sealed class AppTokenService(

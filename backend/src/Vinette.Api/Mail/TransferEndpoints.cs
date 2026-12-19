@@ -18,7 +18,7 @@ namespace Vinette.Api.Mail;
 public sealed record ImportResult(int Imported, int Skipped, int Failed);
 
 /// <summary>
-/// Taking a folder out and putting mail in (VIN-232, ADR-0029): <c>GET /folders/{folder}/export?format=mbox|zip</c> and <c>POST /folders/{folder}/import</c> (the body is the file
+/// Taking a folder out and putting mail in (VIN-232, ADR-0030): <c>GET /folders/{folder}/export?format=mbox|zip</c> and <c>POST /folders/{folder}/import</c> (the body is the file
 /// itself: an <c>.mbox</c> file, one mail (<c>.eml</c>) or a zip of mails). Mail is untrusted content: it is moved as the bytes it is and never parsed as markup, an export is always a
 /// download, an import is bounded in size, in number and in unpacked size, and an upload that is not mail is refused. One import or export per mailbox at a time.
 /// </summary>
