@@ -1,0 +1,36 @@
+From: Olga Boss <olga@example.org>
+To: Alice <alice@vinette.test>
+Date: Mon, 12 Oct 2026 09:00:00 +0200
+Message-ID: <inv1@example.org>
+MIME-Version: 1.0
+Subject: Invitation: Planning
+Content-Type: multipart/alternative; boundary="alt1"
+
+--alt1
+Content-Type: text/plain; charset=utf-8
+
+Olga invites you to Planning.
+
+--alt1
+Content-Type: text/calendar; charset=utf-8; method=REQUEST
+
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Example//Calendar//EN
+METHOD:REQUEST
+BEGIN:VEVENT
+UID:planning-weekly-1
+SEQUENCE:0
+SUMMARY:Planning
+LOCATION:Room 4
+DESCRIPTION:Weekly planning.\nBring your notes.
+DTSTART;TZID=Europe/Berlin:20261020T100000
+DTEND;TZID=Europe/Berlin:20261020T110000
+RRULE:FREQ=WEEKLY;BYDAY=TU;COUNT=5
+ORGANIZER;CN=Olga Boss:mailto:olga@example.org
+ATTENDEE;CN=Alice;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:alice@vinette.test
+ATTENDEE;PARTSTAT=ACCEPTED:mailto:bob@vinette.test
+END:VEVENT
+END:VCALENDAR
+
+--alt1--

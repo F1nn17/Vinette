@@ -1,0 +1,29 @@
+From: Mallory <mallory@evil.example>
+To: Alice <alice@vinette.test>
+Date: Tue, 20 Oct 2026 09:00:00 +0200
+Message-ID: <inv5@evil.example>
+MIME-Version: 1.0
+Subject: Invitation: <script>alert(1)</script>
+Content-Type: text/calendar; charset=utf-8; method=REQUEST
+
+BEGIN:VCALENDAR
+VERSION:2.0
+METHOD:REQUEST
+BEGIN:VEVENT
+UID:hostile-1
+SUMMARY:<img src=x onerror=alert(1)>Meeting
+LOCATION:javascript:alert(1)
+DESCRIPTION:See http://evil.example/track.gif and \n<script>alert(2)</script>
+DTSTART:20261024T080000Z
+DTEND:20261024T090000Z
+ATTACH:http://evil.example/payload.exe
+URL:http://evil.example/join
+ORGANIZER;CN="Boss; PARTSTAT=ACCEPTED":mailto:mallory@evil.example
+ATTENDEE:mailto:alice@vinette.test
+BEGIN:VALARM
+ACTION:PROCEDURE
+ATTACH:file:///usr/bin/evil
+TRIGGER:-PT1M
+END:VALARM
+END:VEVENT
+END:VCALENDAR

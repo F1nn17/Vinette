@@ -33,3 +33,20 @@
 | `19-subject-split-encoded-words.eml` | One UTF-8 character is split between two RFC 2047 encoded words (non-conforming but common); decoders must join bytes before decoding. |
 | `20-many-recipients.eml` | 30 folded To recipients plus Cc; for address list parsing and reply-all. |
 | `21-list-unsubscribe.eml` | List-Unsubscribe (https and mailto) with List-Unsubscribe-Post; two attachments with one name and one with a path in the name: the unsubscribe offer and the zip of attachments (names made unique, no path). |
+
+
+## Письма-приглашения (`invitations/`)
+
+Не входят в `manifest.json` и не загружаются в dev-ящики (`make seed`): нужны тестам приглашений (VIN-224), которые кладут их в ящик сами (`SaveFixtureAsync("invitations/…")`) или читают с диска.
+
+| Файл | Что проверяет |
+| --- | --- |
+| `invitations/request-weekly-berlin.eml` | `METHOD:REQUEST` в `multipart/alternative`: повтор по вторникам (5 раз) в часовом поясе `Europe/Berlin` (10:00 летом и зимой), организатор Olga, приглашена alice (ждёт ответа), bob уже принял. |
+| `invitations/update-request.eml` | Изменение того же события (`SEQUENCE:2`, время в UTC) вложением `invite.ics`; alice значится принявшей. |
+| `invitations/cancel.eml` | `METHOD:CANCEL`, `STATUS:CANCELLED`: отмена, отвечать нельзя, можно убрать из календаря. |
+| `invitations/publish-allday.eml` | Событие на целый день без `METHOD`, вложение `event.ics` типа `application/octet-stream`: «добавить в календарь», ответа не просят. |
+| `invitations/other-organizer.eml` | Письмо от сервиса, организатор — другой адрес: карточка отмечает, что организатор не отправитель; ответ уходит организатору. |
+| `invitations/no-organizer.eml` | `REQUEST` без организатора: отвечать некому. |
+| `invitations/reply.eml` | `METHOD:REPLY`: чужой ответ на приглашение alice; карточка информационная. |
+| `invitations/suspicious-sender.eml` | Приглашение, у которого проверки сервера (`spf=fail`, `dmarc=fail`) не прошли: отвечать нельзя. |
+| `invitations/hostile.eml` | HTML и скрипты в названии, месте и описании, `ATTACH`, `URL`, `VALARM` с `PROCEDURE`, `;` и `PARTSTAT=` внутри `CN`: текст показывается как текст, ничего не загружается и не выполняется. |

@@ -152,7 +152,11 @@ public sealed class CalDavCalendarBook : ICalendarBook
         try
         {
             var text = ICalCodec.WriteInvited(invitation, myAddress, partStat);
-            var (status, _) = await PutAsync(credentials, InvitationName(invitation.Uid), text, ifMatch: null, ifNoneMatch: null, cancellationToken).ConfigureAwait(false);
+
+            // A server keeps one resource per UID: if the meeting is in the calendar already (put there by another program, or by an earlier answer), that one is replaced.
+            var calendar = await CalendarAsync(credentials, cancellationToken).ConfigureAwait(false);
+            var name = (await NamesWithUidAsync(credentials, calendar, invitation.Uid, cancellationToken).ConfigureAwait(false)).FirstOrDefault() ?? InvitationName(invitation.Uid);
+            var (status, _) = await PutAsync(credentials, name, text, ifMatch: null, ifNoneMatch: null, cancellationToken).ConfigureAwait(false);
             return status is HttpStatusCode.PreconditionFailed or HttpStatusCode.NotFound ? InvitationSaved.Failed : InvitationSaved.Saved;
         }
         catch (CalendarUnavailableException)
@@ -174,18 +178,7 @@ public sealed class CalDavCalendarBook : ICalendarBook
 
             // The event may have been made by the same invitation (its name is known) or by another program (found by its UID).
             var names = new HashSet<string>(StringComparer.Ordinal) { InvitationName(uid) };
-            var body = $"""<?xml version="1.0" encoding="utf-8"?><C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><D:getetag/></D:prop><C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:prop-filter name="UID"><C:text-match collation="i;octet">{System.Security.SecurityElement.Escape(uid)}</C:text-match></C:prop-filter></C:comp-filter></C:comp-filter></C:filter></C:calendar-query>""";
-            var found = await dav.SendAsync(credentials, new HttpMethod("REPORT"), calendar, body, depth: "1", cancellationToken: cancellationToken).ConfigureAwait(false);
-            if (found.Status == HttpStatusCode.MultiStatus)
-            {
-                foreach (var response in dav.Responses(found.Body))
-                {
-                    if (DavClient.ResourceName(calendar, response.Href) is { } name)
-                    {
-                        _ = names.Add(name);
-                    }
-                }
-            }
+            names.UnionWith(await NamesWithUidAsync(credentials, calendar, uid, cancellationToken).ConfigureAwait(false));
 
             foreach (var name in names)
             {
@@ -202,6 +195,26 @@ public sealed class CalDavCalendarBook : ICalendarBook
         {
             return false;
         }
+    }
+
+    /// <summary>The resources of the calendar whose event has this UID (the server searches by it).</summary>
+    private async Task<List<string>> NamesWithUidAsync(MailCredentials credentials, Uri calendar, string uid, CancellationToken cancellationToken)
+    {
+        var body = $"""<?xml version="1.0" encoding="utf-8"?><C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><D:getetag/></D:prop><C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:prop-filter name="UID"><C:text-match collation="i;octet">{System.Security.SecurityElement.Escape(uid)}</C:text-match></C:prop-filter></C:comp-filter></C:comp-filter></C:filter></C:calendar-query>""";
+        var found = await dav.SendAsync(credentials, new HttpMethod("REPORT"), calendar, body, depth: "1", cancellationToken: cancellationToken).ConfigureAwait(false);
+        var names = new List<string>();
+        if (found.Status == HttpStatusCode.MultiStatus)
+        {
+            foreach (var response in dav.Responses(found.Body))
+            {
+                if (DavClient.ResourceName(calendar, response.Href) is { } name)
+                {
+                    names.Add(name);
+                }
+            }
+        }
+
+        return names;
     }
 
     /// <summary>The name an invitation is kept under: made from its UID, so that the same meeting always lands in the same place, whatever the UID holds.</summary>
@@ -239,6 +252,11 @@ public sealed class CalDavCalendarBook : ICalendarBook
 
     private async Task<Uri> CalendarAsync(MailCredentials credentials, CancellationToken cancellationToken)
     {
+        if (!Enabled || credentials.Kind != MailAuthKind.Password)
+        {
+            throw new CalendarUnavailableException("The calendar is not available in this sign-in mode.");
+        }
+
         var key = "calendar:book:" + credentials.Address.ToLowerInvariant();
         if (cache.TryGetValue(key, out Uri? known) && known is not null)
         {

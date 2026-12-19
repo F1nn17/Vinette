@@ -1,0 +1,255 @@
+using System.Globalization;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Vinette.Api.Calendar;
+using Vinette.Api.Configuration;
+using Vinette.Core.Calendar;
+using Vinette.Core.Mail;
+using Vinette.TestSupport;
+
+namespace Vinette.Api.Tests;
+
+/// <summary>The calendar against a real CalDAV server (Radicale): finding the calendar, reading a range with repeats, making, changing and deleting events, what a change keeps, and putting invitations in and out.</summary>
+[Integration]
+[Collection(RadicaleFixture.CollectionName)]
+public sealed class CalDavCalendarBookIntegrationTests(RadicaleFixture radicale)
+{
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    private static readonly TimeZoneInfo Utc = TimeZoneInfo.Utc;
+
+    private sealed class Clients : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new(new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false });
+    }
+
+    private CalDavCalendarBook Book() =>
+        new(new Clients(), Options.Create(new CalendarOptions { Enabled = true, Url = radicale.UrlTemplate }), new MemoryCache(new MemoryCacheOptions()), NullLogger<CalDavCalendarBook>.Instance);
+
+    private static MailCredentials Someone() => new("session", $"user-{Guid.NewGuid():N}@vinette.test", "pw");
+
+    private static DateTimeOffset At(string text) => DateTimeOffset.Parse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal);
+
+    private static CalendarEventInput Dentist(string title = "Зубной врач", string repeat = "none", string? zone = null) =>
+        new(title, "Взять карточку,\nи снимок; ещё", "Ленина 1", At("2026-11-20T09:00:00"), At("2026-11-20T10:00:00"), false, zone, repeat);
+
+    private static Task<IReadOnlyList<CalendarEntry>> Month(CalDavCalendarBook book, MailCredentials who) =>
+        book.RangeAsync(who, At("2026-11-01T00:00:00"), At("2026-12-01T00:00:00"), Utc, 500, Token);
+
+    [Fact]
+    public async Task A_New_User_Gets_A_Calendar_And_Starts_Empty()
+    {
+        Assert.Empty(await Month(Book(), Someone()));
+    }
+
+    [Fact]
+    public async Task An_Event_Is_Made_Read_Back_Whole_And_Found_In_Its_Range()
+    {
+        var book = Book();
+        var who = Someone();
+
+        var made = await book.CreateAsync(who, Dentist(), Utc, Token);
+        var read = await book.GetAsync(who, made.Id, Utc, Token);
+        var entries = await Month(book, who);
+
+        Assert.EndsWith(".ics", made.Id, StringComparison.Ordinal);
+        Assert.NotNull(read.ETag);
+        Assert.Equal("Зубной врач", read.Master.Summary);
+        Assert.Equal("Взять карточку,\nи снимок; ещё", read.Master.Description);
+        Assert.Equal("Ленина 1", read.Master.Location);
+        Assert.Equal(At("2026-11-20T09:00:00"), read.Master.Start);
+        var entry = Assert.Single(entries);
+        Assert.Equal(made.Id, entry.Id);
+        Assert.Equal(At("2026-11-20T10:00:00"), entry.Occurrence.End);
+    }
+
+    [Fact]
+    public async Task Only_Events_In_The_Range_Come_Back()
+    {
+        var book = Book();
+        var who = Someone();
+        _ = await book.CreateAsync(who, Dentist(), Utc, Token);
+        _ = await book.CreateAsync(who, Dentist("Декабрь") with { Start = At("2026-12-10T09:00:00"), End = At("2026-12-10T10:00:00") }, Utc, Token);
+
+        var november = await Month(book, who);
+        var december = await book.RangeAsync(who, At("2026-12-01T00:00:00"), At("2027-01-01T00:00:00"), Utc, 500, Token);
+
+        Assert.Equal("Зубной врач", Assert.Single(november).Occurrence.Event.Summary);
+        Assert.Equal("Декабрь", Assert.Single(december).Occurrence.Event.Summary);
+    }
+
+    [Fact]
+    public async Task A_Series_Gives_Its_Times_In_The_Range_And_Keeps_Its_Hour_Through_The_Clocks_Going_Back()
+    {
+        var book = Book();
+        var who = Someone();
+        // Monday 10:00 in Berlin from 2026-10-19 (08:00 UTC); the clocks go back on 2026-10-25.
+        var input = Dentist("Планёрка", "weekly", "Europe/Berlin") with { Start = At("2026-10-19T08:00:00"), End = At("2026-10-19T09:00:00") };
+        _ = await book.CreateAsync(who, input, Utc, Token);
+
+        var entries = await book.RangeAsync(who, At("2026-10-19T00:00:00"), At("2026-11-03T00:00:00"), Utc, 500, Token);
+
+        Assert.Equal(
+            ["2026-10-19T08:00", "2026-10-26T09:00", "2026-11-02T09:00"],
+            entries.Select(e => e.Occurrence.Start.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm", CultureInfo.InvariantCulture)));
+        Assert.All(entries, e => Assert.True(e.Occurrence.Repeating));
+    }
+
+    [Fact]
+    public async Task A_Whole_Day_Event_Is_Kept_As_Dates()
+    {
+        var book = Book();
+        var who = Someone();
+        var input = new CalendarEventInput("Отпуск", string.Empty, string.Empty, At("2026-11-24T00:00:00"), At("2026-11-26T00:00:00"), true, null, "none");
+
+        var made = await book.CreateAsync(who, input, Utc, Token);
+        var entry = Assert.Single(await Month(book, who));
+
+        Assert.True(made.Master.AllDay);
+        Assert.Equal(At("2026-11-24T00:00:00"), entry.Occurrence.Start);
+        Assert.Equal(At("2026-11-26T00:00:00"), entry.Occurrence.End);
+    }
+
+    [Fact]
+    public async Task A_Change_Keeps_What_Vinette_Does_Not_Show_And_Moves_The_Version_On()
+    {
+        var book = Book();
+        var who = Someone();
+        var made = await book.CreateAsync(who, Dentist(), Utc, Token);
+
+        // Another program adds an alarm and an attendee to the event on the server.
+        var withAlarm = made.Text.Replace("END:VEVENT", "ATTENDEE;PARTSTAT=ACCEPTED:mailto:friend@example.org\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nDESCRIPTION:Alarm text\r\nTRIGGER:-PT15M\r\nEND:VALARM\r\nEND:VEVENT", StringComparison.Ordinal);
+        var current = await book.GetAsync(who, made.Id, Utc, Token);
+        await PutRawAsync(who, made.Id, withAlarm);
+        var stored = await book.GetAsync(who, made.Id, Utc, Token);
+
+        var changed = await book.UpdateAsync(who, made.Id, Dentist("Перенесено"), stored.ETag, Utc, Token);
+        var after = await book.GetAsync(who, made.Id, Utc, Token);
+
+        Assert.NotEqual(current.ETag, stored.ETag);
+        Assert.Equal("Перенесено", after.Master.Summary);
+        Assert.Contains("TRIGGER:-PT15M", after.Text, StringComparison.Ordinal);
+        Assert.Contains("friend@example.org", after.Text, StringComparison.Ordinal);
+        Assert.Equal(1, after.Master.Sequence);
+        Assert.NotEqual(stored.ETag, changed.ETag);
+    }
+
+    [Fact]
+    public async Task A_Change_Started_From_An_Old_Version_Is_Refused_And_Overwrites_Nothing()
+    {
+        var book = Book();
+        var who = Someone();
+        var made = await book.CreateAsync(who, Dentist(), Utc, Token);
+        var old = made.ETag;
+        _ = await book.UpdateAsync(who, made.Id, Dentist("Первое изменение"), old, Utc, Token);
+
+        _ = await Assert.ThrowsAsync<CalendarEventChangedException>(() => book.UpdateAsync(who, made.Id, Dentist("Второе"), old, Utc, Token));
+        _ = await Assert.ThrowsAsync<CalendarEventChangedException>(() => book.DeleteAsync(who, made.Id, old, Token));
+
+        Assert.Equal("Первое изменение", (await book.GetAsync(who, made.Id, Utc, Token)).Master.Summary);
+    }
+
+    [Fact]
+    public async Task An_Event_Is_Deleted_And_Then_Is_Not_Found()
+    {
+        var book = Book();
+        var who = Someone();
+        var made = await book.CreateAsync(who, Dentist(), Utc, Token);
+
+        await book.DeleteAsync(who, made.Id, made.ETag, Token);
+
+        _ = await Assert.ThrowsAsync<CalendarEventNotFoundException>(() => book.GetAsync(who, made.Id, Utc, Token));
+        _ = await Assert.ThrowsAsync<CalendarEventNotFoundException>(() => book.DeleteAsync(who, made.Id, null, Token));
+        Assert.Empty(await Month(book, who));
+    }
+
+    private static CalendarEvent Invitation(int sequence = 0, string summary = "Kick-off") =>
+        ICalCodec.Parse(
+            "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:meet-1\r\n" + $"SEQUENCE:{sequence}\r\nSUMMARY:{summary}\r\n"
+            + "DTSTART:20261120T090000Z\r\nDTEND:20261120T100000Z\r\nORGANIZER;CN=Olga:mailto:olga@example.org\r\nATTENDEE:mailto:me@example.org\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n")!.Events[0];
+
+    [Fact]
+    public async Task An_Invitation_Goes_Into_The_Calendar_Once_And_A_Newer_Version_Takes_Its_Place()
+    {
+        var book = Book();
+        var who = Someone();
+
+        Assert.Equal(InvitationSaved.Saved, await book.SaveInvitationAsync(who, Invitation(), "me@example.org", "ACCEPTED", Token));
+        Assert.Equal(InvitationSaved.Saved, await book.SaveInvitationAsync(who, Invitation(1, "Kick-off (moved)"), "me@example.org", "TENTATIVE", Token));
+
+        var entry = Assert.Single(await Month(book, who));
+        Assert.Equal("Kick-off (moved)", entry.Occurrence.Event.Summary);
+        Assert.Equal("TENTATIVE", entry.Occurrence.Event.Attendees.Single(a => a.Address == "me@example.org").PartStat);
+        Assert.Equal("olga@example.org", entry.Occurrence.Event.Organizer!.Address);
+    }
+
+    [Fact]
+    public async Task A_Meeting_Another_Program_Put_In_Is_Replaced_Not_Doubled()
+    {
+        var book = Book();
+        var who = Someone();
+        await PutRawAsync(who, "from-phone.ics", ICalCodec.WriteInvited(Invitation(0, "On the phone"), "me@example.org", "ACCEPTED"));
+
+        Assert.Equal(InvitationSaved.Saved, await book.SaveInvitationAsync(who, Invitation(1, "Kick-off (moved)"), "me@example.org", "ACCEPTED", Token));
+
+        Assert.Equal("Kick-off (moved)", Assert.Single(await Month(book, who)).Occurrence.Event.Summary);
+    }
+
+    [Fact]
+    public async Task A_Meeting_Is_Taken_Out_By_Its_Uid_Whoever_Put_It_In()
+    {
+        var book = Book();
+        var who = Someone();
+        // The meeting was put into the calendar by another program, under its own name.
+        await PutRawAsync(who, "from-phone.ics", ICalCodec.WriteInvited(Invitation(2, "On the phone"), "me@example.org", "ACCEPTED"));
+        Assert.Single(await Month(book, who));
+
+        Assert.True(await book.RemoveByUidAsync(who, "meet-1", Token));
+
+        Assert.Empty(await Month(book, who));
+        Assert.True(await book.RemoveByUidAsync(who, "meet-1", Token)); // nothing left to remove: still fine
+    }
+
+    [Fact]
+    public async Task A_Calendar_That_Is_Not_Set_Up_Takes_Nothing()
+    {
+        var off = new CalDavCalendarBook(new Clients(), Options.Create(new CalendarOptions { Enabled = false }), new MemoryCache(new MemoryCacheOptions()), NullLogger<CalDavCalendarBook>.Instance);
+
+        Assert.Equal(InvitationSaved.NoCalendar, await off.SaveInvitationAsync(Someone(), Invitation(), "me@example.org", "ACCEPTED", Token));
+        _ = await Assert.ThrowsAsync<CalendarUnavailableException>(() => Month(off, Someone()));
+    }
+
+    [Fact]
+    public async Task A_Wrong_Password_Is_Said_To_Be_An_Unavailable_Calendar()
+    {
+        // Radicale of the fixture takes any login; a server that does not is imitated by one that is not there.
+        var gone = new CalDavCalendarBook(new Clients(), Options.Create(new CalendarOptions { Enabled = true, Url = "http://127.0.0.1:1/{user}/", Timeout = TimeSpan.FromSeconds(2) }), new MemoryCache(new MemoryCacheOptions()), NullLogger<CalDavCalendarBook>.Instance);
+
+        _ = await Assert.ThrowsAsync<CalendarUnavailableException>(() => Month(gone, Someone()));
+        Assert.Equal(InvitationSaved.Failed, await gone.SaveInvitationAsync(Someone(), Invitation(), "me@example.org", "ACCEPTED", Token));
+        Assert.False(await gone.RemoveByUidAsync(Someone(), "meet-1", Token));
+    }
+
+    /// <summary>Writes an event straight to the server, as another program would.</summary>
+    private async Task PutRawAsync(MailCredentials who, string name, string text)
+    {
+        using var http = new HttpClient();
+        var calendarUrl = await FindCalendarAsync(who);
+        using var request = new HttpRequestMessage(HttpMethod.Put, new Uri(calendarUrl, Uri.EscapeDataString(name)))
+        {
+            Content = new StringContent(text, System.Text.Encoding.UTF8, "text/calendar"),
+        };
+        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Basic", Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(who.Address + ":" + who.Password)));
+        using var response = await http.SendAsync(request, Token);
+        Assert.True(response.IsSuccessStatusCode, response.StatusCode.ToString());
+    }
+
+    /// <summary>The calendar of the user on the server: Radicale keeps it at <c>/{user}/calendar/</c> when Vinette made it.</summary>
+    private async Task<Uri> FindCalendarAsync(MailCredentials who)
+    {
+        var root = new Uri(radicale.UrlTemplate.Replace("{user}", Uri.EscapeDataString(who.Address), StringComparison.Ordinal));
+        _ = await Month(Book(), who); // makes sure it exists
+        return new Uri(root, "calendar/");
+    }
+}
