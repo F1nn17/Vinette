@@ -1,0 +1,3 @@
+# The authentication secret of the public test vector of RFC 8291 (Web Push message encryption), appendix A:
+# it is published in the RFC and used by WebPushCryptoTests to check the encryption byte for byte. Not a secret.
+c9e9f119a533846154e4112accba7c2851540d6d:backend/tests/Vinette.Api.Tests/WebPushCryptoTests.cs:generic-api-key:26
