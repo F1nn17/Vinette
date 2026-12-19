@@ -25,9 +25,6 @@ public static class ErrorCodes
 
     /// <summary>409: too many postponed messages and reminders are kept (<c>UserSettings.MaxSnoozes</c>).</summary>
     public const string TooManySnoozed = "too_many_snoozed";
-
-    /// <summary>409: the user's settings document is full (it also holds the signatures and the templates), so one more postponed message cannot be kept (VNT-23).</summary>
-    public const string SettingsTooLarge = "settings_too_large";
     public const string PayloadTooLarge = "payload_too_large";
     public const string AttachmentTooLarge = "attachment_too_large";
     public const string AttachmentsTooLarge = "attachments_too_large";

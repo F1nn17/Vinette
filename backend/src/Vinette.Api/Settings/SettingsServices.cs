@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Options;
 using Vinette.Api.Configuration;
+using Vinette.Core.Mail;
 using Vinette.Core.Settings;
 
 namespace Vinette.Api.Settings;
@@ -24,6 +25,7 @@ public static partial class SettingsServices
                 _ => throw new InvalidOperationException("Unknown settings store."),
             };
         });
+        services.AddSingleton<ISnoozeStore>(sp => ActivatorUtilities.CreateInstance<FileSnoozeStore>(sp));
         return services;
     }
 

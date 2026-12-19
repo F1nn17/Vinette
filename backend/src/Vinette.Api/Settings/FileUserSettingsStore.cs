@@ -98,7 +98,7 @@ public sealed partial class FileUserSettingsStore : IUserSettingsStore, IDisposa
                 if (document.Length > MaxDocumentBytes)
                 {
                     // What would be saved could not be read back: refused now, with the old settings untouched, instead of being lost at the next read.
-                    throw new SettingsTooLargeException();
+                    throw new InvalidSettingsException("The settings are too large to be kept.");
                 }
 
                 // Right before the write: a holder whose lock ran out meanwhile (a stall) must not overwrite what the new holder wrote (ADR-0014).

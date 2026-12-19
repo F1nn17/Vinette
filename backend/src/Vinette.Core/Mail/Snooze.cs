@@ -20,11 +20,19 @@ public enum SnoozeKind
 /// <param name="At">The time.</param>
 public sealed record SnoozeEntry(SnoozeKind Kind, string Folder, string MessageId, DateTimeOffset At);
 
-/// <summary>There are too many times kept (see <see cref="Settings.UserSettings.MaxSnoozes"/>): nothing more can be postponed until some come back.</summary>
+/// <summary>There are too many times kept (see <see cref="SnoozeNames.MaxEntries"/>): nothing more can be postponed until some come back.</summary>
 public sealed class TooManySnoozesException() : Exception("Too many messages are postponed or awaited.");
 
-/// <summary>The times cannot be kept: the settings document would be too large (VNT-23), though the number of times is within its limit.</summary>
-public sealed class SnoozeScheduleTooLargeException() : Exception("The settings are too large to keep one more time.");
+/// <summary>Keeps the times of postponed messages and reminders of each mailbox (VNT-23): one small document per mailbox, apart from the user's settings.</summary>
+public interface ISnoozeStore
+{
+    /// <summary>The times of <paramref name="mailbox"/>.</summary>
+    Task<IReadOnlyList<SnoozeEntry>> GetAsync(string mailbox, CancellationToken cancellationToken);
+
+    /// <summary>Changes the times atomically (read, <paramref name="change"/>, write); two changes at once never lose each other. Returns what is kept.</summary>
+    /// <exception cref="TooManySnoozesException">The result has more than <see cref="SnoozeNames.MaxEntries"/> times; nothing is saved.</exception>
+    Task<IReadOnlyList<SnoozeEntry>> UpdateAsync(string mailbox, Func<IReadOnlyList<SnoozeEntry>, IReadOnlyList<SnoozeEntry>> change, CancellationToken cancellationToken);
+}
 
 /// <summary>The times of one mailbox's postponed messages and reminders (VNT-22). Changes of one mailbox are applied one after another.</summary>
 public interface ISnoozeSchedule
@@ -33,8 +41,7 @@ public interface ISnoozeSchedule
     Task<IReadOnlyList<SnoozeEntry>> ListAsync(CancellationToken cancellationToken);
 
     /// <summary>Keeps these times; one that exists for the same kind, folder and message is replaced.</summary>
-    /// <exception cref="TooManySnoozesException">There would be more than <see cref="Settings.UserSettings.MaxSnoozes"/>; nothing is kept.</exception>
-    /// <exception cref="SnoozeScheduleTooLargeException">The settings document would be too large; nothing is kept.</exception>
+    /// <exception cref="TooManySnoozesException">There would be more than <see cref="SnoozeNames.MaxEntries"/>; nothing is kept.</exception>
     Task AddAsync(IReadOnlyList<SnoozeEntry> entries, CancellationToken cancellationToken);
 
     /// <summary>Forgets these times (found by kind, folder and message); one that is not there is ignored.</summary>
@@ -63,6 +70,9 @@ public static class SnoozeNames
 
     /// <summary>The fixed keyword every awaited sent message has; the time is in <see cref="ISnoozeSchedule"/> (or, for an older mark or a message without Message-ID, in <see cref="RemindPrefix"/>).</summary>
     public const string RemindMark = "$VinetteRemind";
+
+    /// <summary>The most times (postponed messages and awaited answers together) a mailbox can have kept.</summary>
+    public const int MaxEntries = 500;
 
     /// <summary>How far ahead a message can be postponed or an answer awaited.</summary>
     public static readonly TimeSpan MaxAhead = TimeSpan.FromDays(366);
