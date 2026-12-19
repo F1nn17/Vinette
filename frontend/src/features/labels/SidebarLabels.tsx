@@ -1,4 +1,4 @@
-import { Ellipsis, Plus } from 'lucide-react';
+import { ChevronDown, Ellipsis, Plus } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
@@ -9,6 +9,30 @@ import { Button, Dialog, IconButton, LabelDot, type LabelColor } from '@/shared/
 import { useCreateLabel, useDeleteLabel, useLabels, useUpdateLabel, type Label } from './api';
 import { colorsOf } from './label-state';
 import { labelPath } from './label-path';
+
+const FOLDED_KEY = 'vinette-labels-folded';
+
+/** Whether the list of labels is folded (kept in this browser only, like the folding of the folder panel). */
+function useFolded(): [boolean, () => void] {
+  const [folded, setFolded] = useState(() => {
+    try {
+      return localStorage.getItem(FOLDED_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggle = () => {
+    const next = !folded;
+    setFolded(next);
+    try {
+      if (next) localStorage.setItem(FOLDED_KEY, '1');
+      else localStorage.removeItem(FOLDED_KEY);
+    } catch {
+      // no storage: the choice lasts until the page is closed
+    }
+  };
+  return [folded, toggle];
+}
 
 const PALETTE: LabelColor[] = ['work', 'bills', 'personal'];
 
@@ -287,7 +311,9 @@ export function SidebarLabels({ activeLabel, onNavigate, rail = false }: Sidebar
   const labels = useLabels();
   const create = useCreateLabel();
   const [adding, setAdding] = useState(false);
+  const [folded, toggleFolded] = useFolded();
   const heading = useId();
+  const list = useId();
   const colors = colorsOf(labels.data);
   const wanted = activeLabel?.toLowerCase();
 
@@ -311,57 +337,76 @@ export function SidebarLabels({ activeLabel, onNavigate, rail = false }: Sidebar
   return (
     <section aria-labelledby={heading} className="flex flex-col gap-0.5 px-1.5">
       <div className="flex items-center justify-between">
-        <h2
-          id={heading}
-          className="py-1.5 pl-1.5 text-caps font-semibold tracking-wider text-muted uppercase"
-        >
-          {t('sidebar.labels')}
+        <h2 id={heading} className="min-w-0 flex-1">
+          <button
+            type="button"
+            aria-expanded={!folded}
+            aria-controls={list}
+            onClick={toggleFolded}
+            className="flex min-h-9 w-full items-center gap-1 rounded-sm py-1.5 pl-1.5 text-left text-caps font-semibold tracking-wider text-muted uppercase hover:text-ink focus-visible:outline-2 focus-visible:outline-accent max-md:min-h-11"
+          >
+            {t('sidebar.labels')}
+            <ChevronDown
+              size={14}
+              strokeWidth={1.8}
+              aria-hidden
+              className={cn(
+                'transition-transform motion-reduce:transition-none',
+                folded && '-rotate-90',
+              )}
+            />
+          </button>
         </h2>
         <IconButton
           aria-label={t('labels.add')}
           aria-expanded={adding}
-          onClick={() => setAdding((value) => !value)}
+          onClick={() => {
+            if (folded) toggleFolded();
+            setAdding((value) => !value);
+          }}
           className="size-9 max-md:size-11"
         >
           <Plus size={16} strokeWidth={1.8} aria-hidden />
         </IconButton>
       </div>
-      {adding && (
-        <NameField
-          label={t('labels.newField')}
-          onCancel={() => setAdding(false)}
-          onSave={(name) => {
-            setAdding(false);
-            create.mutate(
-              { name },
-              {
-                onError: (error) =>
-                  toast.show({ tone: 'error', message: describeApiError(error, t) }),
-              },
-            );
-          }}
-        />
-      )}
-      {labels.isError ? (
-        <div role="alert" className="text-secondary text-text-2">
-          <p>{describeApiError(labels.error, t)}</p>
-          <Button variant="ghost" size="sm" onClick={() => void labels.refetch()}>
-            {t('common.retry')}
-          </Button>
-        </div>
-      ) : (
-        labels.data?.length === 0 &&
-        !adding && <p className="px-1.5 text-secondary text-muted">{t('sidebar.noLabels')}</p>
-      )}
-      {labels.data?.map((label) => (
-        <LabelItem
-          key={label.name}
-          label={label}
-          colors={colors}
-          active={wanted === label.name.toLowerCase()}
-          onNavigate={onNavigate}
-        />
-      ))}
+      <div id={list} hidden={folded} className="flex flex-col gap-0.5">
+        {adding && (
+          <NameField
+            label={t('labels.newField')}
+            onCancel={() => setAdding(false)}
+            onSave={(name) => {
+              setAdding(false);
+              create.mutate(
+                { name },
+                {
+                  onError: (error) =>
+                    toast.show({ tone: 'error', message: describeApiError(error, t) }),
+                },
+              );
+            }}
+          />
+        )}
+        {labels.isError ? (
+          <div role="alert" className="text-secondary text-text-2">
+            <p>{describeApiError(labels.error, t)}</p>
+            <Button variant="ghost" size="sm" onClick={() => void labels.refetch()}>
+              {t('common.retry')}
+            </Button>
+          </div>
+        ) : (
+          labels.data?.length === 0 &&
+          !adding && <p className="px-1.5 text-secondary text-muted">{t('sidebar.noLabels')}</p>
+        )}
+        {labels.data?.map((label) => (
+          <LabelItem
+            key={label.name}
+            label={label}
+            colors={colors}
+            active={wanted === label.name.toLowerCase()}
+            onNavigate={onNavigate}
+          />
+        ))}
+      </div>
     </section>
   );
 }
