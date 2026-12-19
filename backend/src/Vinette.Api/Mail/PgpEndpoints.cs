@@ -16,7 +16,7 @@ public sealed record PgpPayloadDto(string Kind, string Armored, string? SignedTe
 /// <param name="SignerName">The name in the signer's certificate; absent if it has none.</param>
 /// <param name="SignerAddress">The mail address in the signer's certificate; absent if it has none.</param>
 /// <param name="AddressMatches">The signer's address is the sender's. A valid signature by another address proves nothing about the sender.</param>
-public sealed record SignatureDto(string Status, string? SignerName, string? SignerAddress, bool AddressMatches);
+public sealed record SmimeCheckDto(string Status, string? SignerName, string? SignerAddress, bool AddressMatches);
 
 /// <summary>
 /// OpenPGP in mail (VIN-226, ADR-0027). The server holds no key and decrypts and checks nothing: it hands the armored part to the browser
@@ -37,9 +37,9 @@ public static class PgpEndpoints
 
     internal static PgpPayloadDto? ToDto(PgpPayload? payload) => payload is null ? null : new PgpPayloadDto(payload.Kind, payload.Armored, payload.SignedText, payload.Mime);
 
-    internal static SignatureDto? ToDto(SignatureCheck? check) => check is null
+    internal static SmimeCheckDto? ToDto(SignatureCheck? check) => check is null
         ? null
-        : new SignatureDto(
+        : new SmimeCheckDto(
             check.Status switch
             {
                 SignatureStatus.Valid => "valid",

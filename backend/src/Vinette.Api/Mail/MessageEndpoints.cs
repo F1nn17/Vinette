@@ -76,7 +76,7 @@ public sealed record MessageDetailDto(
     UnsubscribeDto? Unsubscribe = null,
     Vinette.Api.Calendar.InvitationDto? Invitation = null,
     string? Pgp = null,
-    SignatureDto? Signature = null);
+    SmimeCheckDto? Signature = null);
 
 /// <summary>The outcome of the sender check.</summary>
 /// <param name="Verdict"><c>verified</c>: the domain in the From line passed our server's checks; <c>suspicious</c>: the checks failed (show a warning); <c>unknown</c>: nothing reliable to say (show nothing).</param>

@@ -1633,7 +1633,7 @@ export interface components {
             unsubscribe?: null | components["schemas"]["UnsubscribeDto"];
             invitation?: null | components["schemas"]["InvitationDto"];
             pgp?: null | string;
-            signature?: null | components["schemas"]["SignatureDto"];
+            signature?: null | components["schemas"]["SmimeCheckDto"];
         };
         MessageFlagsDto: {
             seen: boolean;
@@ -1891,10 +1891,10 @@ export interface components {
             replyTemplates?: null | components["schemas"]["ReplyTemplateInput"][];
         };
         SignatureDto: {
-            status: string;
-            signerName: null | string;
-            signerAddress: null | string;
-            addressMatches: boolean;
+            id: string;
+            name: string;
+            text: string;
+            default: boolean;
         };
         SignatureInput: {
             id: null | string;
@@ -1902,6 +1902,12 @@ export interface components {
             text: null | string;
             /** @default false */
             default: boolean;
+        };
+        SmimeCheckDto: {
+            status: string;
+            signerName: null | string;
+            signerAddress: null | string;
+            addressMatches: boolean;
         };
         SnoozeRequest: {
             ids: null | string[];

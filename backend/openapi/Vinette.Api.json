@@ -7711,7 +7711,7 @@
                 "type": "null"
               },
               {
-                "$ref": "#/components/schemas/SignatureDto"
+                "$ref": "#/components/schemas/SmimeCheckDto"
               }
             ]
           }
@@ -8982,29 +8982,23 @@
       },
       "SignatureDto": {
         "required": [
-          "status",
-          "signerName",
-          "signerAddress",
-          "addressMatches"
+          "id",
+          "name",
+          "text",
+          "default"
         ],
         "type": "object",
         "properties": {
-          "status": {
+          "id": {
             "type": "string"
           },
-          "signerName": {
-            "type": [
-              "null",
-              "string"
-            ]
+          "name": {
+            "type": "string"
           },
-          "signerAddress": {
-            "type": [
-              "null",
-              "string"
-            ]
+          "text": {
+            "type": "string"
           },
-          "addressMatches": {
+          "default": {
             "type": "boolean"
           }
         }
@@ -9038,6 +9032,35 @@
           "default": {
             "type": "boolean",
             "default": false
+          }
+        }
+      },
+      "SmimeCheckDto": {
+        "required": [
+          "status",
+          "signerName",
+          "signerAddress",
+          "addressMatches"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "signerName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "signerAddress": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "addressMatches": {
+            "type": "boolean"
           }
         }
       },
