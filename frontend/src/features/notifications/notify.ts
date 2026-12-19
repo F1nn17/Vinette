@@ -1,6 +1,7 @@
 import i18n from '@/shared/i18n';
 import type { MailEvent } from '@/features/realtime/events';
 import { notificationPreferences } from './preferences';
+import { thisDeviceId } from './push';
 
 /** The browser's state of the permission, or `unsupported` where the browser has no notifications. */
 export type NotificationAccess = 'unsupported' | 'default' | 'granted' | 'denied';
@@ -48,6 +49,8 @@ export function notifyNewMail(event: MailEvent): void {
   if (event.type !== 'arrived' || !isInbox(event.folder) || event.message.seen) return;
   const { enabled } = notificationPreferences();
   if (!enabled || notificationAccess() !== 'granted' || !isInBackground()) return;
+  // This browser gets the same news as a push from the server: showing it here as well would make two notifications.
+  if (thisDeviceId()) return;
   pending.push({
     from: event.message.from.name || event.message.from.address,
     subject: event.message.subject,
