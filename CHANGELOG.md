@@ -55,6 +55,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the dark theme a message is shown dark too (the page of the message is inverted, pictures stay as they are). Where a message becomes hard to read, "Show as it is" above it returns the light page for that message.
 
 ### Fixed
+- Contacts and calendar: a change saved right after another no longer fails with "address book is unavailable" when the server (for example Radicale) closes the connection after each answer.
 - Folders that other mailboxes shared with you (`SharedMailboxes:Enabled`) now show in the sidebar and open: they were hidden (they can never be "subscribed"), listed a second time as your own, and could not be opened on a mail server whose folder separator is a slash. For the same reason any folder with a slash in its name (`Work/Reports`) could not be opened, emptied, renamed, exported or imported through the API on such a server.
 - Calendar events written in a named time zone (such as Europe/Moscow) are no longer read as UTC in the Docker image: it had no time zone data. On a bare-metal host the `tzdata` package is needed; with the calendar on, Vinette warns at start when it is missing.
 - In a shared folder that you may only read, the buttons that would change a message (archive, spam, delete, flag, labels, mark as unread, postpone) and their keyboard shortcuts are no longer offered.
