@@ -67,6 +67,13 @@ public static class MailServices
             return new SenderVerifier(provider.GetRequiredService<IOptions<SenderCheckOptions>>().Value.TrustedAuthservIds);
         });
         services.AddSingleton<IMessageParser, MimeMessageParser>();
+        services.AddSingleton<IPgpPayloadReader, PgpPayloadReader>();
+        services.AddSingleton<ISignatureChecker>(provider =>
+        {
+            // The certificates are read once, at start (the options are validated before): the checker keeps nothing about messages.
+            var options = provider.GetRequiredService<IOptions<SmimeOptions>>().Value;
+            return new SmimeSignatureChecker(options.Enabled && options.TrustedCertificatesPath is { } path ? SmimeOptions.LoadTrusted(path) : []);
+        });
         services.AddSingleton<IMessageComposer, MimeMessageComposer>();
         services.AddSingleton<IOutgoingMail, OutgoingMailService>();
         services.AddSingleton<IDrafts, DraftService>();

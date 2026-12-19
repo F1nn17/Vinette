@@ -104,19 +104,19 @@ export function QuickReply({
   };
 
   return (
-    <section className="rounded-lg border border-control bg-surface px-4 pt-3 pb-4">
+    <section className="rounded-lg border border-control bg-surface px-4 py-2.5">
       <label htmlFor={fieldId} className="text-secondary font-semibold text-text-2">
         {t('quickReply.title')}
       </label>
       <textarea
         id={fieldId}
-        rows={2}
+        rows={1}
         value={text}
         disabled={busy}
         placeholder={t('quickReply.placeholder', { name: senderName })}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={onKeyDown}
-        className="mt-2 block min-h-14 w-full resize-y bg-transparent text-base leading-normal text-ink placeholder:text-muted focus:outline-2 focus:outline-offset-4 focus:outline-accent"
+        className="mt-1 block min-h-10 w-full resize-y bg-transparent text-base leading-normal text-ink placeholder:text-muted focus:outline-2 focus:outline-offset-4 focus:outline-accent"
       />
       {answerGoesTo.length > 0 && (
         <p
@@ -133,7 +133,7 @@ export function QuickReply({
           {problem}
         </p>
       )}
-      <div className="mt-3 flex items-center justify-between gap-3">
+      <div className="mt-1.5 flex items-center justify-between gap-3">
         <button
           type="button"
           disabled={busy}

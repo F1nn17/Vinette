@@ -149,6 +149,7 @@ api.MapRecipientSuggestions();
 api.MapContacts();
 api.MapCalendar();
 api.MapInvitations();
+api.MapPgp();
 api.MapFilters();
 api.MapTwoFactor();
 app.MapHub<MailHub>("/hubs/mail");

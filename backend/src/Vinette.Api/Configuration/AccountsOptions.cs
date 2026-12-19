@@ -4,7 +4,7 @@ using Vinette.Core;
 namespace Vinette.Api.Configuration;
 
 /// <summary>
-/// Bound to the "Accounts" section (VIN-229, ADR-0027): the mail servers a user may connect a second mailbox on. A user never types a host: he picks one
+/// Bound to the "Accounts" section (VIN-229, ADR-0028): the mail servers a user may connect a second mailbox on. A user never types a host: he picks one
 /// of these <see cref="Servers"/> by its <see cref="AccountServer.Id"/> and gives the login and password of his mailbox there. Whatever is not on the list
 /// cannot be reached, so Vinette cannot be turned into a way to connect to arbitrary machines (SSRF, HAI-1154). Off by default and empty by default.
 /// </summary>

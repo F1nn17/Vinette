@@ -184,6 +184,19 @@
       "list": "Reply templates",
       "none": "No templates yet.",
       "manage": "Add templates"
+    },
+    "pgp": {
+      "group": "Message protection",
+      "encrypt": "Encrypt",
+      "sign": "Sign",
+      "noOwnKey": "To encrypt and sign, create your own key in Settings.",
+      "missingKeys": "No public key for: {{addresses}}. Add it in Settings, or the message cannot be encrypted.",
+      "passphrase": "Your key password",
+      "subjectNote": "The subject and addresses are not encrypted, only the text. Attachments are not encrypted.",
+      "failed": "The message could not be encrypted or signed.",
+      "needPassphrase": "Enter the key password to send.",
+      "badPassphrase": "The password did not fit.",
+      "draftNote": "While encryption is on, the draft is not saved in the mailbox, so that the text never lies there readable."
     }
   },
   "quickReply": {
@@ -388,6 +401,50 @@
       "off": "Immediately",
       "seconds": "{{seconds}} s",
       "hint": "After “Send” the message waits a few seconds and can be taken back into the editor. While the countdown runs, better not close the tab: the message will stay in drafts."
+    },
+    "pgp": {
+      "title": "Mail encryption (PGP)",
+      "hint": "Keys are kept only in this browser and are sent nowhere. If you lose the key or its password, encrypted mail cannot be read. Make a copy of the key.",
+      "loading": "Loading keys…",
+      "noKey": "You have no key for this mailbox yet.",
+      "create": "Create a key",
+      "import": "Add your own key",
+      "yourKey": "Your key",
+      "fingerprint": "Fingerprint: {{value}}",
+      "locked": "Locked with a password. We ask for it when a message is to be decrypted or signed.",
+      "unlocked": "Open until the page is closed.",
+      "lock": "Lock the key",
+      "copyPublic": "Copy the public key",
+      "downloadPublic": "Download the public key",
+      "downloadPrivate": "Download a copy of the key",
+      "copied": "The public key is copied.",
+      "remove": "Delete the key",
+      "removeTitle": "Delete the key?",
+      "removeText": "Without a copy of the key you will not be able to read mail encrypted for it. Delete it from this browser?",
+      "removeConfirm": "Delete the key",
+      "createTitle": "New key",
+      "createText": "Choose a password for the key. It protects the key in this browser; we cannot recover it.",
+      "name": "Name in the key",
+      "passphrase": "Key password",
+      "passphraseAgain": "Password again",
+      "passphraseMismatch": "The passwords do not match.",
+      "passphraseShort": "The password is too short: at least 8 characters.",
+      "importTitle": "Add your own key",
+      "importText": "Paste the private key (the text that starts with “-----BEGIN PGP PRIVATE KEY BLOCK-----”). If it has no password, we lock it with the one you enter below.",
+      "privateKeyText": "Private key",
+      "importPassphrase": "Key password",
+      "save": "Save",
+      "contactsTitle": "Keys of correspondents",
+      "contactsText": "Public keys of the people you write to: mail to them is encrypted with these, and their signatures are checked.",
+      "addContactKey": "Add a public key",
+      "publicKeyText": "Public key",
+      "noContactKeys": "No keys of correspondents yet.",
+      "removeContactKey": "Delete the key: {{name}}",
+      "errors": {
+        "badKey": "The key could not be read. Make sure the whole text of the key is pasted.",
+        "badPassphrase": "The password did not fit.",
+        "generic": "That did not work. Try again."
+      }
     }
   },
   "account": {
@@ -490,7 +547,8 @@
     "flagged": "Flagged",
     "contacts": "Contacts",
     "filters": "Filters",
-    "calendar": "Calendar"
+    "calendar": "Calendar",
+    "snoozed": "Snoozed"
   },
   "sidebar": {
     "compose": "Compose",
@@ -684,6 +742,32 @@
         "calendarFailed": "Answer sent, but the calendar did not take it. Try again later.",
         "noCopy": "Answer sent, but a copy could not be kept in “Sent”."
       }
+    },
+    "pgp": {
+      "encrypted": "This message is encrypted",
+      "signed": "This message is signed",
+      "noKey": "To read it, create or add your own key in Settings.",
+      "unlock": "Decrypt",
+      "verify": "Check the signature",
+      "passphrase": "Your key password",
+      "decrypting": "Decrypting…",
+      "cannotDecrypt": "Could not decrypt: the message is not encrypted for your key, or it is damaged.",
+      "badPassphrase": "The password did not fit.",
+      "badMessage": "The signed message is damaged and cannot be checked.",
+      "searchNote": "Search cannot see the text of encrypted mail: it is visible only after decrypting, in this window.",
+      "attachmentsNote": "Attachments of encrypted mail cannot be opened here.",
+      "good": "The signature is good: the message is from {{name}} and was not changed.",
+      "bad": "The signature does not fit: the message may have been changed, or it is not from who it says.",
+      "unknown": "The message is signed, but you have no public key of the sender, so the signature cannot be checked.",
+      "none": "The message has no signature.",
+      "shownText": "Decrypted text"
+    },
+    "smime": {
+      "valid": "Signature checked: signed by {{signer}}.",
+      "validOther": "The signature is good, but it was made by {{signer}} and the message came from another address. That does not confirm the sender.",
+      "untrusted": "The message is signed, but the signer is not trusted: the identity was issued by someone your administrator does not trust, or it has expired.",
+      "invalid": "The signature does not fit: the message may have been changed after signing.",
+      "unnamed": "unknown"
     }
   },
   "labels": {

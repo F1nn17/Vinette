@@ -32,6 +32,12 @@ import { useDocumentTitle } from '@/shared/lib/document-title';
 import { useResolvedTheme } from '@/shared/theme';
 
 // The meeting card is rare and brings its own code: loaded only for a message that has an invitation.
+const PgpNotice = lazy(() =>
+  import('@/features/pgp/PgpNotice').then((m) => ({ default: m.PgpNotice })),
+);
+const SmimeNotice = lazy(() =>
+  import('@/features/pgp/PgpNotice').then((m) => ({ default: m.SmimeNotice })),
+);
 const InvitationCard = lazy(() =>
   import('./InvitationCard').then((m) => ({ default: m.InvitationCard })),
 );
@@ -258,6 +264,8 @@ export function ReadingPane({
   const dark = useResolvedTheme() === 'dark';
   const [originalFor, setOriginalFor] = useState<string | null>(null); // the message shown as it was written (dark theme only)
   const original = messageId !== undefined && originalFor === messageId;
+  // The text of an OpenPGP message opened in this browser (VIN-226), as escaped HTML for the sandboxed frame; it never goes back to the server.
+  const [pgpOpened, setPgpOpened] = useState<{ id: string; html: string } | null>(null);
   const [headersFor, setHeadersFor] = useState<string | null>(null); // the message whose headers are shown
   const [printing, setPrinting] = useState(false);
   const [imagesFor, setImagesFor] = useState<string | null>(null); // the message whose pictures were asked for
@@ -438,6 +446,20 @@ export function ReadingPane({
           <AttachmentList messageId={message.id} attachments={message.attachments} />
         </div>
         <div className="flex min-h-60 min-w-0 flex-1 flex-col gap-2">
+          {message.pgp && (
+            <Suspense fallback={null}>
+              <PgpNotice
+                key={message.id}
+                message={message}
+                onOpened={(html) => setPgpOpened(html === null ? null : { id: message.id, html })}
+              />
+            </Suspense>
+          )}
+          {message.signature && (
+            <Suspense fallback={null}>
+              <SmimeNotice message={message} />
+            </Suspense>
+          )}
           {dark && message.bodyFormat !== 'empty' && (
             <div className="flex shrink-0 justify-end">
               <Button
@@ -451,7 +473,14 @@ export function ReadingPane({
               </Button>
             </div>
           )}
-          {message.bodyFormat === 'empty' ? (
+          {pgpOpened?.id === message.id ? (
+            <MessageFrame
+              title={message.subject || t('list.noSubject')}
+              body={pgpOpened.html}
+              format="text"
+              original={original}
+            />
+          ) : message.bodyFormat === 'empty' ? (
             <p className="text-muted">{t('reader.emptyBody')}</p>
           ) : (
             <MessageFrame
@@ -463,7 +492,7 @@ export function ReadingPane({
           )}
         </div>
         {folderRole !== 'drafts' && (
-          <div className="w-full max-w-[640px] shrink-0">
+          <div className="w-full shrink-0">
             {quickReply?.({
               id: message.id,
               senderName: message.from?.name || message.from?.address || '',

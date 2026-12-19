@@ -29,6 +29,10 @@ describe('folderLabel', () => {
     );
   });
 
+  it('names the folder of postponed messages in the interface language', () => {
+    expect(folderLabel({ name: 'Snoozed', role: 'other' }, t)).toBe('<folders.snoozed>');
+  });
+
   it('keeps the name when the role is one this version does not know', () => {
     expect(folderLabel({ name: 'Notes', role: 'something-new' }, t)).toBe('Notes');
   });
