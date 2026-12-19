@@ -122,6 +122,106 @@ public sealed class CalDavCalendarBook : ICalendarBook
         return Stored(id, written, text, zone) ?? throw dav.Unavailable(500);
     }
 
+    public async Task<StoredEvent> GetOccurrenceAsync(MailCredentials credentials, string id, DateTimeOffset occurrence, TimeZoneInfo zone, CancellationToken cancellationToken)
+    {
+        var (text, etag) = await ReadAsync(credentials, id, cancellationToken).ConfigureAwait(false);
+        var view = ICalCodec.OccurrenceView(text, occurrence, zone) ?? throw new CalendarOccurrenceNotFoundException();
+        return new StoredEvent(id, etag, view, text);
+    }
+
+    public async Task<StoredEvent> UpdateOccurrenceAsync(MailCredentials credentials, string id, DateTimeOffset occurrence, OccurrenceScope scope, CalendarEventInput input, string? etag, TimeZoneInfo zone, CancellationToken cancellationToken)
+    {
+        if (scope == OccurrenceScope.All)
+        {
+            return await UpdateAsync(credentials, id, input, etag, zone, cancellationToken).ConfigureAwait(false);
+        }
+
+        var (existing, current) = await ReadAsync(credentials, id, cancellationToken).ConfigureAwait(false);
+        if (etag is not null && current is not null && etag != current)
+        {
+            throw new CalendarEventChangedException();
+        }
+
+        if (scope == OccurrenceScope.This)
+        {
+            var text = ICalCodec.ChangeOccurrence(existing, occurrence, input, zone) ?? throw new CalendarOccurrenceNotFoundException();
+            var (status, written) = await PutAsync(credentials, id, text, ifMatch: current ?? etag, ifNoneMatch: null, cancellationToken).ConfigureAwait(false);
+            ThrowIfRefused(status);
+            written ??= (await ReadAsync(credentials, id, cancellationToken).ConfigureAwait(false)).ETag;
+            return new StoredEvent(id, written, ICalCodec.OccurrenceView(text, occurrence, zone) ?? throw dav.Unavailable(500), text);
+        }
+
+        // This and the following: a new event first (a name nobody has), then the old one is cut short; if the old one was changed meanwhile, the new one is taken back.
+        var newUid = Guid.NewGuid().ToString("D");
+        var split = ICalCodec.SplitFrom(existing, occurrence, input, newUid, zone) ?? throw new CalendarOccurrenceNotFoundException();
+        var newId = newUid + ".ics";
+        var (madeStatus, madeTag) = await PutAsync(credentials, newId, split.NewText, ifMatch: null, ifNoneMatch: "*", cancellationToken).ConfigureAwait(false);
+        ThrowIfRefused(madeStatus);
+        var (cutStatus, _) = await PutAsync(credentials, id, split.OldText, ifMatch: current ?? etag, ifNoneMatch: null, cancellationToken).ConfigureAwait(false);
+        if (cutStatus is HttpStatusCode.PreconditionFailed or HttpStatusCode.NotFound)
+        {
+            await TryDeleteAsync(credentials, newId, cancellationToken).ConfigureAwait(false);
+            ThrowIfRefused(cutStatus);
+        }
+
+        madeTag ??= (await ReadAsync(credentials, newId, cancellationToken).ConfigureAwait(false)).ETag;
+        return Stored(newId, madeTag, split.NewText, zone) ?? throw dav.Unavailable(500);
+    }
+
+    public async Task DeleteOccurrenceAsync(MailCredentials credentials, string id, DateTimeOffset occurrence, OccurrenceScope scope, string? etag, TimeZoneInfo zone, CancellationToken cancellationToken)
+    {
+        if (scope == OccurrenceScope.All)
+        {
+            await DeleteAsync(credentials, id, etag, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        var (existing, current) = await ReadAsync(credentials, id, cancellationToken).ConfigureAwait(false);
+        if (etag is not null && current is not null && etag != current)
+        {
+            throw new CalendarEventChangedException();
+        }
+
+        // From the first time on nothing would be left: the event itself goes.
+        var master = ICalCodec.Parse(existing, zone)?.Events.FirstOrDefault(e => e.RecurrenceId is null);
+        if (scope == OccurrenceScope.Following && master is not null && ICalCodec.OccurrenceView(existing, occurrence, zone) is not null && master.Start == occurrence)
+        {
+            await DeleteAsync(credentials, id, current ?? etag, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        var text = (scope == OccurrenceScope.This ? ICalCodec.RemoveOccurrence(existing, occurrence, zone) : ICalCodec.EndSeriesBefore(existing, occurrence, zone)) ?? throw new CalendarOccurrenceNotFoundException();
+        var (status, _) = await PutAsync(credentials, id, text, ifMatch: current ?? etag, ifNoneMatch: null, cancellationToken).ConfigureAwait(false);
+        ThrowIfRefused(status);
+    }
+
+    private static void ThrowIfRefused(HttpStatusCode status)
+    {
+        if (status == HttpStatusCode.PreconditionFailed)
+        {
+            throw new CalendarEventChangedException();
+        }
+
+        if (status == HttpStatusCode.NotFound)
+        {
+            throw new CalendarEventNotFoundException();
+        }
+    }
+
+    /// <summary>Takes back a resource that was made a moment ago; a failure is not worth reporting (the caller reports the one that matters).</summary>
+    private async Task TryDeleteAsync(MailCredentials credentials, string id, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var calendar = await CalendarAsync(credentials, cancellationToken).ConfigureAwait(false);
+            _ = await dav.SendAsync(credentials, HttpMethod.Delete, Resource(calendar, id), null, cancellationToken: cancellationToken).ConfigureAwait(false);
+        }
+        catch (CalendarUnavailableException)
+        {
+            // left behind: it is a copy of the series that the old event still holds
+        }
+    }
+
     public async Task DeleteAsync(MailCredentials credentials, string id, string? etag, CancellationToken cancellationToken)
     {
         var calendar = await CalendarAsync(credentials, cancellationToken).ConfigureAwait(false);

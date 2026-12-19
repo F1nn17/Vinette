@@ -1451,6 +1451,10 @@ export interface components {
             timeZone: null | string;
             repeat: null | string;
             eTag?: null | string;
+            /** Format: int32 */
+            reminderMinutes?: null | number | string;
+            scope?: null | string;
+            occurrence?: null | string;
         };
         CalendarEventDto: {
             id: string;
@@ -1466,6 +1470,11 @@ export interface components {
             organizer: null | string;
             /** Format: int32 */
             attendees: number | string;
+            /** Format: int32 */
+            reminderMinutes?: null | number | string;
+            /** @default false */
+            reminderCustom: boolean;
+            occurrence?: null | string;
         };
         CalendarItemDto: {
             id: string;
@@ -1477,6 +1486,9 @@ export interface components {
             allDay: boolean;
             repeating: boolean;
             tentative: boolean;
+            occurrence?: null | string;
+            /** Format: int32 */
+            reminderMinutes?: null | number | string;
         };
         CalendarRangeResponse: {
             items: components["schemas"]["CalendarItemDto"][];
@@ -6479,6 +6491,7 @@ export interface operations {
         parameters: {
             query?: {
                 timeZone?: string;
+                occurrence?: string;
             };
             header?: never;
             path: {
@@ -6495,6 +6508,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CalendarEventDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Not Found */
@@ -6583,6 +6605,9 @@ export interface operations {
         parameters: {
             query?: {
                 etag?: string;
+                scope?: string;
+                occurrence?: string;
+                timeZone?: string;
             };
             header?: never;
             path: {
@@ -6598,6 +6623,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
             };
             /** @description Not Found */
             404: {

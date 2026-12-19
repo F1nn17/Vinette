@@ -103,6 +103,63 @@ public sealed class CalendarApiTests : IDisposable
             return Task.FromResult(changed);
         }
 
+        public string? LastScope { get; private set; }
+
+        public DateTimeOffset? LastOccurrence { get; private set; }
+
+        public Task<StoredEvent> GetOccurrenceAsync(MailCredentials credentials, string id, DateTimeOffset occurrence, TimeZoneInfo zone, CancellationToken cancellationToken)
+        {
+            Check();
+            var stored = Items.GetValueOrDefault(id) ?? throw new CalendarEventNotFoundException();
+            var view = ICalCodec.OccurrenceView(stored.Text, occurrence, zone) ?? throw new CalendarOccurrenceNotFoundException();
+            return Task.FromResult(stored with { Master = view });
+        }
+
+        public Task<StoredEvent> UpdateOccurrenceAsync(MailCredentials credentials, string id, DateTimeOffset occurrence, OccurrenceScope scope, CalendarEventInput input, string? etag, TimeZoneInfo zone, CancellationToken cancellationToken)
+        {
+            Check();
+            LastInput = input;
+            LastEtag = etag;
+            LastScope = scope.ToString();
+            LastOccurrence = occurrence;
+            var old = Items.GetValueOrDefault(id) ?? throw new CalendarEventNotFoundException();
+            if (etag is not null && etag != old.ETag)
+            {
+                throw new CalendarEventChangedException();
+            }
+
+            if (scope == OccurrenceScope.This)
+            {
+                var text = ICalCodec.ChangeOccurrence(old.Text, occurrence, input, zone) ?? throw new CalendarOccurrenceNotFoundException();
+                var changed = new StoredEvent(id, "\"2\"", ICalCodec.OccurrenceView(text, occurrence, zone)!, text);
+                Items[id] = changed;
+                return Task.FromResult(changed);
+            }
+
+            var newUid = "new" + ++counter;
+            var split = ICalCodec.SplitFrom(old.Text, occurrence, input, newUid, zone) ?? throw new CalendarOccurrenceNotFoundException();
+            Items[id] = new StoredEvent(id, "\"2\"", ICalCodec.Parse(split.OldText, zone)!.Events[0], split.OldText);
+            var made = new StoredEvent(newUid + ".ics", "\"1\"", ICalCodec.Parse(split.NewText, zone)!.Events[0], split.NewText);
+            Items[made.Id] = made;
+            return Task.FromResult(made);
+        }
+
+        public Task DeleteOccurrenceAsync(MailCredentials credentials, string id, DateTimeOffset occurrence, OccurrenceScope scope, string? etag, TimeZoneInfo zone, CancellationToken cancellationToken)
+        {
+            Check();
+            LastScope = scope.ToString();
+            LastOccurrence = occurrence;
+            var old = Items.GetValueOrDefault(id) ?? throw new CalendarEventNotFoundException();
+            if (etag is not null && etag != old.ETag)
+            {
+                throw new CalendarEventChangedException();
+            }
+
+            var text = (scope == OccurrenceScope.This ? ICalCodec.RemoveOccurrence(old.Text, occurrence, zone) : ICalCodec.EndSeriesBefore(old.Text, occurrence, zone)) ?? throw new CalendarOccurrenceNotFoundException();
+            Items[id] = new StoredEvent(id, "\"2\"", ICalCodec.Parse(text, zone)!.Events[0], text);
+            return Task.CompletedTask;
+        }
+
         public Task DeleteAsync(MailCredentials credentials, string id, string? etag, CancellationToken cancellationToken)
         {
             Check();
@@ -164,7 +221,7 @@ public sealed class CalendarApiTests : IDisposable
         return (response.StatusCode, text.Length == 0 ? default : JsonElement.Parse(text));
     }
 
-    private static object Body(string title = "Dentist", string start = "2026-11-20T09:00:00Z", string end = "2026-11-20T10:00:00Z", bool allDay = false, string repeat = "none", string? etag = null, string? timeZone = null) => new
+    private static object Body(string title = "Dentist", string start = "2026-11-20T09:00:00Z", string end = "2026-11-20T10:00:00Z", bool allDay = false, string repeat = "none", string? etag = null, string? timeZone = null, int? reminderMinutes = null, string? scope = null, string? occurrence = null) => new
     {
         title,
         description = "Bring the card",
@@ -175,6 +232,9 @@ public sealed class CalendarApiTests : IDisposable
         timeZone,
         repeat,
         etag,
+        reminderMinutes,
+        scope,
+        occurrence,
     };
 
     private const string Range = "/api/v1/calendar/events?from=2026-11-01T00:00:00Z&to=2026-12-01T00:00:00Z";
@@ -279,6 +339,138 @@ public sealed class CalendarApiTests : IDisposable
         Assert.Equal("\"1\"", book.LastEtag);
         Assert.Equal(HttpStatusCode.NoContent, deleted);
         Assert.Empty(book.Items);
+    }
+
+    // ----- one occurrence of a series (VIN-262) and reminders (VIN-263) -----
+
+    private async Task<(User User, string Id)> WithSeriesAsync()
+    {
+        var user = await SignInAsync();
+        var (_, made) = await CallAsync(user, HttpMethod.Post, "/api/v1/calendar/events", Body("Standup", "2026-11-20T09:00:00Z", "2026-11-20T09:30:00Z", repeat: "daily", timeZone: "UTC", reminderMinutes: 15));
+        return (user, made.GetProperty("id").GetString()!);
+    }
+
+    [Fact]
+    public async Task A_Range_Names_The_Time_Of_The_Series_Each_Occurrence_Stands_For_And_Its_Reminder()
+    {
+        var user = await SignInAsync();
+
+        var (_, body) = await CallAsync(user, HttpMethod.Get, Range);
+
+        var items = body.GetProperty("items").EnumerateArray().ToList();
+        var series = items.First(i => i.GetProperty("title").GetString() == "Standup");
+        Assert.Equal("2026-11-20T08:00:00Z", series.GetProperty("occurrence").GetString());
+        Assert.False(items.First(i => i.GetProperty("title").GetString() == "Dentist").TryGetProperty("occurrence", out var single) && single.ValueKind != JsonValueKind.Null);
+    }
+
+    [Fact]
+    public async Task A_Reminder_Is_Written_And_Read_Back()
+    {
+        var (user, id) = await WithSeriesAsync();
+
+        var (_, read) = await CallAsync(user, HttpMethod.Get, $"/api/v1/calendar/events/{id}");
+
+        Assert.Equal(15, book.Items[id].Master.ReminderMinutes);
+        Assert.Equal(15, read.GetProperty("reminderMinutes").GetInt32());
+        Assert.False(read.GetProperty("reminderCustom").GetBoolean());
+    }
+
+    [Theory]
+    [InlineData(-2)]
+    [InlineData(40_321)]
+    public async Task A_Reminder_Out_Of_Range_Is_Refused(int minutes)
+    {
+        var user = await SignInAsync();
+
+        var (status, _) = await CallAsync(user, HttpMethod.Post, "/api/v1/calendar/events", Body(reminderMinutes: minutes));
+
+        Assert.Equal(HttpStatusCode.BadRequest, status);
+    }
+
+    [Fact]
+    public async Task One_Occurrence_Is_Read_Changed_And_Left_Out()
+    {
+        var (user, id) = await WithSeriesAsync();
+        var second = "2026-11-21T09:00:00Z";
+
+        var (readStatus, view) = await CallAsync(user, HttpMethod.Get, $"/api/v1/calendar/events/{id}?occurrence={second}");
+        var (changeStatus, changed) = await CallAsync(user, HttpMethod.Put, $"/api/v1/calendar/events/{id}", Body("Moved", "2026-11-21T11:00:00Z", "2026-11-21T11:30:00Z", repeat: "daily", timeZone: "UTC", etag: "\"1\"", scope: "this", occurrence: second));
+        var (leaveStatus, _) = await CallAsync(user, HttpMethod.Delete, $"/api/v1/calendar/events/{id}?scope=this&occurrence=2026-11-22T09:00:00Z&etag=%222%22");
+
+        Assert.Equal(HttpStatusCode.OK, readStatus);
+        Assert.Equal("2026-11-21T09:00:00Z", view.GetProperty("start").GetString());
+        Assert.Equal("2026-11-21T09:00:00Z", view.GetProperty("occurrence").GetString());
+        Assert.Equal("daily", view.GetProperty("repeat").GetString());
+        Assert.Equal(HttpStatusCode.OK, changeStatus);
+        Assert.Equal("Moved", changed.GetProperty("title").GetString());
+        Assert.Equal("This", book.LastScope);
+        Assert.Equal(HttpStatusCode.NoContent, leaveStatus);
+        Assert.Contains("EXDATE", book.Items[id].Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task This_And_The_Following_Make_A_New_Event_And_End_The_Old_One()
+    {
+        var (user, id) = await WithSeriesAsync();
+
+        var (status, made) = await CallAsync(user, HttpMethod.Put, $"/api/v1/calendar/events/{id}", Body("Later standup", "2026-11-23T10:00:00Z", "2026-11-23T10:30:00Z", repeat: "keep", timeZone: "UTC", scope: "following", occurrence: "2026-11-23T09:00:00Z"));
+
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.NotEqual(id, made.GetProperty("id").GetString());
+        Assert.Equal("Later standup", made.GetProperty("title").GetString());
+        Assert.Contains("UNTIL=", book.Items[id].Text, StringComparison.Ordinal);
+        Assert.Equal(2, book.Items.Count);
+    }
+
+    [Fact]
+    public async Task This_And_The_Following_Can_Be_Deleted()
+    {
+        var (user, id) = await WithSeriesAsync();
+
+        var (status, _) = await CallAsync(user, HttpMethod.Delete, $"/api/v1/calendar/events/{id}?scope=following&occurrence=2026-11-23T09:00:00Z");
+
+        Assert.Equal(HttpStatusCode.NoContent, status);
+        Assert.Contains("UNTIL=20261123T085959Z", book.Items[id].Text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("this", null)] // no time
+    [InlineData("following", "rubbish")]
+    [InlineData("everything", "2026-11-21T09:00:00Z")]
+    public async Task A_Scope_Needs_A_Known_Name_And_A_Time(string scope, string? occurrence)
+    {
+        var (user, id) = await WithSeriesAsync();
+
+        var (change, _) = await CallAsync(user, HttpMethod.Put, $"/api/v1/calendar/events/{id}", Body(scope: scope, occurrence: occurrence));
+        var (delete, _) = await CallAsync(user, HttpMethod.Delete, $"/api/v1/calendar/events/{id}?scope={scope}&occurrence={occurrence}");
+
+        Assert.Equal(HttpStatusCode.BadRequest, change);
+        Assert.Equal(HttpStatusCode.BadRequest, delete);
+    }
+
+    [Fact]
+    public async Task A_Time_The_Series_Does_Not_Have_Is_Not_Found()
+    {
+        var (user, id) = await WithSeriesAsync();
+
+        var (read, _) = await CallAsync(user, HttpMethod.Get, $"/api/v1/calendar/events/{id}?occurrence=2026-11-21T09:30:00Z");
+        var (change, _) = await CallAsync(user, HttpMethod.Put, $"/api/v1/calendar/events/{id}", Body(scope: "this", occurrence: "2026-11-21T09:30:00Z"));
+        var (delete, _) = await CallAsync(user, HttpMethod.Delete, $"/api/v1/calendar/events/{id}?scope=this&occurrence=2026-11-21T09:30:00Z");
+
+        Assert.Equal(HttpStatusCode.NotFound, read);
+        Assert.Equal(HttpStatusCode.NotFound, change);
+        Assert.Equal(HttpStatusCode.NotFound, delete);
+    }
+
+    [Fact]
+    public async Task A_Change_Of_One_Occurrence_Made_Meanwhile_Is_Not_Overwritten()
+    {
+        var (user, id) = await WithSeriesAsync();
+
+        var (status, body) = await CallAsync(user, HttpMethod.Put, $"/api/v1/calendar/events/{id}", Body(etag: "\"0\"", scope: "this", occurrence: "2026-11-21T09:00:00Z", repeat: "daily", timeZone: "UTC"));
+
+        Assert.Equal(HttpStatusCode.Conflict, status);
+        Assert.Equal("calendar_event_changed", body.GetProperty("code").GetString());
     }
 
     [Fact]
