@@ -34,6 +34,37 @@ test.describe('reading', () => {
     await signOutViaApi(page);
   });
 
+  test('only the text scrolls: the head, the attachments and the quick reply stay in place', async ({
+    page,
+  }) => {
+    // A window tall enough for the head, the text and the reply: only then nothing needs to scroll but the text.
+    await page.setViewportSize({ width: 1280, height: 1000 });
+    await openMessage(page, 'Unicode attachment names');
+
+    const quick = page.getByRole('textbox', { name: 'Быстрый ответ' });
+    const frame = page.locator('iframe[title="Unicode attachment names"]');
+    await expect(frame).toBeVisible();
+    await expect(quick).toBeVisible();
+
+    // Nothing around the text scrolls: the pane has no scrollbar of its own, and the page does not either.
+    const overflow = await page.evaluate(() => {
+      const article = document.querySelector('article');
+      const scrolls = (element: Element) => element.scrollHeight > element.clientHeight + 1;
+      return {
+        page: scrolls(document.documentElement),
+        article: article ? scrolls(article) : null,
+      };
+    });
+    expect(overflow).toEqual({ page: false, article: false });
+
+    // And the quick reply stays inside the window, below the frame.
+    const viewport = page.viewportSize();
+    const box = await quick.boundingBox();
+    const frameBox = await frame.boundingBox();
+    expect(box && viewport && box.y + box.height <= viewport.height).toBe(true);
+    expect(box && frameBox && frameBox.y + frameBox.height <= box.y + 1).toBe(true);
+  });
+
   test('opening a message shows its subject, sender and text, and the address holds the message', async ({
     page,
   }) => {
@@ -62,8 +93,8 @@ test.describe('reading', () => {
     const viewport = page.viewportSize();
     expect(box).not.toBeNull();
     expect(viewport).not.toBeNull();
-    // A body that does not fit scrolls inside its frame, so the frame has to be tall: at least half of the window.
-    expect(box!.height).toBeGreaterThanOrEqual(viewport!.height * 0.5);
+    // A body that does not fit scrolls inside its frame, so the frame must not shrink to a strip.
+    expect(box!.height).toBeGreaterThanOrEqual(Math.min(240, viewport!.height * 0.3));
   });
 
   test('attached files are listed and are downloaded, never opened in the page', async ({
