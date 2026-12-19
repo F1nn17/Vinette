@@ -1455,6 +1455,9 @@ export interface components {
             /** Format: int32 */
             unread: number | string;
             subscribed: boolean;
+            scope: string;
+            rights: null | string;
+            canWrite: boolean;
         };
         FolderPathDto: {
             path: string;

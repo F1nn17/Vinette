@@ -132,6 +132,37 @@ describe('Sidebar: contacts', () => {
   });
 });
 
+describe('Sidebar: shared folders', () => {
+  it('shows a folder shared by another mailbox by its name and owner, not as a special folder', async () => {
+    mockApi({
+      folders: () =>
+        json({
+          folders: [
+            ...FOLDERS,
+            folder('shared/team@example.org/Sent', 'other', {
+              name: 'Sent',
+              parentPath: 'shared/team@example.org',
+              scope: 'shared',
+              rights: 'lr',
+              canWrite: false,
+            }),
+          ],
+        }),
+    });
+    renderSidebar();
+    const link = await within(nav()).findByRole('link', { name: /Sent \(team@example\.org\)/u });
+    expect(link).toHaveAttribute(
+      'href',
+      `/mail/${encodeURIComponent('shared/team@example.org/Sent')}`,
+    );
+    // The own "Sent" is still the one named in the interface language.
+    expect(within(nav()).getByRole('link', { name: /Отправленные/u })).toHaveAttribute(
+      'href',
+      '/mail/sent',
+    );
+  });
+});
+
 describe('Sidebar: calendar', () => {
   it('has a "Calendar" row only where the calendar is set up', async () => {
     mockApi({ calendar: true });
