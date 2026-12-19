@@ -13,9 +13,16 @@ afterEach(() => {
 
 describe('languageFor', () => {
   it('takes the chosen language, else the browser language if the application has it, else Russian', () => {
-    expect(languageFor('en', 'ru-RU')).toBe('en');
-    expect(languageFor(null, 'en-GB')).toBe('en');
-    expect(languageFor('', 'EN-us')).toBe('en');
+    expect(languageFor('en-GB', 'ru-RU')).toBe('en-GB');
+    expect(languageFor('en-US', 'en-GB')).toBe('en-US');
+    expect(languageFor(null, 'en-GB')).toBe('en-GB');
+    expect(languageFor(null, 'en-AU')).toBe('en-GB');
+    expect(languageFor(null, 'en-IE')).toBe('en-GB');
+    expect(languageFor('', 'EN-us')).toBe('en-US');
+    expect(languageFor(null, 'en-CA')).toBe('en-US');
+    expect(languageFor(null, 'en')).toBe('en-US');
+    // the plain "en" of before the two Englishes is American English
+    expect(languageFor('en', 'ru-RU')).toBe('en-US');
     expect(languageFor(undefined, 'ru')).toBe('ru');
     expect(languageFor(null, 'it-IT')).toBe('ru');
     expect(languageFor('it', 'ru')).toBe('ru');
@@ -32,7 +39,7 @@ describe('the remembered language', () => {
     expect(rememberedLanguage()).toBeNull();
 
     rememberLanguage('en');
-    expect(rememberedLanguage()).toBe('en');
+    expect(rememberedLanguage()).toBe('en-US');
 
     rememberLanguage('');
     expect(rememberedLanguage()).toBeNull();
@@ -51,7 +58,7 @@ describe('the remembered language', () => {
 
   it('is the start language, else the browser one; a browser that keeps nothing is no problem', () => {
     vi.spyOn(navigator, 'language', 'get').mockReturnValue('en-US');
-    expect(initialLanguage()).toBe('en');
+    expect(initialLanguage()).toBe('en-US');
 
     rememberLanguage('ru');
     expect(initialLanguage()).toBe('ru');
@@ -62,7 +69,7 @@ describe('the remembered language', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('blocked');
     });
-    expect(initialLanguage()).toBe('en');
+    expect(initialLanguage()).toBe('en-US');
     expect(() => rememberLanguage('ru')).not.toThrow();
   });
 });

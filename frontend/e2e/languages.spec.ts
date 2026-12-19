@@ -10,7 +10,8 @@ const languages = [
   { code: 'fr', name: 'Français', title: 'Réglages', language: 'Langue' },
   { code: 'es', name: 'Español', title: 'Ajustes', language: 'Idioma' },
   { code: 'hy', name: 'Հայերեն', title: 'Կարգավորումներ', language: 'Լեզու' },
-  { code: 'en', name: 'English', title: 'Settings', language: 'Language' },
+  { code: 'en-US', name: 'English (US)', title: 'Settings', language: 'Language' },
+  { code: 'en-GB', name: 'English (UK)', title: 'Settings', language: 'Language' },
 ] as const;
 
 test.describe('languages', () => {

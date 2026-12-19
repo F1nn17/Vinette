@@ -1,4 +1,4 @@
-import { ChevronDown, Ellipsis, Plus } from 'lucide-react';
+import { ChevronDown, Ellipsis, Plus, Tag } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
@@ -318,18 +318,33 @@ export function SidebarLabels({ activeLabel, onNavigate, rail = false }: Sidebar
   const wanted = activeLabel?.toLowerCase();
 
   if (rail) {
+    // A rail of icons: one icon for the whole list (it folds and unfolds like the heading of the wide panel), and under it the dots.
     return (
-      <section aria-label={t('sidebar.labels')} className="flex w-full flex-col gap-0.5">
-        {labels.data?.map((label) => (
-          <LabelItem
-            key={label.name}
-            label={label}
-            colors={colors}
-            active={wanted === label.name.toLowerCase()}
-            onNavigate={onNavigate}
-            rail
-          />
-        ))}
+      <section
+        aria-label={t('sidebar.labels')}
+        className="flex w-full flex-col items-center gap-0.5"
+      >
+        <IconButton
+          aria-label={t('sidebar.labels')}
+          title={t('sidebar.labels')}
+          aria-expanded={!folded}
+          aria-controls={list}
+          onClick={toggleFolded}
+        >
+          <Tag size={18} strokeWidth={1.8} aria-hidden />
+        </IconButton>
+        <div id={list} hidden={folded} className="flex w-full flex-col gap-0.5">
+          {labels.data?.map((label) => (
+            <LabelItem
+              key={label.name}
+              label={label}
+              colors={colors}
+              active={wanted === label.name.toLowerCase()}
+              onNavigate={onNavigate}
+              rail
+            />
+          ))}
+        </div>
       </section>
     );
   }

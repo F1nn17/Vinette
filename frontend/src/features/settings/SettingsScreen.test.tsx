@@ -116,7 +116,7 @@ describe('SettingsScreen', () => {
       'aria-pressed',
       'false',
     );
-    expect(screen.getByRole('combobox', { name: 'Language' })).toHaveValue('en');
+    expect(screen.getByRole('combobox', { name: 'Language' })).toHaveValue('en-US');
     expect(screen.getByRole('heading', { level: 2, name: 'Signatures' })).toBeInTheDocument();
   });
 
@@ -173,13 +173,13 @@ describe('SettingsScreen', () => {
     const user = userEvent.setup();
     show();
 
-    await user.selectOptions(await screen.findByRole('combobox', { name: 'Язык' }), 'en');
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Язык' }), 'en-US');
 
-    expect(i18n.language).toBe('en');
+    expect(i18n.language).toBe('en-US');
     await waitFor(() =>
-      expect(state.patches.at(-1)).toMatchObject({ language: 'en', density: null }),
+      expect(state.patches.at(-1)).toMatchObject({ language: 'en-US', density: null }),
     );
-    expect(await screen.findByRole('combobox', { name: 'Language' })).toHaveValue('en');
+    expect(await screen.findByRole('combobox', { name: 'Language' })).toHaveValue('en-US');
 
     await user.selectOptions(screen.getByRole('combobox', { name: 'Language' }), '');
 

@@ -32,6 +32,24 @@ test('the panel folds to icons, keeps the names, and stays folded after a reload
   await expect.poll(async () => (await nav.boundingBox())?.width ?? 0).toBeGreaterThan(200);
 });
 
+test('in the rail the labels and the search are icons: no heading, the labels icon folds the dots', async ({
+  page,
+}) => {
+  await signIn(page, accounts.bob);
+  await page.goto('/mail/inbox');
+  await page.getByRole('button', { name: 'Свернуть панель' }).click();
+  const nav = page.getByRole('navigation', { name: 'Папки' });
+  await expect(nav.getByRole('button', { name: 'Расширенный поиск' })).toBeVisible();
+  const labels = nav.getByRole('button', { name: 'Метки' });
+  await expect(labels).toHaveAttribute('aria-expanded', 'true');
+  await expect(nav.getByRole('button', { name: 'Новая метка' })).toHaveCount(0);
+  await labels.click();
+  await expect(labels).toHaveAttribute('aria-expanded', 'false');
+  await expect(nav.getByRole('link', { name: /^vfx-01/ })).toBeHidden();
+  await labels.click();
+  await expect(nav.getByRole('link', { name: /^vfx-01/ })).toBeVisible();
+});
+
 test('scrollbars are not drawn, and the lists still scroll', async ({ page }) => {
   await signIn(page, accounts.bob);
   await page.goto('/mail/inbox');

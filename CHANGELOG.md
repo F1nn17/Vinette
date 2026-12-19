@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Two Englishes in Settings → Language: English (US) and English (UK, British spelling). The old "English" choice is read as English (US); a browser set to British, Australian, Irish… English starts in English (UK).
 - Taking mail out and putting it in (Settings → "Import and export", [ADR-0030](docs/adr/0030-import-export-and-app-tokens.md)): a folder can be downloaded as one `.mbox` file (opens in most mail programs) or as a zip with a file for every message, and a file of messages (`.mbox`, one `.eml`, or a zip of them) can be put into a folder, with the dates and the read mark kept and a summary of how many messages were added, skipped or unreadable. Limits: `Transfer:*` (128 MB per file, 5000 messages by default); `Transfer:Enabled=false` turns it off. A guide for moving from Roundcube: [docs/migrate-from-roundcube.md](docs/migrate-from-roundcube.md).
 - Access keys for scripts (when the administrator turns on `AppTokens:Enabled`; Settings → "Scripts and programs", [docs/api-access.md](docs/api-access.md)): a key with a name, "read only" or "read and send" rights and an expiry (at most 365 days), shown once, taken back at any time, used as `Authorization: Bearer …` without a cookie. **To work without you the key keeps the mailbox password encrypted until it expires or is taken back**, so the feature is off by default; keys stop working when the mailbox password is changed outside Vinette.
 - Notices of new mail (`Webhooks:Enabled`, with the access keys): a key can announce each new message in the inbox to a secure public web address, signed with HMAC-SHA256; the sender and the subject are included only if ticked, and never the text of a message. Found by looking at the inbox about once a minute; mail that arrives while Vinette is stopped is not announced.
@@ -36,6 +37,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The "Show as it is" button under a message in the dark theme.
 
 ### Changed
+- In the dark theme the application now decides for each message whether to turn it dark or to show it as written on a light sheet: a mail that is already dark, has a picture behind its text, or is mostly a picture stays as written. (The "Show as it is" button is gone.)
+- In the folded sidebar (icons only) the labels and the advanced search are icons too, the "Labels" icon folds and unfolds the label dots, and the "Compose" icon is larger.
 - The Content-Security-Policy now says `worker-src 'self'` (it was `'none'`): only the application's own service worker may run. If a reverse proxy rewrites `Cache-Control` for `/sw.js`, keep it uncached.
 - The list of labels in the sidebar folds and unfolds from its heading (the choice is kept in the browser).
 - The folder panel folds to a rail of icons (button next to the logo, "Collapse the panel") and unfolds again; the choice is kept in this browser. Labels become coloured dots that keep their names. Scrollbars are no longer drawn anywhere (everything still scrolls by wheel, touch and keyboard). The quick reply no longer repeats where the answer goes when it goes to the sender; the warning about another address stays.

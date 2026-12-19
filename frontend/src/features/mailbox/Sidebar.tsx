@@ -314,12 +314,12 @@ export function Sidebar({
       {rail ? (
         <Button
           size="lg"
-          className="w-11 px-0"
+          className="size-11 shrink-0 px-0"
           aria-label={t('sidebar.compose')}
           title={t('sidebar.compose')}
           onClick={() => void navigate('/compose')}
         >
-          <Pencil size={18} strokeWidth={1.8} aria-hidden />
+          <Pencil size={20} strokeWidth={2} aria-hidden className="shrink-0" />
         </Button>
       ) : (
         <Button
@@ -355,7 +355,7 @@ export function Sidebar({
       </div>
 
       <SidebarLabels activeLabel={labelName} onNavigate={closeNav} rail={rail} />
-      {!rail && <SidebarSavedSearches activeId={searchId} onNavigate={closeNav} />}
+      <SidebarSavedSearches activeId={searchId} onNavigate={closeNav} rail={rail} />
 
       {!rail && storage && (
         <div className="mt-auto flex flex-col gap-2 px-1.5">

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { useSettings } from '@/features/settings/api';
 import { cn } from '@/shared/lib';
+import { IconButton } from '@/shared/ui';
 import { LazySearchDialog } from './lazy-dialogs';
 import { searchPath } from './search-path';
 
@@ -12,18 +13,39 @@ export interface SidebarSavedSearchesProps {
   activeId?: string;
   /** Called when a search is chosen (the drawer of a phone closes). */
   onNavigate: () => void;
+  /** The panel is a rail of icons: only the advanced search, as an icon with its name. */
+  rail?: boolean;
 }
 
 const ROW =
   'flex h-9 min-w-0 flex-1 items-center gap-3 rounded-sm px-3 text-base transition-colors max-md:h-11';
 
 /** The sidebar's "Searches": the advanced search and the searches the user has saved (VIN-217). */
-export function SidebarSavedSearches({ activeId, onNavigate }: SidebarSavedSearchesProps) {
+export function SidebarSavedSearches({
+  activeId,
+  onNavigate,
+  rail = false,
+}: SidebarSavedSearchesProps) {
   const { t } = useTranslation();
   const settings = useSettings();
   const heading = useId();
   const [open, setOpen] = useState(false);
   const saved = settings.data?.savedSearches ?? [];
+
+  if (rail) {
+    return (
+      <>
+        <IconButton
+          aria-label={t('search.advanced')}
+          title={t('search.advanced')}
+          onClick={() => setOpen(true)}
+        >
+          <Search size={18} strokeWidth={1.8} aria-hidden />
+        </IconButton>
+        <LazySearchDialog open={open} onClose={() => setOpen(false)} onSearch={onNavigate} />
+      </>
+    );
+  }
 
   return (
     <section aria-labelledby={heading} className="flex flex-col gap-0.5 px-1.5">
