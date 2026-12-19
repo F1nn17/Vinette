@@ -199,7 +199,18 @@
       "draftNote": "Solange die Verschlüsselung aktiv ist, wird der Entwurf nicht im Postfach gespeichert, damit der Text dort nie lesbar liegt.",
       "inline": "Eingebettete Form (für alte Programme)",
       "mimeNote": "Betreff und Adressen werden nicht verschlüsselt. Text und Anhänge werden verschlüsselt; eine signierte Nachricht wird als Ganzes signiert, Anhänge eingeschlossen.",
-      "reattach": "Dateien, die vor dem Öffnen dieser Seite hinzugefügt wurden, können hier nicht verschlüsselt werden: Hängen Sie sie erneut an."
+      "reattach": "Dateien, die vor dem Öffnen dieser Seite hinzugefügt wurden, können hier nicht verschlüsselt werden: Hängen Sie sie erneut an.",
+      "wkdFind": "Schlüssel für {{address}} suchen",
+      "wkdFinding": "Schlüssel wird gesucht …",
+      "wkdFound": "Schlüssel für {{address}} gefunden. Fingerabdruck: {{fingerprint}}. Vergleichen Sie ihn mit dem Fingerabdruck, den der Empfänger Ihnen auf anderem Weg mitgeteilt hat, damit Sie sicher sind, dass der Schlüssel echt ist.",
+      "wkdAdd": "Schlüssel hinzufügen",
+      "wkdDiscard": "Nicht hinzufügen",
+      "wkdAdded": "Der Schlüssel für {{address}} wurde hinzugefügt.",
+      "wkdNotFound": "Für {{address}} wurde kein öffentlicher Schlüssel gefunden. Bitten Sie um die Zusendung und fügen Sie ihn in den Einstellungen hinzu.",
+      "wkdMismatch": "Der gefundene Schlüssel gehört nicht zu {{address}} und wurde deshalb nicht übernommen.",
+      "wkdOff": "Die Schlüsselsuche ist hier abgeschaltet. Fügen Sie den Schlüssel in den Einstellungen hinzu.",
+      "wkdTooMany": "Zu viele Suchen hintereinander. Warten Sie eine Minute.",
+      "wkdFailed": "Der Schlüssel konnte nicht gefunden werden. Versuchen Sie es später erneut oder fügen Sie ihn in den Einstellungen hinzu."
     }
   },
   "quickReply": {

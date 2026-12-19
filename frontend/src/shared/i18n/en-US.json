@@ -199,7 +199,18 @@
       "draftNote": "While encryption is on, the draft is not saved in the mailbox, so that the text never lies there readable.",
       "inline": "Inline form (for old programs)",
       "mimeNote": "The subject and addresses are not encrypted. The text and the attachments are; a signed message is signed as a whole, attachments included.",
-      "reattach": "Files added before this page was opened cannot be encrypted here: attach them again."
+      "reattach": "Files added before this page was opened cannot be encrypted here: attach them again.",
+      "wkdFind": "Find a key for {{address}}",
+      "wkdFinding": "Looking for a key…",
+      "wkdFound": "Found a key for {{address}}. Fingerprint: {{fingerprint}}. Compare it with the fingerprint the recipient gave you another way, so you know the key is genuine.",
+      "wkdAdd": "Add the key",
+      "wkdDiscard": "Don't add",
+      "wkdAdded": "The key for {{address}} was added.",
+      "wkdNotFound": "No public key was found for {{address}}. Ask them to send it, then add it in Settings.",
+      "wkdMismatch": "The key that was found does not belong to {{address}}, so it was not taken.",
+      "wkdOff": "Looking up keys is turned off here. Add the key in Settings.",
+      "wkdTooMany": "Too many lookups in a row. Wait a minute.",
+      "wkdFailed": "Could not find a key. Try again later or add it in Settings."
     }
   },
   "quickReply": {
