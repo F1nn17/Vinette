@@ -115,13 +115,11 @@ describe('quick reply', () => {
     expect(calls.some((c) => c.url.includes('/quote'))).toBe(false); // the message is not read before an answer is sent
   });
 
-  it('says where the answer goes, and does not make a fuss when it goes to the sender', () => {
+  it('says nothing about where the answer goes when it goes to the sender', () => {
     const anna = { name: 'Анна Смирнова', address: 'anna@example.org' };
     open({ from: anna, answerGoesTo: [anna] });
 
-    const note = screen.getByRole('note');
-    expect(note).toHaveTextContent('Ответ уйдёт: anna@example.org');
-    expect(note).not.toHaveClass('text-warning');
+    expect(screen.queryByRole('note')).not.toBeInTheDocument();
   });
 
   it('warns before sending when the answer would go to an address that is not the sender’s', () => {
