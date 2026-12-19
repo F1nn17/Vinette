@@ -196,7 +196,10 @@
       "failed": "No se pudo cifrar o firmar el mensaje.",
       "needPassphrase": "Introduce la contraseña de la clave para enviar.",
       "badPassphrase": "La contraseña no sirvió.",
-      "draftNote": "Mientras el cifrado esté activado, el borrador no se guarda en el buzón, para que el texto nunca quede allí legible."
+      "draftNote": "Mientras el cifrado esté activado, el borrador no se guarda en el buzón, para que el texto nunca quede allí legible.",
+      "inline": "Forma integrada (para programas antiguos)",
+      "mimeNote": "El asunto y las direcciones no se cifran. El texto y los adjuntos sí; un mensaje firmado se firma entero, adjuntos incluidos.",
+      "reattach": "Los archivos añadidos antes de abrir esta página no se pueden cifrar aquí: adjúntelos de nuevo."
     }
   },
   "quickReply": {
@@ -855,7 +858,8 @@
       "bad": "La firma no coincide: puede que el mensaje se haya modificado, o que no sea de quien dice.",
       "unknown": "El mensaje está firmado, pero no tienes la clave pública del remitente, así que no se puede comprobar la firma.",
       "none": "El mensaje no tiene firma.",
-      "shownText": "Texto descifrado"
+      "shownText": "Texto descifrado",
+      "files": "Adjuntos descifrados"
     },
     "smime": {
       "valid": "Firma comprobada: firmado por {{signer}}.",

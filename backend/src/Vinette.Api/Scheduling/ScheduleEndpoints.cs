@@ -24,6 +24,7 @@ namespace Vinette.Api.Scheduling;
 /// <param name="DraftId">The draft this message was written from: deleted once the message is in the queue.</param>
 /// <param name="RequestReceipt">Ask the recipients for a read receipt.</param>
 /// <param name="FromAddress">The address to send from: the mailbox itself (the default) or one of the addresses saved in the settings (<c>identities</c>); anything else is 400 <c>identity_not_allowed</c>.</param>
+/// <param name="PgpMime">An encrypted or signed body made in the browser (as for sending now); the text, the HTML and the files must then be empty.</param>
 public sealed record ScheduleRequest(
     DateTimeOffset? SendAt,
     string? FromName,
@@ -38,7 +39,8 @@ public sealed record ScheduleRequest(
     IReadOnlyList<string>? References,
     string? DraftId,
     bool RequestReceipt = false,
-    string? FromAddress = null);
+    string? FromAddress = null,
+    string? PgpMime = null);
 
 /// <summary>A message that is sent later.</summary>
 /// <param name="Id">The id, for cancelling it.</param>
@@ -69,6 +71,7 @@ public static class ScheduleEndpoints
     public static IEndpointRouteBuilder MapScheduled(this IEndpointRouteBuilder api)
     {
         api.MapPost("/scheduled", ScheduleAsync)
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(SendEndpoints.MaxSendBodyBytes))
             .WithName("ScheduleMessage")
             .WithTags("Scheduled")
             .Produces<ScheduleResponse>(StatusCodes.Status201Created)
@@ -174,7 +177,7 @@ public static class ScheduleEndpoints
         }
 
         var message = SendEndpoints.ToMessage(
-            new SendRequest(request.FromName, request.To, request.Cc, request.Bcc, request.Subject, request.Text, request.Html, request.AttachmentIds, request.InReplyTo, request.References, request.DraftId, request.RequestReceipt, from),
+            new SendRequest(request.FromName, request.To, request.Cc, request.Bcc, request.Subject, request.Text, request.Html, request.AttachmentIds, request.InReplyTo, request.References, request.DraftId, request.RequestReceipt, from, request.PgpMime),
             credentials,
             files,
             html,

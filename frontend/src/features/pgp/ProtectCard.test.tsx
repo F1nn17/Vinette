@@ -52,6 +52,18 @@ describe('ProtectCard', () => {
     expect(screen.getByText(/черновик не сохраняется/)).toBeInTheDocument();
   });
 
+  it('offers the old inline form and says what each form protects', async () => {
+    const onChange = show(ring(), { encrypt: true, sign: false });
+    expect(screen.getByText(/Текст и вложения шифруются/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('checkbox', { name: /Встроенная форма/ }));
+    expect(onChange).toHaveBeenCalledWith({ encrypt: true, sign: false, inline: true });
+  });
+
+  it('says that only the text is encrypted in the inline form', () => {
+    show(ring(), { encrypt: true, sign: false, inline: true } as never);
+    expect(screen.getByText(/Вложения не шифруются/)).toBeInTheDocument();
+  });
+
   it('does not ask for the passphrase when the key is already open', () => {
     show(ring({ isUnlocked: true }), { encrypt: false, sign: true });
     expect(screen.queryByLabelText('Пароль к вашему ключу')).not.toBeInTheDocument();

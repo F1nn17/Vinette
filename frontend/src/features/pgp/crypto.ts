@@ -128,6 +128,8 @@ async function outcomeOf(
 
 export interface Opened {
   text: string;
+  /** What was decrypted, byte for byte (a PGP/MIME entity may carry files, VIN-265). */
+  bytes?: Uint8Array;
   signature: SignatureOutcome;
   /** Whose key made a good signature (fingerprint); absent otherwise. */
   signedBy?: string;
@@ -149,10 +151,15 @@ export async function decryptMessage(
       message,
       decryptionKeys: key,
       verificationKeys,
-      format: 'utf8',
+      format: 'binary',
     });
+    const bytes = data as Uint8Array;
     const outcome = await outcomeOf(signatures, verificationKeys.length > 0);
-    return { text: String(data), signature: outcome };
+    return {
+      text: new TextDecoder().decode(bytes).replace(/\r\n/g, '\n'),
+      bytes,
+      signature: outcome,
+    };
   } catch (e) {
     if (e instanceof PgpError) throw e;
     throw new PgpError('cannotDecrypt');
@@ -229,4 +236,49 @@ export async function signText(text: string, key: UnlockedKey): Promise<string> 
 
 export function formatFingerprint(fingerprint: string): string {
   return fingerprint.replace(/(.{4})(?=.)/g, '$1 ');
+}
+
+/** The text the OpenPGP library works on for a MIME entity (seven-bit, CRLF): the entity itself, unchanged. */
+async function entityMessage(entity: string) {
+  const pgp = await openpgp();
+  return pgp.createMessage({ text: entity });
+}
+
+/** Encrypts a MIME entity to the given public keys (the sender's own among them) and signs it too if a key is given (RFC 3156). Armored, with CRLF line ends. */
+export async function encryptEntity(
+  entity: string,
+  publicKeys: string[],
+  signWith?: UnlockedKey,
+): Promise<string> {
+  const pgp = await openpgp();
+  try {
+    const encryptionKeys = await Promise.all(publicKeys.map((k) => pgp.readKey({ armoredKey: k })));
+    return (await pgp.encrypt({
+      message: await entityMessage(entity),
+      encryptionKeys,
+      signingKeys: signWith,
+      format: 'armored',
+    })) as string;
+  } catch {
+    throw new PgpError('badKey');
+  }
+}
+
+/** A detached signature over a MIME entity (RFC 3156), armored, and the name of its hash for the `micalg` parameter. */
+export async function signEntity(
+  entity: string,
+  key: UnlockedKey,
+): Promise<{ armored: string; micalg: string }> {
+  const pgp = await openpgp();
+  const signature = await pgp.sign({
+    message: await entityMessage(entity),
+    signingKeys: key,
+    detached: true,
+    format: 'object',
+  });
+  const hash = pgp.enums.read(
+    pgp.enums.hash,
+    (signature.packets[0] as unknown as { hashAlgorithm: number }).hashAlgorithm,
+  );
+  return { armored: signature.armor(), micalg: `pgp-${String(hash).toLowerCase()}` };
 }

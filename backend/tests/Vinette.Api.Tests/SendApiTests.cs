@@ -176,6 +176,26 @@ public sealed class SendApiTests : IDisposable
     }
 
     [Fact]
+    public async Task An_Encrypted_Body_Made_In_The_Browser_Reaches_The_Sender_As_It_Is_Even_When_It_Is_Big()
+    {
+        var user = await SignInAsync();
+        var body = "Content-Type: multipart/encrypted; boundary=\"b\"\r\n\r\n" + new string('x', 40 * 1024 * 1024);
+
+        var (status, _) = await SendAsync(user, new
+        {
+            to = new[] { new { name = "", address = "anna@example.org" } },
+            subject = "Secret",
+            pgpMime = body,
+        });
+
+        Assert.Equal(HttpStatusCode.OK, status); // a body of this size is over the usual limit of a request, but not over the one of sending
+        var sent = Assert.Single(outgoing.Sent);
+        Assert.Equal(body, sent.PgpMime);
+        Assert.Null(sent.Text);
+        Assert.Empty(sent.Attachments);
+    }
+
+    [Fact]
     public async Task What_Was_Written_Is_Sent_As_Written_From_The_Signed_In_Mailbox_With_The_Uploaded_Files()
     {
         var user = await SignInAsync();

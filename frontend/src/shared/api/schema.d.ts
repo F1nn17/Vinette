@@ -2061,6 +2061,7 @@ export interface components {
             /** @default false */
             requestReceipt: boolean;
             fromAddress?: null | string;
+            pgpMime?: null | string;
         };
         ScheduleResponse: {
             item: components["schemas"]["ScheduledDto"];
@@ -2097,6 +2098,7 @@ export interface components {
             /** @default false */
             requestReceipt: boolean;
             fromAddress?: null | string;
+            pgpMime?: null | string;
         };
         SentDto: {
             messageId: string;
