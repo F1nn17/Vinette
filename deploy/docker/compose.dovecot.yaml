@@ -61,6 +61,8 @@ services:
       - ./dev-mail/postfix-accounts.cf:/tmp/docker-mailserver/postfix-accounts.cf:ro
       - ./dev-mail/dovecot.cf:/tmp/docker-mailserver/dovecot.cf:ro
       - ./dev-mail/postfix-virtual.cf:/tmp/docker-mailserver/postfix-virtual.cf:ro
+      # Shared folders (VIN-228): IMAP ACL and the "shared" namespace, so that one mailbox can give another access to a folder. It makes the folder separator a slash.
+      - ./dev-mail/dovecot-acl.cf:/etc/dovecot/conf.d/99-vinette-acl.conf:ro
     healthcheck:
       test: ["CMD-SHELL", "ss -lnt | grep -q ':143 ' && ss -lnt | grep -q ':587 '"]
       interval: 10s
