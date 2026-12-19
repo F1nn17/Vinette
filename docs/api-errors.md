@@ -93,6 +93,9 @@
 | `calendar_not_organizer` | 400 | список участников события может менять только организатор |
 | `calendar_event_changed` | 409 | событие изменили с версии (`etag`), с которой начато изменение; откройте его заново |
 | `no_pgp` | 404 | в письме нет части OpenPGP (`GET /messages/{id}/pgp`) |
+| `wkd_not_found` | 404 | на домене получателя нет открытого ключа для адреса (`GET /pgp/wkd`) |
+| `wkd_disabled` | 404 | поиск ключей выключен (`Pgp:Wkd:Enabled`) |
+| `wkd_rate_limited` | 429 | слишком много поисков ключей за минуту; смотрите `Retry-After` |
 | `no_invitation` | 404 | в письме нет приглашения на встречу |
 | `filters_disabled` | 404 | фильтры не включены (`Filters:Enabled`) или вход через организацию |
 | `filters_unavailable` | 503 | сервер ManageSieve недоступен или не принял вход ящика |

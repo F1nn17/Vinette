@@ -199,7 +199,18 @@
       "draftNote": "Mientras el cifrado esté activado, el borrador no se guarda en el buzón, para que el texto nunca quede allí legible.",
       "inline": "Forma integrada (para programas antiguos)",
       "mimeNote": "El asunto y las direcciones no se cifran. El texto y los adjuntos sí; un mensaje firmado se firma entero, adjuntos incluidos.",
-      "reattach": "Los archivos añadidos antes de abrir esta página no se pueden cifrar aquí: adjúntelos de nuevo."
+      "reattach": "Los archivos añadidos antes de abrir esta página no se pueden cifrar aquí: adjúntelos de nuevo.",
+      "wkdFind": "Buscar una clave para {{address}}",
+      "wkdFinding": "Buscando la clave…",
+      "wkdFound": "Se encontró una clave para {{address}}. Huella: {{fingerprint}}. Compárela con la huella que el destinatario le dio por otro medio, para asegurarse de que la clave es auténtica.",
+      "wkdAdd": "Añadir la clave",
+      "wkdDiscard": "No añadir",
+      "wkdAdded": "Se añadió la clave de {{address}}.",
+      "wkdNotFound": "No se encontró una clave pública para {{address}}. Pídale que se la envíe y añádala en Ajustes.",
+      "wkdMismatch": "La clave encontrada no pertenece a {{address}}, así que no se tomó.",
+      "wkdOff": "La búsqueda de claves está desactivada aquí. Añada la clave en Ajustes.",
+      "wkdTooMany": "Demasiadas búsquedas seguidas. Espere un minuto.",
+      "wkdFailed": "No se pudo encontrar una clave. Inténtelo más tarde o añádala en Ajustes."
     }
   },
   "quickReply": {

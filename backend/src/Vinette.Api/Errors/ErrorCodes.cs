@@ -160,6 +160,15 @@ public static class ErrorCodes
     public const string NoInvitation = "no_invitation";
     public const string NoPgp = "no_pgp";
 
+    /// <summary>Looking up keys of recipients (Web Key Directory) is switched off (<c>Pgp:Wkd:Enabled</c>) (404).</summary>
+    public const string WkdDisabled = "wkd_disabled";
+
+    /// <summary>The recipient's domain publishes no key for the address (404).</summary>
+    public const string WkdNotFound = "wkd_not_found";
+
+    /// <summary>The mailbox asked for too many keys in a short time (429).</summary>
+    public const string WkdRateLimited = "wkd_rate_limited";
+
     /// <summary>The filters (rules, automatic answer, forwarding) are not set up on this installation, or not possible in its sign-in mode (404).</summary>
     public const string FiltersDisabled = "filters_disabled";
 
