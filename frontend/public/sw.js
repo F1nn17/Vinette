@@ -12,7 +12,13 @@ const BUILD_ID = '__BUILD_ID__';
 const CACHE = `vinette-static-${BUILD_ID}`;
 
 /** What is stored when the worker is installed: the page shell and the files it needs before anything else. */
-const PRECACHE = ['/', '/favicon.svg', '/theme-init.js', '/icons/icon-192.png', '/icons/icon-512.png'];
+const PRECACHE = [
+  '/',
+  '/favicon.svg',
+  '/theme-init.js',
+  '/icons/icon-192.png',
+  '/icons/icon-512.png',
+];
 
 /** The only paths answered from the cache (besides the page shell): the built files (their names carry a hash) and the icons. */
 const isStaticFile = (path) =>
@@ -39,7 +45,9 @@ self.addEventListener('activate', (event) => {
       .keys()
       .then((names) =>
         Promise.all(
-          names.filter((name) => name.startsWith('vinette-static-') && name !== CACHE).map((name) => caches.delete(name)),
+          names
+            .filter((name) => name.startsWith('vinette-static-') && name !== CACHE)
+            .map((name) => caches.delete(name)),
         ),
       )
       .then(() => self.clients.claim()),

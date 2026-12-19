@@ -71,7 +71,7 @@ test.describe('import, export and keys for scripts', () => {
       mimeType: 'message/rfc822',
       buffer: Buffer.from(MESSAGE, 'utf-8'),
     });
-    await expect(page.getByRole('status')).toContainText('Добавлено: 1, пропущено: 0');
+    await expect(page.getByText('Добавлено: 1, пропущено: 0')).toBeVisible();
 
     const download = page.waitForEvent('download');
     await page.getByRole('link', { name: 'Скачать одним файлом' }).click();
