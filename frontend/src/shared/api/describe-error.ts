@@ -54,6 +54,14 @@ export function describeApiError(error: unknown, t: Translate): string {
       case 'account_not_connected':
       case 'account_rejected':
       case 'not_for_this_mailbox':
+      case 'transfer_disabled':
+      case 'import_too_large':
+      case 'import_invalid':
+      case 'export_too_large':
+      case 'transfer_busy':
+      case 'app_tokens_disabled':
+      case 'webhooks_disabled':
+      case 'webhook_address_refused':
         return t(`errors.${error.code}`);
       case 'recipient_rejected':
         return error.address

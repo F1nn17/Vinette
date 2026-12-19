@@ -56,7 +56,7 @@ public static class TokenEndpoints
         var group = api.MapGroup("/tokens").WithTags("Tokens");
         group.MapGet(string.Empty, ListAsync).WithName("ListAppTokens").Produces<TokensResponse>().ProducesProblem(StatusCodes.Status404NotFound);
         group.MapPost(string.Empty, CreateAsync).WithName("CreateAppToken").Produces<CreatedTokenResponse>(StatusCodes.Status201Created)
-            .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status401Unauthorized).ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status429TooManyRequests);
+            .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status429TooManyRequests);
         group.MapDelete("/{id}", RevokeAsync).WithName("RevokeAppToken").Produces(StatusCodes.Status204NoContent).ProducesProblem(StatusCodes.Status404NotFound);
         group.MapPut("/{id}/webhook", SetWebhookAsync).WithName("SetAppTokenWebhook").Produces<WebhookSetResponse>()
             .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound);
@@ -115,7 +115,7 @@ public static class TokenEndpoints
         if (!sessions.HoldsPassword(session, body.Password))
         {
             audit.Record(new AuditEvent("token.create", "failed", session.Address, http.Connection.RemoteIpAddress?.ToString(), new Dictionary<string, string> { ["reason"] = "wrong_password" }));
-            return Problem(StatusCodes.Status401Unauthorized, "The password is not right.", ErrorCodes.InvalidCredentials);
+            return Problem(StatusCodes.Status400BadRequest, "The password is not right.", ErrorCodes.WrongPassword);
         }
 
         var (result, record, text) = await tokens.CreateAsync(session, name, scope.Value, TimeSpan.FromDays(days), cancellationToken);

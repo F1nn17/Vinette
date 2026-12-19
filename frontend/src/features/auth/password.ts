@@ -43,6 +43,32 @@ export function useCanUseCalendar(): boolean {
   return account === null && data?.canUseCalendar === true;
 }
 
+/** Whether keys for scripts and programs are switched on here (`canUseAppTokens` of `GET /api/v1/me`): their section of the settings is shown only then. */
+export function useCanUseAppTokens(): boolean {
+  const account = useActiveAccount();
+  const { data } = useQuery<Me | null>({
+    queryKey: ME_KEY,
+    queryFn: ({ signal }) => fetchMe(signal),
+    retry: false,
+    staleTime: 5 * 60_000,
+  });
+  // They belong to the mailbox the user signed in with; a connected one has none.
+  return account === null && data?.canUseAppTokens === true;
+}
+
+/** Whether a folder can be taken out and mail put in (`canTransfer` of `GET /api/v1/me`). */
+export function useCanTransfer(): boolean {
+  const account = useActiveAccount();
+  const { data } = useQuery<Me | null>({
+    queryKey: ME_KEY,
+    queryFn: ({ signal }) => fetchMe(signal),
+    retry: false,
+    staleTime: 5 * 60_000,
+  });
+  // The file goes to and from the mailbox the user signed in with, not a connected one.
+  return account === null && data?.canTransfer === true;
+}
+
 /** Whether filters, automatic answer and forwarding are set up and usable here (`canUseFilters` of `GET /api/v1/me`): "Filters" is shown only then. */
 export function useCanUseFilters(): boolean {
   const account = useActiveAccount();

@@ -9,6 +9,8 @@ export class FakeXhr {
   url = '';
   headers: Record<string, string> = {};
   body: FormData | null = null;
+  /** What was sent when it was not a form (the file itself). */
+  rawBody: Blob | null = null;
   aborted = false;
   status = 0;
   responseText = '';
@@ -42,8 +44,9 @@ export class FakeXhr {
     this.headers[name] = value;
   }
 
-  send(body: FormData) {
-    this.body = body;
+  send(body: FormData | Blob) {
+    if (body instanceof FormData) this.body = body;
+    else this.rawBody = body;
   }
 
   abort() {

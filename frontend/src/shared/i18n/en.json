@@ -445,6 +445,66 @@
         "badPassphrase": "The password did not fit.",
         "generic": "That did not work. Try again."
       }
+    },
+    "transfer": {
+      "title": "Import and export",
+      "hint": "Take a folder out as a file, or put mail from a file into a folder. Useful when you move from another mail program.",
+      "folder": "Folder",
+      "exportMbox": "Download as one file",
+      "exportZip": "Download as a zip of messages",
+      "exportHint": "One file opens in most mail programs. The zip has a separate file for every message.",
+      "import": "Import messages into this folder",
+      "importing": "Importing…",
+      "progress": "Sending the file",
+      "importHint": "Choose a file of messages, one message, or a zip of messages. Messages already in the file twice are skipped.",
+      "result": "Added {{imported}}, skipped {{skipped}}, could not be read {{failed}}."
+    },
+    "apps": {
+      "title": "Scripts and programs",
+      "hint": "A key lets a script or a program read your mail, or also send it, without your password. You can take a key back at any time.",
+      "name": "Name (what it is for)",
+      "scope": "What it may do",
+      "scopes": {
+        "read": "Only read mail",
+        "send": "Read and send mail"
+      },
+      "lifetime": "Works for",
+      "days_one": "{{count}} day",
+      "days_other": "{{count}} days",
+      "password": "Your password (to confirm)",
+      "storedNote": "To work without you, the key keeps your mailbox password in encrypted form until the key expires or you take it back. If you change your password elsewhere, the keys stop working.",
+      "create": "Make a key",
+      "key": "Your key",
+      "keyNote": "Copy it now: it is shown only once and cannot be shown again.",
+      "copy": "Copy",
+      "copied": "Copied",
+      "none": "There are no keys yet.",
+      "list": "Keys",
+      "until": "works until {{date}}",
+      "used": "last used {{date}}",
+      "neverUsed": "not used yet",
+      "revoke": "Take back the key {{name}}",
+      "problems": {
+        "name": "Give the key a name.",
+        "password": "Enter your password."
+      },
+      "errors": {
+        "wrong_password": "The password is not right.",
+        "too_many_tokens": "There are too many keys. Take one back first.",
+        "token_rate_limited": "Too many tries. Wait a minute and try again."
+      },
+      "hook": {
+        "title": "Announce new mail",
+        "hint": "When new mail arrives in the inbox, a short notice is sent to this web address, checked every minute or so. Mail that arrives while Vinette is stopped is not announced. The text of the mail is never sent.",
+        "address": "Web address (a secure one, with a padlock)",
+        "sender": "Include who the message is from",
+        "subject": "Include the subject",
+        "secret": "Signing word",
+        "secretNote": "It is used to check that a notice really comes from Vinette. Copy it now: it is shown only once.",
+        "save": "Save",
+        "remove": "Turn off",
+        "disabled": "This was turned off because the address did not answer several times in a row. Save it again to turn it on."
+      }
     }
   },
   "account": {
@@ -539,7 +599,15 @@
     "calendar_disabled": "The calendar is not set up here.",
     "account_not_connected": "This mailbox is no longer connected. Open the main one or connect it again.",
     "account_rejected": "This mailbox did not accept its password, so it was disconnected. Connect it again with the new password.",
-    "not_for_this_mailbox": "This is not available in a connected mailbox. Open the main mailbox."
+    "not_for_this_mailbox": "This is not available in a connected mailbox. Open the main mailbox.",
+    "transfer_disabled": "Taking mail out and putting it in is switched off here.",
+    "import_too_large": "The file is too big, or has too many messages. Split it into smaller files and try again.",
+    "import_invalid": "This file does not look like mail. Choose a file of messages (mbox, a single message, or a zip of messages).",
+    "export_too_large": "The folder is too big to take out in one go. Move part of the messages to another folder and try again.",
+    "transfer_busy": "Another import or export of your mail is still running. Wait for it to finish and try again.",
+    "app_tokens_disabled": "Keys for scripts and programs are switched off here.",
+    "webhooks_disabled": "Announcing new mail to a web address is switched off here.",
+    "webhook_address_refused": "This web address cannot be used. It must be a secure address of a public site, not one inside a private network."
   },
   "folders": {
     "inbox": "Inbox",

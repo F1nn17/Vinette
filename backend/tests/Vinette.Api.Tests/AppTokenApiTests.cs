@@ -149,9 +149,10 @@ public sealed class AppTokenApiTests(DovecotFixture dovecot) : IDisposable
     {
         var user = await SignInAsync();
 
-        var (status, _) = await AsUserAsync(user, HttpMethod.Post, "/api/v1/tokens", new { name = "script", scope = "read", expiresInDays = 30, password = "wrong" });
+        var (status, body) = await AsUserAsync(user, HttpMethod.Post, "/api/v1/tokens", new { name = "script", scope = "read", expiresInDays = 30, password = "wrong" });
 
-        Assert.Equal(HttpStatusCode.Unauthorized, status);
+        Assert.Equal(HttpStatusCode.BadRequest, status);
+        Assert.Equal("wrong_password", Code(body));
     }
 
     [Fact]
