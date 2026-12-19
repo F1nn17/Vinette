@@ -319,7 +319,7 @@
       "system": "As in the system",
       "light": "Light",
       "dark": "Dark",
-      "hint": "The choice is kept in this browser only. In the dark theme messages are shown dark too; if a message's own colors become hard to read, there is “Show as it is” under it."
+      "hint": "The choice is kept in this browser only. In the dark theme messages are shown dark too."
     },
     "twoFactor": {
       "title": "Second step of sign-in",
@@ -662,8 +662,6 @@
     "showFull": "Show all",
     "labels": "Labels",
     "purge": "Delete forever",
-    "showAsIs": "Show as it is",
-    "showDark": "Back to dark",
     "headers": {
       "title": "All headers",
       "menu": "Show all headers",
