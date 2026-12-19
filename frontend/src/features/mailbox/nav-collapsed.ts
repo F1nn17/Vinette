@@ -4,15 +4,14 @@ import { useSyncExternalStore } from 'react';
 export const NAV_COLLAPSED_KEY = 'vinette-nav-collapsed';
 
 const listeners = new Set<() => void>();
-/** The choice of this page when the browser keeps no storage (a private window): it lasts until the page is closed. */
-let memory: boolean | null = null;
+/** The choice of this page; it is also the fallback when the browser keeps no storage (a private window). */
+let current: boolean | null = null;
 
 function read(): boolean {
-  if (memory !== null) return memory;
   try {
     return localStorage.getItem(NAV_COLLAPSED_KEY) === '1';
   } catch {
-    return false;
+    return current ?? false;
   }
 }
 
@@ -20,20 +19,15 @@ export function setNavCollapsed(value: boolean): void {
   try {
     if (value) localStorage.setItem(NAV_COLLAPSED_KEY, '1');
     else localStorage.removeItem(NAV_COLLAPSED_KEY);
-    memory = null;
   } catch {
-    memory = value;
+    current = value; // no storage: the choice lasts until the page is closed
   }
   listeners.forEach((listener) => listener());
 }
 
 function subscribe(onChange: () => void) {
   listeners.add(onChange);
-  window.addEventListener('storage', onChange);
-  return () => {
-    listeners.delete(onChange);
-    window.removeEventListener('storage', onChange);
-  };
+  return () => void listeners.delete(onChange);
 }
 
 export function useNavCollapsed(): boolean {

@@ -10,8 +10,7 @@ import {
   Folder as FolderIcon,
   Inbox,
   Pencil,
-  PanelLeftClose,
-  PanelLeftOpen,
+  PanelLeft,
   Send,
   Users,
   Trash2,
@@ -294,14 +293,9 @@ export function Sidebar({
           <IconButton
             aria-label={collapsed ? t('sidebar.expand') : t('sidebar.collapse')}
             aria-expanded={!collapsed}
-            title={collapsed ? t('sidebar.expand') : t('sidebar.collapse')}
             onClick={toggleCollapsed}
           >
-            {collapsed ? (
-              <PanelLeftOpen size={18} strokeWidth={1.8} aria-hidden />
-            ) : (
-              <PanelLeftClose size={18} strokeWidth={1.8} aria-hidden />
-            )}
+            <PanelLeft size={18} strokeWidth={1.8} aria-hidden />
           </IconButton>
         )}
       </div>
