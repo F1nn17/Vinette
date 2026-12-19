@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { expectAccessible } from './a11y-helpers';
 import { accounts, signIn, signOutViaApi, waitForAppReady } from './helpers';
+import { remove, saveMail } from './mail-helpers';
 
 // The dark theme (VIN-214): the choice in the settings, kept in this browser; "as in the system" follows the browser; every key screen passes axe
 // (AA contrast) in the dark theme; the body of a mail stays on its own light page.
@@ -36,14 +37,36 @@ test.describe('theme: the choice', () => {
   });
 
   test('a message is turned dark in the dark theme', async ({ page }) => {
-    await page.emulateMedia({ colorScheme: 'dark' });
-    await page.goto('/mail/inbox');
-    await dark(page);
-    await page.getByRole('checkbox').first().waitFor();
-    await page.locator('a[href^="/mail/inbox/"]').first().click();
-    const frame = page.locator('iframe');
-    await expect(frame).toBeVisible();
-    await expect(frame).toHaveCSS('filter', /invert/);
+    // A mail written for a white page (light, no pictures): the one that is mostly a picture or has a dark design stays as written (VIN-253), so the mail
+    // is made here rather than taken from the list, where the seeded newsletter with pictures comes first and e2e piles up other mail.
+    const subject = `Тема e2e ${Date.now()}`;
+    saveMail(
+      accounts.bob.address,
+      'INBOX',
+      [
+        'From: Sender <sender@vinette.test>',
+        `To: ${accounts.bob.address}`,
+        `Subject: ${subject}`,
+        `Message-ID: <theme-${Date.now()}@vinette.test>`,
+        `Date: ${new Date().toUTCString()}`,
+        'MIME-Version: 1.0',
+        'Content-Type: text/html; charset=utf-8',
+        '',
+        '<html><body><h1>Heading</h1><p>A light page with a little text.</p></body></html>',
+        '',
+      ].join('\r\n'),
+    );
+    try {
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await page.goto('/mail/inbox');
+      await dark(page);
+      await page.locator('a[href^="/mail/inbox/"]', { hasText: subject }).first().click();
+      const frame = page.locator('iframe');
+      await expect(frame).toBeVisible();
+      await expect(frame).toHaveCSS('filter', /invert/);
+    } finally {
+      await remove(page, subject).catch(() => undefined);
+    }
   });
 });
 
