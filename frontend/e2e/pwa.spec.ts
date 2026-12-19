@@ -20,6 +20,9 @@ async function underServiceWorker(page: Page): Promise<void> {
 }
 
 test.describe('service worker', () => {
+  // The worker and its headers come from the backend, not from the Vite dev server that `make e2e` starts: CI runs these against the built image (VINETTE_E2E_URL).
+  test.skip(!process.env.VINETTE_E2E_URL, 'needs the page from the backend: set VINETTE_E2E_URL');
+
   test('is served as a script that is asked for every time, under the policy that allows only its own worker', async ({
     page,
   }) => {

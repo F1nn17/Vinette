@@ -188,7 +188,7 @@ jobs:
             -e VINETTE_Security__LoginRateLimit__MaxFailuresPerIp=1000 -e VINETTE_Security__LoginRateLimit__MaxAttemptsPerMinutePerIp=1000 \
             vinette:dev
           for _ in $(seq 1 30); do curl -fs http://localhost:8080/api/v1/health && break; sleep 2; done
-          VINETTE_E2E_URL=http://localhost:8080 corepack pnpm exec playwright test csp
+          VINETTE_E2E_URL=http://localhost:8080 corepack pnpm exec playwright test csp pwa
 
       - name: Show the log of the image when something failed
         if: failure()
