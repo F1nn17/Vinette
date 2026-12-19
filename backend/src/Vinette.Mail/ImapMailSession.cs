@@ -54,9 +54,12 @@ internal sealed class ImapMailSession(ImapClient client, bool previewExtension =
             folders.Add(Map(inbox, subscribed));
         }
 
+        // A server may list what other namespaces hold under the personal root too (Dovecot with `list = children` shows "shared/owner/Team" there):
+        // those folders are not the user's own, and with SharedMailboxes on they come, with their rights, from their own namespace below.
+        var foreign = client.OtherNamespaces.Concat(client.SharedNamespaces).Select(n => n.Path.TrimEnd(n.DirectorySeparator)).Where(p => p.Length > 0).ToList();
         foreach (var folder in listed)
         {
-            if (folder.Attributes.HasFlag(FolderAttributes.NonExistent))
+            if (folder.Attributes.HasFlag(FolderAttributes.NonExistent) || IsInForeignNamespace(folder, foreign))
             {
                 continue;
             }
@@ -120,7 +123,9 @@ internal sealed class ImapMailSession(ImapClient client, bool previewExtension =
                 }
 
                 var info = Map(folder, subscribed);
-                folders.Add(info with { Scope = scope, Rights = rights, Role = FolderRole.Other }); // another user's "Sent" is not the user's own
+                // Another user's "Sent" is not the user's own. Such a folder is shown whenever it is listed: the user cannot subscribe to it (a namespace
+                // with `subscriptions = no` has no subscriptions at all), and the sidebar shows only the subscribed folders.
+                folders.Add(info with { Scope = scope, Rights = rights, Role = FolderRole.Other, Subscribed = true });
                 added++;
             }
         }
@@ -365,7 +370,7 @@ internal sealed class ImapMailSession(ImapClient client, bool previewExtension =
     {
         try
         {
-            var folder = IsInboxPath(path) ? client.Inbox : await client.GetFolderAsync(path, cancellationToken).ConfigureAwait(false);
+            var folder = IsInboxPath(path) ? client.Inbox : await GetFolderAsync(path, cancellationToken).ConfigureAwait(false);
             _ = await folder.OpenAsync(access, cancellationToken).ConfigureAwait(false);
             return (folder, (uint)folder.UidValidity);
         }
@@ -410,7 +415,7 @@ internal sealed class ImapMailSession(ImapClient client, bool previewExtension =
         IMailFolder destination;
         try
         {
-            destination = IsInboxPath(targetFolder) ? client.Inbox : await client.GetFolderAsync(targetFolder, cancellationToken).ConfigureAwait(false);
+            destination = IsInboxPath(targetFolder) ? client.Inbox : await GetFolderAsync(targetFolder, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is FolderNotFoundException or ImapCommandException or InvalidOperationException)
         {
@@ -455,7 +460,7 @@ internal sealed class ImapMailSession(ImapClient client, bool previewExtension =
         IMailFolder destination;
         try
         {
-            destination = IsInboxPath(targetFolder) ? client.Inbox : await client.GetFolderAsync(targetFolder, cancellationToken).ConfigureAwait(false);
+            destination = IsInboxPath(targetFolder) ? client.Inbox : await GetFolderAsync(targetFolder, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is FolderNotFoundException or ImapCommandException or InvalidOperationException)
         {
@@ -553,7 +558,7 @@ internal sealed class ImapMailSession(ImapClient client, bool previewExtension =
         IMailFolder folder;
         try
         {
-            folder = IsInboxPath(folderPath) ? client.Inbox : await client.GetFolderAsync(folderPath, cancellationToken).ConfigureAwait(false);
+            folder = IsInboxPath(folderPath) ? client.Inbox : await GetFolderAsync(folderPath, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is FolderNotFoundException or ImapCommandException or InvalidOperationException)
         {
@@ -655,7 +660,7 @@ internal sealed class ImapMailSession(ImapClient client, bool previewExtension =
         {
             try
             {
-                var moved = await client.GetFolderAsync(renamedTo + name[oldName.Length..], cancellationToken).ConfigureAwait(false);
+                var moved = await GetFolderAsync(renamedTo + name[oldName.Length..], cancellationToken).ConfigureAwait(false);
                 await moved.SubscribeAsync(cancellationToken).ConfigureAwait(false);
             }
             catch (Exception exception) when (exception is ImapCommandException or FolderNotFoundException)
@@ -730,7 +735,7 @@ internal sealed class ImapMailSession(ImapClient client, bool previewExtension =
                 return client.GetFolder(client.PersonalNamespaces.Count > 0 ? client.PersonalNamespaces[0] : new FolderNamespace('/', string.Empty));
             }
 
-            return IsInboxPath(path) ? client.Inbox : await client.GetFolderAsync(path, cancellationToken).ConfigureAwait(false);
+            return IsInboxPath(path) ? client.Inbox : await GetFolderAsync(path, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is FolderNotFoundException or ImapCommandException or InvalidOperationException)
         {
@@ -1676,6 +1681,32 @@ internal sealed class ImapMailSession(ImapClient client, bool previewExtension =
 
     private static bool IsInbox(IMailFolder folder) =>
         folder.Attributes.HasFlag(FolderAttributes.Inbox) || string.Equals(folder.FullName, "INBOX", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// A folder by its full name. A folder of another namespace (VIN-228) is not found by a connection that has not listed that namespace yet (a connection
+    /// from the pool serves one request after another), so the namespace is listed once and the lookup repeated.
+    /// </summary>
+    private async Task<IMailFolder> GetFolderAsync(string path, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await client.GetFolderAsync(path, cancellationToken).ConfigureAwait(false);
+        }
+        catch (FolderNotFoundException)
+        {
+            var ns = client.OtherNamespaces.Concat(client.SharedNamespaces).FirstOrDefault(n => n.Path.Length > 0 && path.StartsWith(n.Path, StringComparison.Ordinal));
+            if (ns is null)
+            {
+                throw;
+            }
+
+            _ = await client.GetFoldersAsync(ns, StatusItems.None, subscribedOnly: false, cancellationToken).ConfigureAwait(false);
+            return await client.GetFolderAsync(path, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private static bool IsInForeignNamespace(IMailFolder folder, List<string> foreign) =>
+        foreign.Exists(p => folder.FullName.Equals(p, StringComparison.Ordinal) || (folder.FullName.StartsWith(p, StringComparison.Ordinal) && folder.FullName.Length > p.Length && folder.FullName[p.Length] == folder.DirectorySeparator));
 
     private static MailFolderInfo Map(IMailFolder folder, HashSet<string> subscribed)
     {

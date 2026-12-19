@@ -50,6 +50,15 @@ export function saveMail(user: string, folder: string, message: string): void {
   );
 }
 
+/** Runs `doveadm` in the container of the dev mail server (folders and access rights of a mailbox, as an administrator would set them). */
+export function doveadm(args: string[], input?: string): string {
+  return execFileSync('docker', ['exec', '-i', mailContainer(), 'doveadm', ...args], {
+    encoding: 'utf8',
+    stdio: ['pipe', 'pipe', 'pipe'],
+    ...(input === undefined ? {} : { input }),
+  });
+}
+
 export interface Item {
   id: string;
   subject: string;
