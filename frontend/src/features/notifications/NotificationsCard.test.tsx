@@ -1,7 +1,14 @@
-import { render, screen } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render as plainRender, screen } from '@testing-library/react';
+import type { ReactElement } from 'react';
 import userEvent from '@testing-library/user-event';
 import { NotificationsCard } from './NotificationsCard';
 import { DETAILS_KEY, ENABLED_KEY, resetNotificationPreferencesForTests } from './preferences';
+
+function render(ui: ReactElement) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return plainRender(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+}
 
 class FakeNotification {
   static permission: NotificationPermission = 'default';
@@ -14,6 +21,12 @@ beforeEach(() => {
   FakeNotification.permission = 'default';
   FakeNotification.requestPermission.mockClear();
   vi.stubGlobal('Notification', FakeNotification);
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () =>
+      Response.json({ enabled: false, publicKey: null, devices: [] }, { status: 200 }),
+    ),
+  );
 });
 afterEach(() => vi.unstubAllGlobals());
 

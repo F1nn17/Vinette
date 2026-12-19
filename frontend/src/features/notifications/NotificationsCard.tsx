@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Checkbox } from '@/shared/ui';
 import { notificationAccess, requestNotificationAccess, type NotificationAccess } from './notify';
+import { PushSection } from './PushSection';
 import { setNotificationPreferences, useNotificationPreferences } from './preferences';
 
 /**
@@ -61,6 +62,7 @@ export function NotificationsCard() {
           <p className="text-secondary text-muted">{t('notifications.detailsHint')}</p>
         </>
       )}
+      {access === 'granted' && <PushSection />}
     </div>
   );
 }

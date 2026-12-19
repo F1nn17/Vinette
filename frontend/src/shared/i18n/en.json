@@ -1211,6 +1211,17 @@
     "unsupported": "This browser cannot show notifications.",
     "denied": "The browser has blocked notifications for this site. Allow them in the site settings of the browser and come back here.",
     "new_one": "New message",
-    "new_other": "New messages: {{count}}"
+    "new_other": "New messages: {{count}}",
+    "push": {
+      "title": "When the app is closed",
+      "hint": "A notification about new mail arrives even if the tab is closed, but only until you sign out or the session expires. It says only “New message”: no sender and no subject.",
+      "turnOn": "Get them when closed",
+      "devices": "Devices",
+      "thisDevice": "This device",
+      "unnamed": "Unnamed",
+      "remove": "Remove",
+      "removeNamed": "Remove device {{name}}",
+      "failed": "That did not work. Please try again."
+    }
   }
 }

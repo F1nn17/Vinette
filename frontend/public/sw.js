@@ -46,8 +46,14 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+// One handler for every message from the page: the update button and the language for the push text.
 self.addEventListener('message', (event) => {
-  if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
+  const data = event.data;
+  if (!data) return;
+  if (data.type === 'SKIP_WAITING') self.skipWaiting();
+  if (data.type === 'SET_LANGUAGE' && typeof data.language === 'string' && data.language.length < 12) {
+    event.waitUntil(caches.open(PREFS).then((cache) => cache.put(LANG_KEY, new Response(data.language))));
+  }
 });
 
 self.addEventListener('fetch', (event) => {
@@ -90,4 +96,75 @@ async function staticFile(request) {
   const response = await fetch(request);
   if (response.ok) await cache.put(request, response.clone());
   return response;
+}
+
+/*
+ * Web Push (VIN-250, docs/adr/0030-web-push.md). The server sends only an encrypted "there is new mail" signal; there is nothing of the mail in it, so
+ * the notification says only that. The text is in the language the page last told the worker (the page keeps it in a small cache entry), else in the browser's.
+ */
+const PREFS = 'vinette-prefs';
+const LANG_KEY = '/__language';
+const NEW_MAIL = {
+  ru: 'Новое письмо',
+  en: 'New message',
+  de: 'Neue Nachricht',
+  fr: 'Nouveau message',
+  es: 'Nuevo mensaje',
+  hy: 'Նոր նամակ',
+};
+
+async function newMailText() {
+  let language = '';
+  try {
+    const stored = await (await caches.open(PREFS)).match(LANG_KEY);
+    if (stored) language = await stored.text();
+  } catch (error) {
+    // no stored language: the browser's is used
+  }
+  const wanted = (language || self.navigator.language || 'en').toLowerCase().slice(0, 2);
+  return NEW_MAIL[wanted] || NEW_MAIL.en;
+}
+
+self.addEventListener('push', (event) => {
+  event.waitUntil(showNewMail());
+});
+
+async function showNewMail() {
+  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  const looking = windows.some((client) => client.visibilityState === 'visible');
+  await self.registration.showNotification(await newMailText(), {
+    tag: 'vinette-new-mail',
+    renotify: !looking,
+    silent: looking,
+    icon: '/icons/icon-192.png',
+    badge: '/icons/icon-192.png',
+    data: { url: '/mail/inbox' },
+  });
+  if (looking) {
+    // Somebody is looking at the application already: the browser still wants a notification for every push, so one is shown and taken away at once.
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    for (const shown of await self.registration.getNotifications({ tag: 'vinette-new-mail' })) shown.close();
+  }
+}
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(openInbox());
+});
+
+async function openInbox() {
+  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  const mine = windows.find((client) => new URL(client.url).origin === self.location.origin);
+  if (mine) {
+    await mine.focus();
+    if ('navigate' in mine && !new URL(mine.url).pathname.startsWith('/mail')) {
+      try {
+        await mine.navigate('/mail/inbox');
+      } catch (error) {
+        // a page that cannot be navigated stays where it is
+      }
+    }
+    return;
+  }
+  await self.clients.openWindow('/mail/inbox');
 }

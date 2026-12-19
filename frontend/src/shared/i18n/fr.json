@@ -1229,6 +1229,17 @@
     "denied": "Le navigateur a bloqué les notifications pour ce site. Autorisez-les dans les paramètres du site, puis revenez ici.",
     "new_one": "Nouveau message",
     "new_many": "Nouveaux messages : {{count}}",
-    "new_other": "Nouveaux messages : {{count}}"
+    "new_other": "Nouveaux messages : {{count}}",
+    "push": {
+      "title": "Quand l’application est fermée",
+      "hint": "Une notification de nouveau message arrive même si l’onglet est fermé, mais seulement jusqu’à votre déconnexion ou l’expiration de la session. Elle indique seulement « Nouveau message » : sans expéditeur ni objet.",
+      "turnOn": "Recevoir quand elle est fermée",
+      "devices": "Appareils",
+      "thisDevice": "Cet appareil",
+      "unnamed": "Sans nom",
+      "remove": "Retirer",
+      "removeNamed": "Retirer l’appareil {{name}}",
+      "failed": "Cela n’a pas fonctionné. Veuillez réessayer."
+    }
   }
 }
