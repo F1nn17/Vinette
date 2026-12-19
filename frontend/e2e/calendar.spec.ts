@@ -46,35 +46,29 @@ test('an event is made, seen in the week and the month, changed and deleted', as
     await page.getByLabel('Весь день', { exact: true }).check();
     await page.getByLabel('Место', { exact: true }).fill('Переговорная');
     await page.getByRole('button', { name: 'Сохранить' }).click();
-    await expect(page.getByRole('button', { name: new RegExp(TITLE) }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: TITLE }).first()).toBeVisible();
 
     // The month
-    await page.getByRole('button', { name: 'Месяц' }).click();
+    await page.getByRole('button', { name: 'Месяц', exact: true }).click();
     await expect(page.getByText(TITLE).first()).toBeVisible();
-    await page.getByRole('button', { name: 'Неделя' }).click();
+    await page.getByRole('button', { name: 'Неделя', exact: true }).click();
 
     // Change it
-    await page
-      .getByRole('button', { name: new RegExp(TITLE) })
-      .first()
-      .click();
+    await page.getByRole('button', { name: TITLE }).first().click();
     await expect(page.getByLabel('Место', { exact: true })).toHaveValue('Переговорная');
     await page.getByLabel('Название', { exact: true }).fill(RENAMED);
     await page.getByRole('button', { name: 'Сохранить' }).click();
-    await expect(page.getByRole('button', { name: new RegExp(RENAMED) }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: RENAMED }).first()).toBeVisible();
 
     // It survives a reload (it is on the server)
     await page.reload();
-    await expect(page.getByRole('button', { name: new RegExp(RENAMED) }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: RENAMED }).first()).toBeVisible();
 
     // Delete it
-    await page
-      .getByRole('button', { name: new RegExp(RENAMED) })
-      .first()
-      .click();
+    await page.getByRole('button', { name: RENAMED }).first().click();
     await page.getByRole('button', { name: 'Удалить', exact: true }).click();
     await page.getByRole('button', { name: 'Удалить событие' }).click();
-    await expect(page.getByRole('button', { name: new RegExp(PREFIX) })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: PREFIX })).toHaveCount(0);
   } finally {
     await removeOwn(page).catch(() => undefined);
   }

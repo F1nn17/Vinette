@@ -93,7 +93,13 @@ export function WeekView({
           </div>
         ))}
       </div>
-      <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto">
+      <div
+        ref={scroller}
+        className="min-h-0 flex-1 overflow-y-auto"
+        tabIndex={0}
+        role="region"
+        aria-label={t('calendar.list')}
+      >
         <div className={cn('grid', COLUMNS)} style={{ height: 24 * HOUR_PX }}>
           <div className="relative">
             {Array.from({ length: 23 }, (_, i) => i + 1).map((hour) => (

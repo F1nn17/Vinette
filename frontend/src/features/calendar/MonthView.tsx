@@ -28,7 +28,12 @@ export function MonthView({
   const { t, i18n } = useTranslation();
   const days = monthGrid(date);
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+    <div
+      className="flex min-h-0 flex-1 flex-col overflow-y-auto"
+      tabIndex={0}
+      role="region"
+      aria-label={t('calendar.list')}
+    >
       <div className="grid shrink-0 grid-cols-7 border-b border-subtle">
         {weekDays(date).map((day) => (
           <div key={day.getDay()} className="py-2 text-center text-meta font-medium text-muted">
