@@ -56,12 +56,13 @@ export default defineConfig({
             VINETTE_Filters__Host: 'localhost',
             VINETTE_Filters__Port: '4190',
             VINETTE_Filters__AllowInvalidCertificate: 'true',
-            // The address book is the Radicale of the dev mail setup (any login is accepted there).
+            // The address book is the Radicale of the dev mail setup (any login is accepted there). By the address, not by "localhost": Docker publishes the
+            // port on 127.0.0.1 only, and trying ::1 first made every request of a local run slow.
             VINETTE_Contacts__Enabled: 'true',
-            VINETTE_Contacts__Url: 'http://localhost:5232/{user}/',
+            VINETTE_Contacts__Url: 'http://127.0.0.1:5232/{user}/',
             // The calendar is the same Radicale (CalDAV).
             VINETTE_Calendar__Enabled: 'true',
-            VINETTE_Calendar__Url: 'http://localhost:5232/{user}/',
+            VINETTE_Calendar__Url: 'http://127.0.0.1:5232/{user}/',
             // Several mailboxes (VIN-248): the one server users may add a mailbox on is the dev mail itself (unencrypted, localhost only).
             VINETTE_Accounts__Enabled: 'true',
             VINETTE_Accounts__Servers__0__Id: 'dev',
@@ -72,6 +73,8 @@ export default defineConfig({
             VINETTE_Accounts__Servers__0__SmtpHost: 'localhost',
             VINETTE_Accounts__Servers__0__SmtpPort: '3587',
             VINETTE_Accounts__Servers__0__SmtpSecurity: 'StartTls',
+            // Folders other mailboxes shared (VIN-259): the dev mail server has the ACL and the "shared" namespace (deploy/docker/dev-mail/dovecot-acl.cf).
+            VINETTE_SharedMailboxes__Enabled: 'true',
             // Taking mail out and in, keys for scripts and notices of new mail (VIN-232, VIN-234).
             VINETTE_AppTokens__Enabled: 'true',
             VINETTE_Webhooks__Enabled: 'true',
