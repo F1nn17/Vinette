@@ -86,6 +86,18 @@ public static class ErrorCodes
     /// <summary>The address book server could not be reached or did not take the mailbox's login (503).</summary>
     public const string ContactsUnavailable = "contacts_unavailable";
 
+    /// <summary>The calendar is not set up on this installation, or not possible in its sign-in mode (404).</summary>
+    public const string CalendarDisabled = "calendar_disabled";
+
+    /// <summary>The calendar server could not be reached or did not take the mailbox's login (503).</summary>
+    public const string CalendarUnavailable = "calendar_unavailable";
+
+    /// <summary>The event was changed since the version the change started from (409).</summary>
+    public const string CalendarEventChanged = "calendar_event_changed";
+
+    /// <summary>The message holds no invitation, or one that cannot be answered (a called-off meeting, an answer of someone else, no organizer to answer to) (400).</summary>
+    public const string NoInvitation = "no_invitation";
+
     /// <summary>The filters (rules, automatic answer, forwarding) are not set up on this installation, or not possible in its sign-in mode (404).</summary>
     public const string FiltersDisabled = "filters_disabled";
 
