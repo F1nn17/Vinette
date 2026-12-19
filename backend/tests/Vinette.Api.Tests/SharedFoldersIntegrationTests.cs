@@ -7,8 +7,8 @@ namespace Vinette.Api.Tests;
 
 /// <summary>Shared folders against a real Dovecot with ACL (VIN-228): what another mailbox gave access to is listed with the rights, and nothing else is.</summary>
 [Integration]
-[Collection(DovecotFixture.CollectionName)]
-public sealed class SharedFoldersIntegrationTests(DovecotFixture dovecot) : IAsyncDisposable
+[Collection(SharedDovecotFixture.SharedCollectionName)]
+public sealed class SharedFoldersIntegrationTests(SharedDovecotFixture dovecot) : IAsyncDisposable
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 

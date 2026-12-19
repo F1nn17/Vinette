@@ -18,7 +18,7 @@ public sealed record MailAccount(string Address, string Password);
 /// Share it between test classes with a collection fixture (see <see cref="CollectionName"/>).
 /// The first run pulls a ~1 GB image and the container needs about a minute to start.
 /// </summary>
-public sealed class DovecotFixture : IAsyncLifetime
+public class DovecotFixture : IAsyncLifetime
 {
     public const string CollectionName = "Dovecot";
     public const string Image = "ghcr.io/docker-mailserver/docker-mailserver:16.0.1";
@@ -47,6 +47,9 @@ public sealed class DovecotFixture : IAsyncLifetime
 
     /// <summary>Load tests/fixtures/*.eml into the INBOX of alice and bob on start (default: yes).</summary>
     public bool SeedFixtures { get; init; } = true;
+
+    /// <summary>Turns on IMAP ACL and the shared namespace (dovecot-acl.cf), which also makes the folder separator a slash; only <see cref="SharedDovecotFixture"/> does, so the other tests keep the default server.</summary>
+    protected virtual bool SharedFolders => false;
 
     /// <summary>Number of fixture emails loaded into each INBOX.</summary>
     public int SeededMessageCount { get; private set; }
@@ -106,7 +109,7 @@ public sealed class DovecotFixture : IAsyncLifetime
                 File.ReadAllBytes(Path.Combine(devMail, "postfix-accounts.cf")),
                 FilePath.Of("/tmp/docker-mailserver/postfix-accounts.cf"))
             .WithResourceMapping(
-                [.. File.ReadAllBytes(Path.Combine(devMail, "dovecot.cf")), .. "\n"u8.ToArray(), .. File.ReadAllBytes(Path.Combine(devMail, "dovecot-oauth2.cf")), .. "\n"u8.ToArray(), .. File.ReadAllBytes(Path.Combine(devMail, "dovecot-acl.cf"))],
+                [.. File.ReadAllBytes(Path.Combine(devMail, "dovecot.cf")), .. "\n"u8.ToArray(), .. File.ReadAllBytes(Path.Combine(devMail, "dovecot-oauth2.cf")), .. (SharedFolders ? "\n"u8.ToArray().Concat(File.ReadAllBytes(Path.Combine(devMail, "dovecot-acl.cf"))) : [])],
                 FilePath.Of("/tmp/docker-mailserver/dovecot.cf"))
             .WithResourceMapping(
                 File.ReadAllBytes(Path.Combine(devMail, "oauth2-introspect.py")),
@@ -139,6 +142,8 @@ public sealed class DovecotFixture : IAsyncLifetime
         {
             await container.DisposeAsync();
         }
+
+        GC.SuppressFinalize(this);
     }
 
     /// <summary>
@@ -478,4 +483,14 @@ public sealed class DovecotFixture : IAsyncLifetime
     }
 
     private sealed record ManifestEntry(string File);
+}
+
+/// <summary>A Dovecot with IMAP ACL and a shared namespace (VIN-228), without the fixture emails. Its folder separator is a slash.</summary>
+public sealed class SharedDovecotFixture : DovecotFixture
+{
+    public const string SharedCollectionName = "DovecotShared";
+
+    public SharedDovecotFixture() => SeedFixtures = false;
+
+    protected override bool SharedFolders => true;
 }
