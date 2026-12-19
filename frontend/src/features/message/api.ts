@@ -1,3 +1,4 @@
+import { withActiveAccount } from '@/shared/api/active-account';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiGet, apiRequest } from '@/shared/api/client';
 import { SETTINGS_KEY, type Settings } from '@/features/settings';
@@ -65,11 +66,11 @@ export type UnsubscribeOffer = components['schemas']['UnsubscribeDto'];
 
 /** The address of the mail as a file (`.eml`): always a download, never shown in the browser. */
 export const messageSourceHref = (id: string) =>
-  `/api/v1/messages/${encodeURIComponent(id)}/source`;
+  withActiveAccount(`/api/v1/messages/${encodeURIComponent(id)}/source`);
 
 /** The address of all the attachments of a message in one zip: always a download. */
 export const attachmentsArchiveHref = (id: string) =>
-  `/api/v1/messages/${encodeURIComponent(id)}/attachments-archive`;
+  withActiveAccount(`/api/v1/messages/${encodeURIComponent(id)}/attachments-archive`);
 
 /** All the header lines of a message, as text; asked for only while the window that shows them is open. */
 export function useMessageHeaders(id: string, enabled: boolean) {

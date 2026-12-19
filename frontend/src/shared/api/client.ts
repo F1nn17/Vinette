@@ -1,3 +1,4 @@
+import { ACCOUNT_HEADER, getActiveAccount, isAccountPath } from './active-account';
 import type { components, paths } from './schema';
 
 type HealthResponse =
@@ -49,6 +50,19 @@ export function onMailOutdated(handler: () => void): () => void {
   mailOutdatedHandler = handler;
   return () => {
     if (mailOutdatedHandler === handler) mailOutdatedHandler = null;
+  };
+}
+
+let accountGoneHandler: (() => void) | null = null;
+
+/**
+ * Registers what happens when the server says the mailbox the screen shows is no longer connected (409 `account_not_connected`, or
+ * `account_rejected` when its password stopped working): the screen goes back to the main mailbox.
+ */
+export function onAccountGone(handler: () => void): () => void {
+  accountGoneHandler = handler;
+  return () => {
+    if (accountGoneHandler === handler) accountGoneHandler = null;
   };
 }
 
@@ -117,6 +131,8 @@ export async function apiRequest<T>(
     const headers: Record<string, string> = {};
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     if (changesState) headers[CSRF_HEADER] = await getCsrfToken();
+    const account = getActiveAccount();
+    if (account && isAccountPath(path)) headers[ACCOUNT_HEADER] = account;
     return fetch(path, {
       method,
       headers,
@@ -151,8 +167,15 @@ const SIGN_IN_PATHS = new Set([
 async function settle<T>(response: Response, path: string, changesState: boolean): Promise<T> {
   if (!response.ok) {
     const error = await toApiError(response);
-    if (response.status === 401 && !SIGN_IN_PATHS.has(path)) unauthorizedHandler?.(error.code);
+    // 401 `account_rejected` is the answer of adding a mailbox: that mailbox's password was wrong, the session itself is fine.
+    if (response.status === 401 && !SIGN_IN_PATHS.has(path) && error.code !== 'account_rejected')
+      unauthorizedHandler?.(error.code);
     if (response.status === 409 && error.code === 'uid_validity_changed') mailOutdatedHandler?.();
+    if (
+      response.status === 409 &&
+      (error.code === 'account_not_connected' || error.code === 'account_rejected')
+    )
+      accountGoneHandler?.();
     throw error;
   }
   if (changesState && path.startsWith('/api/v1/auth/')) resetCsrfToken(); // sign-in/out changes the user
@@ -198,6 +221,8 @@ export async function apiUpload<T>(
       signal?.addEventListener('abort', abort, { once: true });
       const done = () => signal?.removeEventListener('abort', abort);
       xhr.open('POST', path);
+      const account = getActiveAccount();
+      if (account && isAccountPath(path)) xhr.setRequestHeader(ACCOUNT_HEADER, account);
       xhr.setRequestHeader(CSRF_HEADER, token);
       xhr.upload.onprogress = (e) => {
         if (e.lengthComputable && e.total > 0) onProgress?.(e.loaded / e.total);

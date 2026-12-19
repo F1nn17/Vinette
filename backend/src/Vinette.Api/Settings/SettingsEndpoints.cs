@@ -155,13 +155,17 @@ public static class SettingsEndpoints
                     return Bad("A sender address must be an address (name@domain) without spaces.");
                 }
 
-                if (!SenderIdentity.DomainAllowed(address, user.Identity!.Name!, identityOptions.Value))
+                // The name of the user is the key of the mailbox; of an extra account (VIN-247) it is the login with the server id after it. Such an account
+                // has the domain of its own login only: the domains the administrator allowed are those of the organization's mailbox.
+                var login = Vinette.Core.Mail.MailCredentials.LoginOf(user.Identity!.Name!);
+                var extra = login.Length != user.Identity.Name!.Length;
+                if (!SenderIdentity.DomainAllowed(address, login, extra ? identityOptions.Value.WithoutDelegations() : identityOptions.Value))
                 {
                     return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "This address is on a domain you may not send from.", extensions: new Dictionary<string, object?> { ["code"] = ErrorCodes.IdentityNotAllowed });
                 }
 
                 // The mailbox itself is always there: it is not kept in the list.
-                if (!string.Equals(address, user.Identity.Name, StringComparison.OrdinalIgnoreCase))
+                if (!string.Equals(address, login, StringComparison.OrdinalIgnoreCase))
                 {
                     identities.Add(new Identity(address, (input.Name ?? string.Empty).Trim()));
                 }

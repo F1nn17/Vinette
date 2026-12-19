@@ -10,8 +10,12 @@ import {
   type RealtimeStatus,
 } from './connection';
 import { asMailEvent, EVENT_METHOD } from './events';
+import { getActiveAccount, useActiveAccount } from '@/shared/api/active-account';
 import { RealtimeContext } from './realtime-context';
 import { FOLDERS_KEY } from '@/features/mailbox/api';
+
+/** How often a connected mailbox (VIN-248) is read again: it has no live channel, so the screen asks. */
+export const ACCOUNT_POLL_MS = 60_000;
 
 export interface RealtimeProviderProps {
   children: ReactNode;
@@ -39,6 +43,7 @@ export function RealtimeProvider({
       return null;
     }
   });
+  const account = useActiveAccount();
   const [status, setStatus] = useState<RealtimeStatus>(hub ? 'connecting' : 'disconnected');
 
   useEffect(() => {
@@ -53,6 +58,8 @@ export function RealtimeProvider({
     };
 
     hub.on(EVENT_METHOD, (value: unknown) => {
+      // The channel is that of the mailbox the user signed in with: its news says nothing about a connected mailbox on screen.
+      if (getActiveAccount() !== null) return;
       const event = asMailEvent(value);
       if (event) applyMailEvent(queryClient, event);
     });
@@ -90,6 +97,17 @@ export function RealtimeProvider({
       if (hub.state !== HubConnectionState.Disconnected) void hub.stop();
     };
   }, [hub, queryClient]);
+
+  // A connected mailbox has no live channel (no standing connection is kept for it): it is read again on a timer instead.
+  useEffect(() => {
+    if (account === null) return;
+    const timer = setInterval(() => {
+      void queryClient.invalidateQueries({ queryKey: ['messages'] });
+      void queryClient.invalidateQueries({ queryKey: ['message'] });
+      void queryClient.invalidateQueries({ queryKey: FOLDERS_KEY });
+    }, ACCOUNT_POLL_MS);
+    return () => clearInterval(timer);
+  }, [account, queryClient]);
 
   return <RealtimeContext.Provider value={status}>{children}</RealtimeContext.Provider>;
 }

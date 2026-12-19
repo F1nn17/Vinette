@@ -81,6 +81,15 @@ test.describe('accessibility: the mailbox', () => {
     await expectAccessible(page, 'the account menu');
   });
 
+  test('the account menu has the entry for adding a mailbox, and its window is accessible', async ({
+    page,
+  }) => {
+    await page.getByRole('button', { name: /Меню аккаунта/ }).click();
+    await page.getByRole('menuitem', { name: 'Добавить ящик' }).click();
+    await expect(page.getByRole('dialog', { name: 'Добавить ящик' })).toBeVisible();
+    await expectAccessible(page, 'the window of adding a mailbox');
+  });
+
   test('the window of the advanced search and the results of a search', async ({ page }) => {
     await page.getByRole('button', { name: 'Расширенный поиск' }).click();
     await expect(page.getByRole('dialog', { name: 'Расширенный поиск' })).toBeVisible();
@@ -256,9 +265,11 @@ test.describe('accessibility: zoom, motion and the keyboard', () => {
     await button.focus();
     await page.keyboard.press('Enter');
     await expect(page.getByRole('menuitem', { name: 'Настройки' })).toBeVisible();
-    await expect(page.getByRole('menuitem').first()).toBeFocused();
+    // The mailboxes (`menuitemradio`) come first, then the commands.
+    const items = page.getByRole('menu').locator('[role^="menuitem"]');
+    await expect(items.first()).toBeFocused();
     await page.keyboard.press('ArrowDown');
-    await expect(page.getByRole('menuitem').nth(1)).toBeFocused();
+    await expect(items.nth(1)).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(page.getByRole('menuitem', { name: 'Настройки' })).toBeHidden();
     await expect(button).toBeFocused();

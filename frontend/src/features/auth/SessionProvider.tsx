@@ -1,6 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { onMailOutdated, onUnauthorized } from '@/shared/api/client';
+import { onAccountGone, onMailOutdated, onUnauthorized } from '@/shared/api/client';
+import { setActiveAccount, useActiveAccount } from '@/shared/api/active-account';
+import { ACCOUNTS_KEY, switchAccount, useAccounts } from '@/features/accounts/api';
 import { fetchMe, login, logout, logoutEverywhere, type Me } from './api';
 import { ME_KEY, SessionContext, type SessionValue } from './session-context';
 
@@ -19,9 +21,29 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     staleTime: 5 * 60_000,
   });
 
+  const activeAccount = useActiveAccount();
+  const accounts = useAccounts(data?.canUseAccounts === true && activeAccount !== null).data;
+  const shownAccount = accounts?.accounts.find((a) => a.handle === activeAccount);
+
+  // The mailbox the screen shows went away (disconnected elsewhere, its password stopped working): back to the main one.
+  useEffect(
+    () =>
+      onAccountGone(() => {
+        void switchAccount(queryClient, null).then(() =>
+          queryClient.invalidateQueries({ queryKey: ACCOUNTS_KEY }),
+        );
+      }),
+    [queryClient],
+  );
+  // A remembered choice that the list of connected mailboxes does not know (the session is a new one): the main mailbox.
+  useEffect(() => {
+    if (accounts && activeAccount && !shownAccount) void switchAccount(queryClient, null);
+  }, [accounts, activeAccount, shownAccount, queryClient]);
+
   /** Forgets the user and every query cached while they were signed in. */
   const endSession = useCallback(() => {
     queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== ME_KEY[0] });
+    setActiveAccount(null);
     queryClient.setQueryData<Me | null>(ME_KEY, null);
   }, [queryClient]);
 
@@ -53,6 +75,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         canUseCalendar: false,
         canUseFilters: false,
         canUseTwoFactor: false,
+        canUseAccounts: false,
       });
       // The answer to the sign-in names the address only; what else is available here (the address book, filters, a new password) comes from `/me`.
       void queryClient.invalidateQueries({ queryKey: ME_KEY });
@@ -92,13 +115,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const value = useMemo<SessionValue>(
     () => ({
       status: isPending ? 'loading' : data ? 'signedIn' : 'signedOut',
-      address: data?.address ?? null,
+      // The mailbox that is shown: a connected one when the user chose it.
+      address: shownAccount?.address ?? data?.address ?? null,
       notice,
       signIn,
       finishSignIn,
       signOut,
     }),
-    [data, isPending, notice, signIn, finishSignIn, signOut],
+    [data, isPending, notice, shownAccount, signIn, finishSignIn, signOut],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

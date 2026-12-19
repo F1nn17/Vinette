@@ -16,6 +16,8 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { useActiveAccount } from '@/shared/api/active-account';
+import { useAccountSwitcher } from '@/features/accounts/useAccountSwitcher';
 import { AccountMenu } from './AccountMenu';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate } from 'react-router';
@@ -161,6 +163,8 @@ export function Sidebar({
   const folders = useFolders();
   const quota = useQuota();
   const { waiting, failed } = summaryOf(useScheduled().data);
+  const { switcher, dialog: accountDialog } = useAccountSwitcher();
+  const shownAccount = useActiveAccount() !== null;
   const canUseContacts = useCanUseContacts();
   const canUseCalendar = useCanUseCalendar();
   const canUseFilters = useCanUseFilters();
@@ -223,7 +227,8 @@ export function Sidebar({
     ),
   };
   const draftsRow = rows.findIndex((r) => r.key === shown.find((f) => f.role === 'drafts')?.path);
-  rows.splice(draftsRow < 0 ? rows.length : draftsRow + 1, 0, scheduled);
+  // A connected mailbox has no queue: "Send later" is for the mailbox the user signed in with.
+  if (!shownAccount) rows.splice(draftsRow < 0 ? rows.length : draftsRow + 1, 0, scheduled);
 
   // "Contacts" is the address book on the administrator's server (VIN-223): a row after the folders, only where it is set up.
   if (canUseContacts) {
@@ -291,7 +296,9 @@ export function Sidebar({
         onSignOut={onSignOut}
         variant={rail ? 'rail' : 'wide'}
         onNavigate={closeNav}
+        switcher={switcher}
       />
+      {accountDialog}
 
       {rail ? (
         <Button

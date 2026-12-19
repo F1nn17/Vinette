@@ -140,6 +140,12 @@ public static class ScheduleEndpoints
         }
 
         var credentials = http.GetMailCredentials(sessions);
+        if (credentials.Route is not null)
+        {
+            // The queue keeps the mailbox's credentials to send later; for an extra account they live in the session only, so nothing is put off for one (ADR-0028).
+            return Problem(StatusCodes.Status400BadRequest, "Sending later is only for the mailbox you signed in with.", ErrorCodes.NotForThisMailbox);
+        }
+
         var from = await SendEndpoints.ResolveFromAsync(request.FromAddress, credentials, settings, identities.Value, cancellationToken);
         if (from is null)
         {
@@ -147,7 +153,7 @@ public static class ScheduleEndpoints
         }
 
         // The same order as when sending now: one at a time per mailbox, the limit before the files are read.
-        using var turn = await gate.EnterAsync(SendEndpoints.TurnKey(credentials.Address), cancellationToken);
+        using var turn = await gate.EnterAsync(SendEndpoints.TurnKey(credentials.Key), cancellationToken);
         if (await limiter.CheckAsync(credentials.Address, SendEndpoints.RequestRecipients(request.To, request.Cc, request.Bcc), cancellationToken) is { } early)
         {
             return SendRateLimiter.Refusal(early, http);
@@ -205,7 +211,13 @@ public static class ScheduleEndpoints
     /// <summary>The scheduled messages, soonest first. A failed one that still waits is put among the drafts by this call.</summary>
     private static async Task<IResult> ListAsync(HttpContext http, SessionService sessions, ScheduledMailService scheduled, CancellationToken cancellationToken)
     {
-        var items = await scheduled.ListAsync(http.GetMailCredentials(sessions), cancellationToken);
+        var mailbox = http.GetMailCredentials(sessions);
+        if (mailbox.Route is not null)
+        {
+            return Results.Ok(new ScheduledListResponse([])); // nothing is ever put off for an extra account
+        }
+
+        var items = await scheduled.ListAsync(mailbox, cancellationToken);
         return Results.Ok(new ScheduledListResponse([.. items.Select(ToDto)]));
     }
 
@@ -213,6 +225,11 @@ public static class ScheduleEndpoints
     private static async Task<IResult> CancelAsync(string id, HttpContext http, SessionService sessions, ScheduledMailService scheduled, Vinette.Api.Audit.IAuditLog audit, CancellationToken cancellationToken)
     {
         var credentials = http.GetMailCredentials(sessions);
+        if (credentials.Route is not null)
+        {
+            return Problem(StatusCodes.Status404NotFound, "There is no such scheduled message.", ErrorCodes.NotFound);
+        }
+
         var outcome = await scheduled.CancelAsync(credentials, id, cancellationToken);
         if (outcome == CancelOutcome.Cancelled)
         {

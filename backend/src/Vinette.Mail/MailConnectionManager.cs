@@ -201,7 +201,7 @@ public sealed class MailConnectionManager(
         _ = Interlocked.Increment(ref waitingCount); // waiting for a free place counts as queued
         try
         {
-            await AcquireSlotAsync(connection, credentials.Address, cancellationToken).ConfigureAwait(false);
+            await AcquireSlotAsync(connection, credentials.Key, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -323,6 +323,16 @@ public sealed class MailConnectionManager(
         if (connections.TryRemove(sessionId, out var connection))
         {
             await CloseAsync(connection, shutdown: false, cancellationToken).ConfigureAwait(false);
+        }
+
+        // The connections of the extra accounts of the session (VIN-247) are keyed "<session>#<account>": they go with it.
+        var owned = sessionId + '#';
+        foreach (var id in connections.Keys.Where(k => k.StartsWith(owned, StringComparison.Ordinal)))
+        {
+            if (connections.TryRemove(id, out var account))
+            {
+                await CloseAsync(account, shutdown: false, cancellationToken).ConfigureAwait(false);
+            }
         }
     }
 

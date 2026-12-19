@@ -1,61 +1,72 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { useActiveAccount } from '@/shared/api/active-account';
 import { apiPost } from '@/shared/api/client';
 import { fetchMe, type Me } from './api';
 import { ME_KEY } from './session-context';
 
 /** Whether this installation lets the user change the mailbox password here (the server says so in `GET /api/v1/me`). */
 export function useCanChangePassword(): boolean {
+  const account = useActiveAccount();
   const { data } = useQuery<Me | null>({
     queryKey: ME_KEY,
     queryFn: ({ signal }) => fetchMe(signal),
     retry: false,
     staleTime: 5 * 60_000,
   });
-  return data?.canChangePassword === true;
+  // These belong to the mailbox the user signed in with; a connected one has none of them.
+  return account === null && data?.canChangePassword === true;
 }
 
 /** Whether the address book is set up and usable here (`canUseContacts` of `GET /api/v1/me`): "Contacts" is shown only then. */
 export function useCanUseContacts(): boolean {
+  const account = useActiveAccount();
   const { data } = useQuery<Me | null>({
     queryKey: ME_KEY,
     queryFn: ({ signal }) => fetchMe(signal),
     retry: false,
     staleTime: 5 * 60_000,
   });
-  return data?.canUseContacts === true;
+  // These belong to the mailbox the user signed in with; a connected one has none of them.
+  return account === null && data?.canUseContacts === true;
 }
 
 /** Whether the calendar is set up and usable here (`canUseCalendar` of `GET /api/v1/me`): "Calendar" is shown only then. */
 export function useCanUseCalendar(): boolean {
+  const account = useActiveAccount();
   const { data } = useQuery<Me | null>({
     queryKey: ME_KEY,
     queryFn: ({ signal }) => fetchMe(signal),
     retry: false,
     staleTime: 5 * 60_000,
   });
-  return data?.canUseCalendar === true;
+  // These belong to the mailbox the user signed in with; a connected one has none of them.
+  return account === null && data?.canUseCalendar === true;
 }
 
 /** Whether filters, automatic answer and forwarding are set up and usable here (`canUseFilters` of `GET /api/v1/me`): "Filters" is shown only then. */
 export function useCanUseFilters(): boolean {
+  const account = useActiveAccount();
   const { data } = useQuery<Me | null>({
     queryKey: ME_KEY,
     queryFn: ({ signal }) => fetchMe(signal),
     retry: false,
     staleTime: 5 * 60_000,
   });
-  return data?.canUseFilters === true;
+  // These belong to the mailbox the user signed in with; a connected one has none of them.
+  return account === null && data?.canUseFilters === true;
 }
 
 /** Whether the second step of sign-in (authenticator app, passkeys) can be turned on here (`canUseTwoFactor` of `GET /api/v1/me`). */
 export function useCanUseTwoFactor(): boolean {
+  const account = useActiveAccount();
   const { data } = useQuery<Me | null>({
     queryKey: ME_KEY,
     queryFn: ({ signal }) => fetchMe(signal),
     retry: false,
     staleTime: 5 * 60_000,
   });
-  return data?.canUseTwoFactor === true;
+  // These belong to the mailbox the user signed in with; a connected one has none of them.
+  return account === null && data?.canUseTwoFactor === true;
 }
 
 /**
@@ -67,4 +78,15 @@ export function useChangePassword() {
     mutationFn: (body: { currentPassword: string; newPassword: string }) =>
       apiPost<void>('/api/v1/auth/password', body),
   });
+}
+
+/** Whether another mailbox can be connected to this session (`canUseAccounts` of `GET /api/v1/me`): the account menu offers "Add mailbox" only then. */
+export function useCanUseAccounts(): boolean {
+  const { data } = useQuery<Me | null>({
+    queryKey: ME_KEY,
+    queryFn: ({ signal }) => fetchMe(signal),
+    retry: false,
+    staleTime: 5 * 60_000,
+  });
+  return data?.canUseAccounts === true;
 }

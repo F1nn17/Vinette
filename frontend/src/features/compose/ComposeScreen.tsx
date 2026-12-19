@@ -7,6 +7,7 @@ import { apiPost, apiRequest } from '@/shared/api/client';
 import { describeApiError } from '@/shared/api/describe-error';
 import type { components } from '@/shared/api/schema';
 import { Confirm } from '@/features/mailbox';
+import { useActiveAccount } from '@/shared/api/active-account';
 import { SCHEDULED_KEY } from '@/features/scheduled/api';
 import {
   SignaturesEditor,
@@ -97,6 +98,7 @@ export function ComposeScreen({ address, start }: ComposeScreenProps) {
   const signatureId = picked ?? signatures.defaultSignature?.id ?? '';
   const signature = signatures.list.find((s) => s.id === signatureId) ?? null;
   const [managing, setManaging] = useState(false);
+  const canSendLater = useActiveAccount() === null; // a connected mailbox sends at once only
   const [later, setLater] = useState(false); // the "Send later" window
   const [askedAt, setAskedAt] = useState<Date | null>(null); // the time chosen, while the question about a missing subject is open
 
@@ -301,22 +303,24 @@ export function ComposeScreen({ address, start }: ComposeScreenProps) {
                 onClick={() => void send()}
                 disabled={busy !== null}
                 size="lg"
-                className="rounded-r-none"
+                className={canSendLater ? 'rounded-r-none' : undefined}
                 icon={<Send size={18} strokeWidth={1.8} aria-hidden />}
               >
                 {t(busy === 'sending' ? 'compose.sending' : 'compose.send')}
               </Button>
-              <Button
-                aria-label={t('compose.later')}
-                title={t('compose.later')}
-                aria-haspopup="dialog"
-                disabled={busy !== null}
-                size="lg"
-                className="rounded-l-none border-l border-on-accent/40 px-3"
-                onClick={() => setLater(true)}
-              >
-                <ChevronDown size={18} strokeWidth={1.8} aria-hidden />
-              </Button>
+              {canSendLater && (
+                <Button
+                  aria-label={t('compose.later')}
+                  title={t('compose.later')}
+                  aria-haspopup="dialog"
+                  disabled={busy !== null}
+                  size="lg"
+                  className="rounded-l-none border-l border-on-accent/40 px-3"
+                  onClick={() => setLater(true)}
+                >
+                  <ChevronDown size={18} strokeWidth={1.8} aria-hidden />
+                </Button>
+              )}
             </div>
             <AttachButton onFiles={attachments.add} />
             <span className="ml-1 text-meta text-muted max-md:hidden">{t('compose.sendHint')}</span>

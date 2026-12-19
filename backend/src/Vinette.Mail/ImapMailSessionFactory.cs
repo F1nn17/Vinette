@@ -8,7 +8,7 @@ using Vinette.Core.Mail;
 namespace Vinette.Mail;
 
 /// <summary>Opens long-lived IMAP connections for <see cref="IMailGateway"/>: connect, identify, authenticate and keep the connection open.</summary>
-public sealed class ImapMailSessionFactory(ImapConnectionSettings settings) : IMailSessionFactory
+public sealed class ImapMailSessionFactory(ImapConnectionSettings configured) : IMailSessionFactory
 {
     /// <summary>Tests only: false makes message previews come from the beginning of the body even if the server has the PREVIEW extension.</summary>
     internal bool PreviewExtension { get; init; } = true;
@@ -22,6 +22,11 @@ public sealed class ImapMailSessionFactory(ImapConnectionSettings settings) : IM
     public async Task<IMailSession> OpenAsync(MailCredentials credentials, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(credentials);
+
+        // An extra account (VIN-247) is on a server of the administrator's list; only the place changes, the limits and the certificate rule stay.
+        var settings = credentials.Route is { } route
+            ? configured with { Host = route.ImapHost, Port = route.ImapPort, Security = route.ImapSecurity, SharedNamespaces = false }
+            : configured;
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(settings.Timeout);

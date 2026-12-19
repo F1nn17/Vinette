@@ -154,8 +154,8 @@ public static class DraftEndpoints
         }
 
         // Saving a draft has no limit of its own, so the only bound on the files held in memory is one save of a mailbox at a time.
-        using var turn = await gate.EnterAsync(SendEndpoints.TurnKey(credentials.Address), cancellationToken);
-        var files = await OutgoingFiles.LoadAsync(store, credentials.Address, request.AttachmentIds, cancellationToken);
+        using var turn = await gate.EnterAsync(SendEndpoints.TurnKey(credentials.Key), cancellationToken);
+        var files = await OutgoingFiles.LoadAsync(store, credentials.Key, request.AttachmentIds, cancellationToken);
         if (files is null)
         {
             return Problem(StatusCodes.Status400BadRequest, "An attached file is not there (any more).", ErrorCodes.BadRequest);
@@ -214,7 +214,7 @@ public static class DraftEndpoints
         }
 
         var message = opened.Message;
-        var (stored, problem) = await StoredFiles.SaveAllAsync(store, credentials.Address, message.Attachments, cancellationToken);
+        var (stored, problem) = await StoredFiles.SaveAllAsync(store, credentials.Key, message.Attachments, cancellationToken);
         if (problem is not null)
         {
             return problem; // none of the draft's files is left behind (the draft itself stays where it is)

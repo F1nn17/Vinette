@@ -155,6 +155,41 @@ public sealed class SessionService(
         return new MailCredentials(session.Id, session.Address, tokens.AccessToken, session.ClientIp, MailAuthKind.OAuth, tokens.RefreshToken, tokens.RefreshValidUntil, tokens.ChainId);
     }
 
+    /// <summary>
+    /// Connects an extra mailbox to a session (VIN-247): the password is encrypted like the main one and kept in the session only. Returns the account, or why not.
+    /// </summary>
+    public async Task<(AddAccountResult Result, SessionAccount? Account)> AddAccountAsync(Session session, string serverId, string login, string password, int maxAccounts, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        var account = new SessionAccount(
+            "a" + Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(6)),
+            serverId,
+            login,
+            protector.Protect(password),
+            time.GetUtcNow());
+        var result = await store.AddAccountAsync(session.Id, account, maxAccounts, cancellationToken);
+        return (result, result == AddAccountResult.Added ? account : null);
+    }
+
+    /// <summary>Disconnects an extra mailbox; false when it is not there.</summary>
+    public Task<bool> RemoveAccountAsync(string sessionId, string handle, CancellationToken cancellationToken) =>
+        store.RemoveAccountAsync(sessionId, handle, cancellationToken);
+
+    /// <summary>The key a web session's connection to an extra account goes by (the manager closes these together with the session's own).</summary>
+    public static string AccountConnectionId(string sessionId, string handle) => sessionId + AccountConnectionSeparator + handle;
+
+    /// <summary>Joins the id of a session and the handle of one of its accounts.</summary>
+    public const char AccountConnectionSeparator = '#';
+
+    /// <summary>What a mail connection to an extra account is opened with. The password is revealed here for the connection only; never log or return it.</summary>
+    public MailCredentials ToAccountCredentials(Session session, SessionAccount account, MailRoute route)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(account);
+        ArgumentNullException.ThrowIfNull(route);
+        return new MailCredentials(AccountConnectionId(session.Id, account.Handle), account.Login, protector.Unprotect(account.ProtectedPassword), session.ClientIp, Route: route);
+    }
+
     /// <summary>Keeps refreshed tokens in the session; false when the session is gone.</summary>
     public async Task<Session?> ReplaceTokensAsync(Session session, OAuthTokens tokens, CancellationToken cancellationToken)
     {

@@ -56,6 +56,16 @@ export default defineConfig({
             // The calendar is the same Radicale (CalDAV).
             VINETTE_Calendar__Enabled: 'true',
             VINETTE_Calendar__Url: 'http://localhost:5232/{user}/',
+            // Several mailboxes (VIN-248): the one server users may add a mailbox on is the dev mail itself (unencrypted, localhost only).
+            VINETTE_Accounts__Enabled: 'true',
+            VINETTE_Accounts__Servers__0__Id: 'dev',
+            VINETTE_Accounts__Servers__0__Name: 'Тестовая почта',
+            VINETTE_Accounts__Servers__0__ImapHost: 'localhost',
+            VINETTE_Accounts__Servers__0__ImapPort: '3143',
+            VINETTE_Accounts__Servers__0__ImapSecurity: 'None',
+            VINETTE_Accounts__Servers__0__SmtpHost: 'localhost',
+            VINETTE_Accounts__Servers__0__SmtpPort: '3587',
+            VINETTE_Accounts__Servers__0__SmtpSecurity: 'StartTls',
             // Passkeys: the page is opened at the Vite address (the proxy changes the Host) or at the backend's own.
             VINETTE_TwoFactor__Origins__0: frontendUrl,
             VINETTE_TwoFactor__Origins__1: backendUrl,

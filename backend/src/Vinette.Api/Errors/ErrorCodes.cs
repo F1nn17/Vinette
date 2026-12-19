@@ -7,6 +7,21 @@ namespace Vinette.Api.Errors;
 public static class ErrorCodes
 {
     public const string BadRequest = "bad_request";
+
+    /// <summary>The mailbox the request names is not one of the connected accounts of the session (409).</summary>
+    public const string AccountNotConnected = "account_not_connected";
+
+    /// <summary>Extra mailboxes are not enabled (<c>Accounts:Enabled</c>), or the sign-in is through the organization (404).</summary>
+    public const string AccountsDisabled = "accounts_disabled";
+
+    /// <summary>The user already has the most extra mailboxes (<c>Accounts:MaxPerUser</c>) (409).</summary>
+    public const string TooManyAccounts = "too_many_accounts";
+
+    /// <summary>The mail server of the extra account does not accept the login or the password (401).</summary>
+    public const string AccountRejected = "account_rejected";
+
+    /// <summary>The mailbox is not available for what was asked (contacts, calendar, filters, scheduled sending… are of the main mailbox only) (400).</summary>
+    public const string NotForThisMailbox = "not_for_this_mailbox";
     public const string ValidationFailed = "validation_failed";
     public const string Unauthorized = "unauthorized";
     public const string InvalidCredentials = "invalid_credentials";

@@ -71,7 +71,7 @@ public sealed partial class RecipientSuggestionService(IMailGateway gateway, ILo
             text = text[..SuggestionLimits.MaxQueryLength];
         }
 
-        var mailbox = Vinette.Core.Mail.MailboxKey.Of(credentials.Address);
+        var mailbox = credentials.Key;
         var index = await IndexOfAsync(credentials, mailbox, cancellationToken).ConfigureAwait(false);
         return Match(index, mailbox, text, count);
     }
@@ -80,7 +80,7 @@ public sealed partial class RecipientSuggestionService(IMailGateway gateway, ILo
     {
         ArgumentNullException.ThrowIfNull(credentials);
         ArgumentNullException.ThrowIfNull(addresses);
-        var mailbox = Vinette.Core.Mail.MailboxKey.Of(credentials.Address);
+        var mailbox = credentials.Key;
         var index = await IndexOfAsync(credentials, mailbox, cancellationToken).ConfigureAwait(false);
         var known = index.Contacts.ToDictionary(c => c.LowerAddress, c => c.LastMail, StringComparer.Ordinal);
         return [.. addresses.Select(a => new KnownRecipient(a, known.TryGetValue(a.Trim().ToLowerInvariant(), out var last) ? last : null))];

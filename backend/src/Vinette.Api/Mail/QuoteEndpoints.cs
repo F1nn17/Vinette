@@ -88,7 +88,7 @@ public static class QuoteEndpoints
                 }
             }
 
-            var (saved, problem) = await StoredFiles.SaveAllAsync(store, credentials.Address, files, cancellationToken);
+            var (saved, problem) = await StoredFiles.SaveAllAsync(store, credentials.Key, files, cancellationToken);
             if (problem is not null)
             {
                 return problem;

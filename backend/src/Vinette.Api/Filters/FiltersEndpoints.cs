@@ -271,7 +271,7 @@ public static class FiltersEndpoints
     }
 
     private static IResult? Disabled(IMailFilters filters, IOptions<AuthOptions> auth, MailCredentials credentials) =>
-        filters.Enabled && credentials.Kind == MailAuthKind.Password && auth.Value.Mode == AuthMode.Password
+        filters.Enabled && credentials.Kind == MailAuthKind.Password && credentials.Route is null && auth.Value.Mode == AuthMode.Password
             ? null
             : Problem(StatusCodes.Status404NotFound, "Filters are not available here.", ErrorCodes.FiltersDisabled);
 

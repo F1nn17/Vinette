@@ -151,4 +151,73 @@ describe('AccountMenu', () => {
 
     expect(screen.getAllByRole('menuitem')).toHaveLength(3);
   });
+
+  describe('with connected mailboxes', () => {
+    const switcher = (over: Partial<NonNullable<AccountMenuProps['switcher']>> = {}) => ({
+      primary: 'alice@vinette.test',
+      accounts: [{ handle: 'h1', address: 'bob@vinette.test' }],
+      active: null as string | null,
+      canAdd: true,
+      onSwitch: vi.fn(),
+      onAdd: vi.fn(),
+      onDisconnect: vi.fn(),
+      ...over,
+    });
+
+    it('lists the main and the connected mailboxes, marks the shown one and switches on a click', async () => {
+      const user = userEvent.setup();
+      const s = switcher();
+      show({ switcher: s });
+
+      await user.click(button());
+      const [main, other] = screen.getAllByRole('menuitemradio');
+      expect(main).toHaveAttribute('aria-checked', 'true');
+      expect(other).toHaveAttribute('aria-checked', 'false');
+      expect(other).toHaveAccessibleName('bob@vinette.test');
+
+      await user.click(other!);
+
+      expect(s.onSwitch).toHaveBeenCalledWith('h1');
+      expect(screen.queryByRole('menu')).toBeNull();
+    });
+
+    it('marks the connected mailbox when it is the shown one and goes back to the main on a click', async () => {
+      const user = userEvent.setup();
+      const s = switcher({ active: 'h1' });
+      show({ switcher: s });
+
+      await user.click(button());
+      const [main, other] = screen.getAllByRole('menuitemradio');
+      expect(other).toHaveAttribute('aria-checked', 'true');
+      await user.click(main!);
+
+      expect(s.onSwitch).toHaveBeenCalledWith(null);
+    });
+
+    it('offers "Add a mailbox" only while there is room, and disconnects by the cross', async () => {
+      const user = userEvent.setup();
+      const s = switcher();
+      show({ switcher: s });
+
+      await user.click(button());
+      await user.click(screen.getByRole('menuitem', { name: 'Добавить ящик' }));
+      expect(s.onAdd).toHaveBeenCalled();
+
+      await user.click(button());
+      await user.click(screen.getByRole('menuitem', { name: 'Отключить ящик bob@vinette.test' }));
+      expect(s.onDisconnect).toHaveBeenCalledWith('h1');
+    });
+
+    it('has no "Add a mailbox" when no more can be added, and keys reach every row', async () => {
+      const user = userEvent.setup();
+      show({ switcher: switcher({ canAdd: false }) });
+
+      await user.click(button());
+
+      expect(screen.queryByRole('menuitem', { name: 'Добавить ящик' })).toBeNull();
+      expect(screen.getAllByRole('menuitemradio')[0]).toHaveFocus();
+      await user.keyboard('{ArrowDown}');
+      expect(screen.getAllByRole('menuitemradio')[1]).toHaveFocus();
+    });
+  });
 });

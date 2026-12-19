@@ -92,7 +92,7 @@ internal sealed partial class DavClient(IHttpClientFactory clients, string clien
         string? ifNoneMatch = null,
         CancellationToken cancellationToken = default)
     {
-        if (!enabled || credentials.Kind != MailAuthKind.Password)
+        if (!enabled || credentials.Kind != MailAuthKind.Password || credentials.Route is not null)
         {
             throw unavailable("Not available in this sign-in mode.", null);
         }
