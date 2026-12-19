@@ -3685,6 +3685,56 @@
         }
       }
     },
+    "/api/v1/messages/{id}/pgp": {
+      "get": {
+        "tags": [
+          "Mail"
+        ],
+        "operationId": "GetPgpPart",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PgpPayloadDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/config": {
       "get": {
         "tags": [
@@ -7648,6 +7698,22 @@
                 "$ref": "#/components/schemas/InvitationDto"
               }
             ]
+          },
+          "pgp": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "signature": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SignatureDto"
+              }
+            ]
           }
         }
       },
@@ -7950,6 +8016,32 @@
           },
           "ticket": {
             "type": "string"
+          }
+        }
+      },
+      "PgpPayloadDto": {
+        "required": [
+          "kind",
+          "armored",
+          "signedText",
+          "mime"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "armored": {
+            "type": "string"
+          },
+          "signedText": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "mime": {
+            "type": "boolean"
           }
         }
       },
@@ -8890,23 +8982,29 @@
       },
       "SignatureDto": {
         "required": [
-          "id",
-          "name",
-          "text",
-          "default"
+          "status",
+          "signerName",
+          "signerAddress",
+          "addressMatches"
         ],
         "type": "object",
         "properties": {
-          "id": {
+          "status": {
             "type": "string"
           },
-          "name": {
-            "type": "string"
+          "signerName": {
+            "type": [
+              "null",
+              "string"
+            ]
           },
-          "text": {
-            "type": "string"
+          "signerAddress": {
+            "type": [
+              "null",
+              "string"
+            ]
           },
-          "default": {
+          "addressMatches": {
             "type": "boolean"
           }
         }
