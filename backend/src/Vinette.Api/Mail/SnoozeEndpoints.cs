@@ -2,7 +2,6 @@ using Vinette.Api.Errors;
 using Vinette.Api.Sessions;
 using Vinette.Api.Settings;
 using Vinette.Core.Mail;
-using Vinette.Core.Settings;
 
 namespace Vinette.Api.Mail;
 
@@ -24,7 +23,7 @@ public sealed record RemindResult(DateTimeOffset At);
 public sealed record WakeResultDto(int Woken, int Reminded);
 
 /// <summary>
-/// Postponing mail and reminders (VIN-221). What is postponed lives on the mail server (a folder and the keyword <c>$VinetteWake</c>); the time it comes back is kept in the user's settings document under the Message-ID of
+/// Postponing mail and reminders (VIN-221). What is postponed lives on the mail server (a folder and the keyword <c>$VinetteWake</c>); the time it comes back is kept in a document of its own (<c>Settings:Path/snooze</c>) under the Message-ID of
 /// the message (VNT-22: a keyword for each time would fill the keyword vocabulary, which some servers limit), so it works from any instance and survives restarts. No password is kept. Bringing back is done when the client asks (<c>POST /snooze/wake</c>, which the screen does on opening and now and then).
 /// </summary>
 public static class SnoozeEndpoints
@@ -59,7 +58,7 @@ public static class SnoozeEndpoints
 
     public const int MaxReminderDays = 30;
 
-    private static async Task<IResult> SnoozeAsync(SnoozeRequest? request, HttpContext http, IMailGateway gateway, SessionService sessions, IUserSettingsStore settings, TimeProvider clock, CancellationToken cancellationToken)
+    private static async Task<IResult> SnoozeAsync(SnoozeRequest? request, HttpContext http, IMailGateway gateway, SessionService sessions, ISnoozeStore snoozes, TimeProvider clock, CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();
         if (request?.Ids is not { Count: > 0 } raw || request.Until is not { } until || until <= now || until - now > SnoozeNames.MaxAhead)
@@ -89,7 +88,7 @@ public static class SnoozeEndpoints
         }
 
         var credentials = http.GetMailCredentials(sessions);
-        var schedule = new SettingsSnoozeSchedule(settings, credentials.Address);
+        var schedule = new StoredSnoozeSchedule(snoozes, credentials.Address);
         try
         {
             var done = await gateway.ExecuteAsync(credentials, (session, token) => session.SnoozeMessagesAsync(ids, until, schedule, token), cancellationToken);
@@ -101,7 +100,7 @@ public static class SnoozeEndpoints
         }
     }
 
-    private static async Task<IResult> RemindAsync(MessageId id, RemindRequest? request, HttpContext http, IMailGateway gateway, SessionService sessions, IUserSettingsStore settings, TimeProvider clock, CancellationToken cancellationToken)
+    private static async Task<IResult> RemindAsync(MessageId id, RemindRequest? request, HttpContext http, IMailGateway gateway, SessionService sessions, ISnoozeStore snoozes, TimeProvider clock, CancellationToken cancellationToken)
     {
         if (request?.Days is not { } days || days is < 1 or > MaxReminderDays)
         {
@@ -110,7 +109,7 @@ public static class SnoozeEndpoints
 
         var at = clock.GetUtcNow().AddDays(days);
         var credentials = http.GetMailCredentials(sessions);
-        var schedule = new SettingsSnoozeSchedule(settings, credentials.Address);
+        var schedule = new StoredSnoozeSchedule(snoozes, credentials.Address);
         bool outcome;
         try
         {
@@ -139,10 +138,10 @@ public static class SnoozeEndpoints
             : Problem(StatusCodes.Status409Conflict, "A reminder can be set on a sent message only.", ErrorCodes.NotInSent);
     }
 
-    private static async Task<IResult> WakeAsync(HttpContext http, IMailGateway gateway, SessionService sessions, IUserSettingsStore settings, TimeProvider clock, CancellationToken cancellationToken)
+    private static async Task<IResult> WakeAsync(HttpContext http, IMailGateway gateway, SessionService sessions, ISnoozeStore snoozes, TimeProvider clock, CancellationToken cancellationToken)
     {
         var credentials = http.GetMailCredentials(sessions);
-        var schedule = new SettingsSnoozeSchedule(settings, credentials.Address);
+        var schedule = new StoredSnoozeSchedule(snoozes, credentials.Address);
         var result = await gateway.ExecuteAsync(
             credentials,
             async (session, token) =>

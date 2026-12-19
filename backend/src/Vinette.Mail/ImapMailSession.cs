@@ -1353,9 +1353,9 @@ internal sealed class ImapMailSession(ImapClient client, bool previewExtension =
         var legacy = new List<UniqueId>();
         foreach (var summary in summaries)
         {
-            if (string.IsNullOrEmpty(summary.Envelope?.MessageId))
+            if (!SnoozeNames.CanKeepUnder(summary.Envelope?.MessageId))
             {
-                legacy.Add(summary.UniqueId);
+                legacy.Add(summary.UniqueId); // no Message-ID, or one the settings cannot keep (too long): the time goes into the keyword (VNT-23)
             }
             else
             {
@@ -1414,9 +1414,9 @@ internal sealed class ImapMailSession(ImapClient client, bool previewExtension =
         _ = await FlagsOfAsync(folder, uid, cancellationToken).ConfigureAwait(false) ?? throw new MailMessageNotFoundException("The message is not in the folder.");
         var summary = (await folder.FetchAsync([uid], MessageSummaryItems.UniqueId | MessageSummaryItems.Envelope, cancellationToken).ConfigureAwait(false)).FirstOrDefault();
         var keywords = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { SnoozeNames.RemindMark };
-        if (string.IsNullOrEmpty(summary?.Envelope?.MessageId))
+        if (!SnoozeNames.CanKeepUnder(summary?.Envelope?.MessageId))
         {
-            keywords.Add(SnoozeNames.RemindKeyword(at)); // nothing to keep the time under: the older way
+            keywords.Add(SnoozeNames.RemindKeyword(at)); // nothing to keep the time under (no Message-ID, or one that is too long): the older way
         }
         else
         {
