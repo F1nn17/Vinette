@@ -79,6 +79,17 @@ public static partial class SendEndpoints
         return Vinette.Api.Settings.SenderIdentity.Resolve(requested, credentials.Address, await settings.GetAsync(credentials.Address, cancellationToken), options);
     }
 
+    /// <summary>VIN-228: a send as a shared address says in the audit log whose identity it used (the address is one the administrator configured, not a recipient).</summary>
+    private static Dictionary<string, string> WithDelegation(this Dictionary<string, string> details, string from, string mailbox, Vinette.Api.Configuration.IdentityOptions options)
+    {
+        if (Vinette.Api.Settings.SenderIdentity.DelegatedAddress(from, mailbox, options) is { } delegated)
+        {
+            details["onBehalfOf"] = delegated;
+        }
+
+        return details;
+    }
+
     internal static IResult NotAllowedSender() =>
         Problem(StatusCodes.Status400BadRequest, "You cannot send from this address: add it in the settings first.", ErrorCodes.IdentityNotAllowed);
 
@@ -181,7 +192,7 @@ public static partial class SendEndpoints
         }
 
         // The message is out: what follows must not fail the answer. Only counts are recorded, never the addresses or the subject.
-        audit.Record(new Vinette.Api.Audit.AuditEvent("message.send", "succeeded", credentials.Address, http.Connection.RemoteIpAddress?.ToString(), new Dictionary<string, string> { ["recipients"] = SendRecipients(message).ToString(System.Globalization.CultureInfo.InvariantCulture), ["attachments"] = files.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) }));
+        audit.Record(new Vinette.Api.Audit.AuditEvent("message.send", "succeeded", credentials.Address, http.Connection.RemoteIpAddress?.ToString(), new Dictionary<string, string> { ["recipients"] = SendRecipients(message).ToString(System.Globalization.CultureInfo.InvariantCulture), ["attachments"] = files.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) }.WithDelegation(from, credentials.Address, identities.Value)));
         suggestions.Remember(credentials.Address, [.. message.To, .. message.Cc, .. message.Bcc]);
         var draftRemoved = await TidyAsync(request.AttachmentIds, draft, credentials, store, drafts, loggers);
 

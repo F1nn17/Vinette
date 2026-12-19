@@ -21,8 +21,9 @@ public static class MailServices
         services.AddSingleton<IMailSessionFactory>(provider =>
         {
             var imap = provider.GetRequiredService<IOptions<ImapOptions>>().Value;
+            var shared = provider.GetRequiredService<IOptions<SharedMailboxesOptions>>().Value;
             return new ImapMailSessionFactory(
-                new ImapConnectionSettings(imap.Host, imap.Port, imap.Security, imap.Timeout, imap.AllowInvalidCertificate, imap.MaxViewableMessageBytes));
+                new ImapConnectionSettings(imap.Host, imap.Port, imap.Security, imap.Timeout, imap.AllowInvalidCertificate, imap.MaxViewableMessageBytes, shared.Enabled));
         });
         services.AddSingleton(provider =>
         {

@@ -22,7 +22,7 @@ public static class FolderRoleGuesser
     /// <summary>Returns the folders with the roles the server did not give filled in by name.</summary>
     public static IReadOnlyList<MailFolderInfo> Complete(IReadOnlyList<MailFolderInfo> folders)
     {
-        var taken = folders.Where(f => f.Role != FolderRole.Other).Select(f => f.Role).ToHashSet();
+        var taken = folders.Where(f => f.Scope == FolderScope.Personal && f.Role != FolderRole.Other).Select(f => f.Role).ToHashSet();
         var guessed = new Dictionary<string, FolderRole>(StringComparer.Ordinal);
 
         foreach (var (role, names) in KnownNames)
@@ -34,7 +34,7 @@ public static class FolderRoleGuesser
 
             // The first name of the list wins when several folders match ("Spam" before "Junk E-mail" is not a priority, "Drafts" before "Draft" is).
             var found = names
-                .Select(name => folders.FirstOrDefault(f => f.Role == FolderRole.Other && f.CanContainMessages && !guessed.ContainsKey(f.Path) && IsCandidate(f, name)))
+                .Select(name => folders.FirstOrDefault(f => f.Scope == FolderScope.Personal && f.Role == FolderRole.Other && f.CanContainMessages && !guessed.ContainsKey(f.Path) && IsCandidate(f, name)))
                 .FirstOrDefault(f => f is not null);
             if (found is not null)
             {

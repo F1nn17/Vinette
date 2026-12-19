@@ -106,4 +106,36 @@ public sealed class FolderRoleGuesserTests
 
         Assert.Same(folders, FolderRoleGuesser.Complete(folders));
     }
+
+    [Fact]
+    public void A_Shared_Folder_Called_Sent_Is_Not_Taken_For_The_Users_Own()
+    {
+        var shared = new MailFolderInfo("Other Users/bob/Sent", "Sent", "Other Users/bob", FolderRole.Other, true, 0, 0, true, FolderScope.OtherUser, "lrswi");
+        var folders = FolderRoleGuesser.Complete([Folder("INBOX", FolderRole.Inbox), Folder("Sent"), shared]);
+
+        Assert.Equal(FolderRole.Sent, folders.Single(f => f.Path == "Sent").Role);
+        Assert.Equal(FolderRole.Other, folders.Single(f => f.Path == shared.Path).Role);
+    }
+
+    [Fact]
+    public void Without_A_Folder_Of_Their_Own_Called_Sent_A_Shared_One_Is_Still_Not_Taken()
+    {
+        var shared = new MailFolderInfo("Shared/team/Sent", "Sent", "Shared/team", FolderRole.Other, true, 0, 0, true, FolderScope.Shared, "lr");
+
+        Assert.Equal(FolderRole.Other, FolderRoleGuesser.Complete([Folder("INBOX", FolderRole.Inbox), shared]).Single(f => f.Scope == FolderScope.Shared).Role);
+    }
+
+    [Theory]
+    [InlineData(null, true, true)]
+    [InlineData("lrswipkxtecda", true, true)]
+    [InlineData("lr", true, false)]
+    [InlineData("lrs", true, true)]
+    [InlineData("l", false, false)]
+    public void The_Rights_Of_A_Shared_Folder_Say_What_May_Be_Done(string? rights, bool read, bool write)
+    {
+        var folder = new MailFolderInfo("Shared/team", "team", null, FolderRole.Other, true, 0, 0, true, FolderScope.Shared, rights);
+
+        Assert.Equal(read, folder.CanRead);
+        Assert.Equal(write, folder.CanWrite);
+    }
 }

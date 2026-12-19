@@ -21,6 +21,11 @@ public static class SenderIdentity
             && (domain == DomainOf(mailbox) || options.AllowedDomains.Any(d => string.Equals(d?.Trim().TrimStart('@'), domain, StringComparison.OrdinalIgnoreCase)));
     }
 
+    /// <summary>Whether the mailbox may send as <paramref name="address"/> because the administrator delegated it (VIN-228); the address as configured, or null.</summary>
+    public static string? DelegatedAddress(string address, string mailbox, IdentityOptions options) =>
+        options.Delegations.FirstOrDefault(d => string.Equals(d.Address?.Trim(), address.Trim(), StringComparison.OrdinalIgnoreCase)
+            && d.Users.Any(u => Vinette.Core.Mail.MailboxKey.Same(u, mailbox)))?.Address.Trim();
+
     /// <summary>
     /// The address to send from: the mailbox when <paramref name="requested"/> is empty or the mailbox, otherwise the matching saved address
     /// (its spelling as saved) if its domain is still allowed; null when the user has no such address.
@@ -30,6 +35,11 @@ public static class SenderIdentity
         if (string.IsNullOrWhiteSpace(requested) || string.Equals(requested.Trim(), mailbox, StringComparison.OrdinalIgnoreCase))
         {
             return mailbox;
+        }
+
+        if (DelegatedAddress(requested, mailbox, options) is { } delegated)
+        {
+            return delegated;
         }
 
         var found = settings.Identities.FirstOrDefault(i => string.Equals(i.Address, requested.Trim(), StringComparison.OrdinalIgnoreCase));

@@ -13,6 +13,19 @@ public enum FolderRole
     Trash,
 }
 
+/// <summary>Whose folder it is (VIN-228): the user's own, or one of another user's mailboxes the user was given access to (IMAP NAMESPACE, RFC 2342).</summary>
+public enum FolderScope
+{
+    /// <summary>In the user's own mailbox.</summary>
+    Personal = 0,
+
+    /// <summary>In the mailbox of another user ("other users" namespace).</summary>
+    OtherUser,
+
+    /// <summary>In a shared mailbox ("shared" namespace).</summary>
+    Shared,
+}
+
 /// <summary>One folder of the mailbox with the counters the sidebar shows.</summary>
 /// <param name="Path">The full folder name as the server has it ("Work/Reports"); the folder's identifier in the API.</param>
 /// <param name="Name">The last part of <paramref name="Path"/>, for display.</param>
@@ -22,6 +35,8 @@ public enum FolderRole
 /// <param name="Total">Messages in the folder; 0 when it cannot hold messages.</param>
 /// <param name="Unread">Unread messages in the folder; 0 when it cannot hold messages.</param>
 /// <param name="Subscribed">The user (or the server's default setup) subscribed to the folder.</param>
+/// <param name="Scope">Whose folder it is; <see cref="FolderScope.Personal"/> unless the server has shared namespaces and <c>SharedMailboxes:Enabled</c> is on.</param>
+/// <param name="Rights">The access rights the user has on a folder that is not their own (IMAP MYRIGHTS, RFC 4314: "lrswipkxtecda"); null for their own folders or when the server does not say.</param>
 public sealed record MailFolderInfo(
     string Path,
     string Name,
@@ -30,7 +45,16 @@ public sealed record MailFolderInfo(
     bool CanContainMessages,
     int Total,
     int Unread,
-    bool Subscribed);
+    bool Subscribed,
+    FolderScope Scope = FolderScope.Personal,
+    string? Rights = null)
+{
+    /// <summary>Whether messages may be read in the folder: no ACL answer means yes (the server decides on every command anyway).</summary>
+    public bool CanRead => Rights is null || Rights.Contains('r', StringComparison.Ordinal);
+
+    /// <summary>Whether messages may be changed (flags, moved out, deleted): the right to set flags or delete; no ACL answer means yes.</summary>
+    public bool CanWrite => Rights is null || Rights.Contains('s', StringComparison.Ordinal) || Rights.Contains('t', StringComparison.Ordinal) || Rights.Contains('w', StringComparison.Ordinal);
+}
 
 public static class FolderOrder
 {
