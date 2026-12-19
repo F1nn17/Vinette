@@ -29,6 +29,7 @@ const FOLDERS = [
   folder('Drafts', 'drafts'),
   folder('Archive', 'archive'),
   folder('Trash', 'trash'),
+  folder('Shared/Read', 'other', { name: 'Read', canWrite: false }),
   folder('Работа/Отчёты', 'other', { name: 'Отчёты' }),
 ];
 
@@ -1148,6 +1149,15 @@ describe('keyboard shortcuts', () => {
     await user.keyboard('e#');
 
     expect(server.batches).toEqual([]);
+  });
+
+  it('does not move or mark messages of a folder that cannot be changed, from the keyboard either (VIN-256)', async () => {
+    const { user, server } = await ready(2, '/mail/Shared%2FRead', 'Shared/Read');
+
+    await user.keyboard('je#l');
+
+    expect(server.batches).toEqual([]);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('does not archive in the archive, but can delete from there', async () => {

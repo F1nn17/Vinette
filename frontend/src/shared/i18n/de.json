@@ -466,6 +466,13 @@
       "importHint": "Wählen Sie eine Datei mit Nachrichten, eine einzelne Nachricht oder ein Zip mit Nachrichten. Nachrichten, die in der Datei doppelt vorkommen, werden übersprungen.",
       "result": "Hinzugefügt: {{imported}}, übersprungen: {{skipped}}, nicht lesbar: {{failed}}."
     },
+    "userData": {
+      "title": "Meine Einstellungen und Daten",
+      "hint": "Alles, was Vinette über Sie speichert, in einer Datei: zum Aufbewahren oder Mitnehmen.",
+      "heading": "Ihre Einstellungen",
+      "download": "Meine Einstellungen herunterladen",
+      "note": "Die Datei enthält Ihre Einstellungen, Labels, Signaturen, Textbausteine, Suchen und die Liste der Schlüssel für Programme. Ihr Passwort, die Schlüssel selbst und Ihre E-Mails sind nicht darin."
+    },
     "apps": {
       "title": "Skripte und Programme",
       "hint": "Mit einem Zugangsschlüssel kann ein Skript oder ein Programm Ihre Nachrichten lesen, auf Wunsch auch senden, ohne Ihr Passwort. Sie können einen Schlüssel jederzeit zurückziehen.",

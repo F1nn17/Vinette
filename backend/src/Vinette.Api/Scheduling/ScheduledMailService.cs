@@ -88,7 +88,7 @@ public sealed partial class ScheduledMailService(
     /// </summary>
     /// <exception cref="ScheduleRefusedException">The time is too soon or too late, or the mailbox has too many.</exception>
     /// <exception cref="ArgumentException">The message cannot be built (no recipient, an address that is not one, ...).</exception>
-    public async Task<ScheduledMail> ScheduleAsync(MailCredentials credentials, OutgoingMessage message, DateTimeOffset sendAt, CancellationToken cancellationToken)
+    public async Task<ScheduledMail> ScheduleAsync(MailCredentials credentials, OutgoingMessage message, DateTimeOffset sendAt, CancellationToken cancellationToken, string? onBehalfOf = null)
     {
         ArgumentNullException.ThrowIfNull(credentials);
         ArgumentNullException.ThrowIfNull(message);
@@ -149,7 +149,8 @@ public sealed partial class ScheduledMailService(
             ProtectedPassword: protector.Protect(oauth ? credentials.RefreshChainId ?? credentials.RefreshToken! : credentials.Password, lifetime),
             OAuth: oauth,
             ChainId: oauth ? credentials.RefreshChainId : null,
-            Size: composed.Raw.Length);
+            Size: composed.Raw.Length,
+            OnBehalfOf: onBehalfOf);
         await turn.EnsureHeldAsync(cancellationToken).ConfigureAwait(false); // the count above holds only while the turn does (ADR-0014)
         if (chainTurn is not null)
         {
@@ -548,7 +549,7 @@ public sealed partial class ScheduledMailService(
             suggestions.Remember(item.Mailbox, item.To.Concat(item.Cc).Concat(item.Bcc));
             AppMetrics.ScheduledSent();
             Sent(logger);
-            audit?.Record(new Vinette.Api.Audit.AuditEvent("message.send", "succeeded", item.Mailbox, null, new Dictionary<string, string> { ["scheduled"] = "true", ["id"] = item.Id, ["recipients"] = everyone.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) }));
+            audit?.Record(new Vinette.Api.Audit.AuditEvent("message.send", "succeeded", item.Mailbox, null, new Dictionary<string, string> { ["scheduled"] = "true", ["id"] = item.Id, ["recipients"] = everyone.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) }.WithOnBehalfOf(item.OnBehalfOf)));
         }
         catch (MailUnavailableException unavailable) when (unavailable.MessageMayHaveBeenSent)
         {

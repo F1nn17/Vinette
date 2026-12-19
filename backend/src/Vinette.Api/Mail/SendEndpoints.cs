@@ -86,9 +86,20 @@ public static partial class SendEndpoints
     }
 
     /// <summary>VIN-228: a send as a shared address says in the audit log whose identity it used (the address is one the administrator configured, not a recipient).</summary>
-    private static Dictionary<string, string> WithDelegation(this Dictionary<string, string> details, string from, string mailbox, Vinette.Api.Configuration.IdentityOptions options)
+    internal static Dictionary<string, string> WithDelegation(this Dictionary<string, string> details, string from, string mailbox, Vinette.Api.Configuration.IdentityOptions options)
     {
         if (Vinette.Api.Settings.SenderIdentity.DelegatedAddress(from, mailbox, options) is { } delegated)
+        {
+            details["onBehalfOf"] = delegated;
+        }
+
+        return details;
+    }
+
+    /// <summary>VIN-257: adds the shared address a send was made as (null: the mailbox's own address, nothing to add).</summary>
+    internal static Dictionary<string, string> WithOnBehalfOf(this Dictionary<string, string> details, string? delegated)
+    {
+        if (delegated is not null)
         {
             details["onBehalfOf"] = delegated;
         }

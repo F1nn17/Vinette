@@ -469,6 +469,13 @@
       "importHint": "Elija un archivo de mensajes, un solo mensaje o un zip de mensajes. Los mensajes repetidos en el archivo se omiten.",
       "result": "Añadidos: {{imported}}, omitidos: {{skipped}}, ilegibles: {{failed}}."
     },
+    "userData": {
+      "title": "Mis ajustes y datos",
+      "hint": "Todo lo que Vinette guarda sobre usted, en un solo archivo: para conservarlo o llevarlo a otro sitio.",
+      "heading": "Sus ajustes",
+      "download": "Descargar mis ajustes",
+      "note": "El archivo contiene sus ajustes, etiquetas, firmas, respuestas preparadas, búsquedas y la lista de claves para programas. Nunca contiene su contraseña, las claves en sí ni su correo."
+    },
     "apps": {
       "title": "Scripts y programas",
       "hint": "Una clave de acceso permite que un script o un programa lea su correo, y si lo desea también lo envíe, sin su contraseña. Puede retirar una clave en cualquier momento.",

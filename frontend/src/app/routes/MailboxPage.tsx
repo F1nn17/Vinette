@@ -48,9 +48,12 @@ export function MailboxPage() {
   const folders = useFolders();
   // A label's list holds messages of several folders: the open message says which folder it is in.
   const openFolder = messageId === undefined ? null : folderOfId(messageId);
-  const role = folders.data?.find((f) =>
+  const openedFolder = folders.data?.find((f) =>
     virtual ? f.path === openFolder : folderSlug(f) === folder,
-  )?.role;
+  );
+  const role = openedFolder?.role;
+  // A shared folder whose rights do not allow changes (VIN-256): the reader offers no action that would fail.
+  const readOnly = openedFolder?.canWrite === false;
   useWakeDue(); // what was put off and is due comes back to the inbox
   const batch = useMessageBatch();
   const purge = usePurge();
@@ -96,6 +99,7 @@ export function MailboxPage() {
             address={address ?? undefined}
             onBack={layout === 'mobile' ? () => void navigate(toList) : undefined}
             folderRole={role}
+            readOnly={readOnly}
             labelsFor={labelsFor}
             onLabelsForChange={setLabelsFor}
             quickReply={(message) => (

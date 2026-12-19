@@ -67,8 +67,6 @@ export interface MessageFrameProps {
   body: string;
   /** `text` bodies get the reading width of DESIGN.md (68ch). */
   format: BodyFormat;
-  /** In the dark theme: force the mail as it was written (true) or turned dark (false); without it the mode is chosen from the mail itself (VIN-253). */
-  original?: boolean;
   className?: string;
 }
 
@@ -79,15 +77,12 @@ export interface MessageFrameProps {
  * parent (`flex-1`), not `h-full`: a percentage height resolves to nothing when the parent's height comes from the flow, and
  * the frame then shrank to a strip with an empty space under it.
  */
-export function MessageFrame({ title, body, format, original, className }: MessageFrameProps) {
+export function MessageFrame({ title, body, format, className }: MessageFrameProps) {
   const dark = useResolvedTheme() === 'dark';
-  const automatic = useMemo(
-    () => (dark && original === undefined ? chooseFrameMode(body, format) : 'inverted'),
-    [body, format, dark, original],
-  );
+  // In the dark theme the mode is chosen from the mail itself (VIN-253).
   const mode: FrameMode = !dark
     ? 'normal'
-    : (original ?? automatic === 'paper')
+    : chooseFrameMode(body, format) === 'paper'
       ? 'paper'
       : 'inverted';
   const document_ = useMemo(
