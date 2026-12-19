@@ -9,7 +9,7 @@ import type { components } from '@/shared/api/schema';
 import { useSettings, useSignatures } from '@/features/settings';
 import { Button } from '@/shared/ui';
 import { useToast } from '@/shared/toast';
-import { answersGoElsewhere, cn } from '@/shared/lib';
+import { answersGoElsewhere } from '@/shared/lib';
 import { sendBlocker } from './send';
 import { startOf, withTypedText } from './reply';
 import { htmlWithSignature } from './signature';
@@ -118,12 +118,10 @@ export function QuickReply({
         onKeyDown={onKeyDown}
         className="mt-1 block min-h-10 w-full resize-y bg-transparent text-base leading-normal text-ink placeholder:text-muted focus:outline-2 focus:outline-offset-4 focus:outline-accent"
       />
-      {answerGoesTo.length > 0 && (
-        <p
-          role="note"
-          className={cn('mt-2 text-secondary', elsewhere ? 'text-warning' : 'text-muted')}
-        >
-          {t(elsewhere ? 'quickReply.goesElsewhere' : 'quickReply.goesTo', {
+      {/* Only the warning: an answer that goes to the sender needs no line of its own. */}
+      {answerGoesTo.length > 0 && elsewhere && (
+        <p role="note" className="mt-2 text-secondary text-warning">
+          {t('quickReply.goesElsewhere', {
             address: answerGoesTo.map((p) => p.address).join(', '),
           })}
         </p>

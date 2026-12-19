@@ -157,6 +157,14 @@ test.describe('accessibility: writing, scheduled mail and settings', () => {
     await expectAccessible(page, 'the contacts');
   });
 
+  test('the folded panel', async ({ page }) => {
+    await page.goto('/mail/inbox');
+    await page.getByRole('button', { name: 'Свернуть панель' }).click();
+    await expect(page.getByRole('button', { name: 'Развернуть панель' })).toBeVisible();
+    await expectAccessible(page, 'the folded panel');
+    await page.getByRole('button', { name: 'Развернуть панель' }).click();
+  });
+
   test('the calendar', async ({ page }) => {
     await page.goto('/calendar');
     await expect(page.getByRole('heading', { level: 1, name: 'Календарь' })).toBeVisible();
@@ -332,13 +340,14 @@ test.describe('accessibility: the title of the tab names the screen', () => {
     await expect(page).toHaveTitle('Вход — Vinette');
 
     await signIn(page, accounts.bob);
-    await expect(page).toHaveTitle('Входящие — Vinette');
+    // the number of unread messages of the inbox may stand in front of the title of a mailbox screen: "(3) Входящие — Vinette"
+    await expect(page).toHaveTitle(/^(\(\d+\+?\) )?Входящие — Vinette$/);
 
     await openMessage(page, 'Unicode attachment names');
-    await expect(page).toHaveTitle('Unicode attachment names — Vinette');
+    await expect(page).toHaveTitle(/^(\(\d+\+?\) )?Unicode attachment names — Vinette$/);
 
     await page.goto('/settings');
-    await expect(page).toHaveTitle('Настройки — Vinette');
+    await expect(page).toHaveTitle(/^(\(\d+\+?\) )?Настройки — Vinette$/);
 
     await page.goto('/compose');
     await expect(page).toHaveTitle(/ — Vinette$/);

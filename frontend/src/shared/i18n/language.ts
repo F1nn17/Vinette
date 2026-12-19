@@ -1,5 +1,5 @@
 /** The languages the application has; no choice (an empty one) follows the browser. */
-export const LANGUAGES = ['ru', 'en'] as const;
+export const LANGUAGES = ['ru', 'en', 'de', 'fr', 'es', 'hy'] as const;
 export type Language = (typeof LANGUAGES)[number];
 
 /** The language of the first screens when nothing else is known; Russian is the default of the application. */
@@ -15,7 +15,8 @@ export function languageFor(
 ): Language {
   const own = LANGUAGES.find((l) => l === choice);
   if (own) return own;
-  return LANGUAGES.find((l) => browser.toLowerCase().startsWith(l)) ?? DEFAULT_LANGUAGE;
+  const primary = browser.toLowerCase().split(/[-_]/)[0];
+  return LANGUAGES.find((l) => l === primary) ?? DEFAULT_LANGUAGE;
 }
 
 /** The language the user chose last in this browser, if any (the browser may keep nothing: then none). */

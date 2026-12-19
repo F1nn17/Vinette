@@ -5,6 +5,7 @@ import { setActiveAccount } from '@/shared/api/active-account';
 import { ACCOUNT_POLL_MS, RealtimeProvider } from './RealtimeProvider';
 import { useRealtimeStatus } from './realtime-context';
 import type { HubLike } from './connection';
+import * as notify from '@/features/notifications/notify';
 
 class FakeHub implements HubLike {
   state: HubConnectionState = HubConnectionState.Disconnected;
@@ -271,5 +272,18 @@ describe('RealtimeProvider', () => {
     );
 
     expect(status()).toBe('disconnected');
+  });
+
+  it('hands every event to the notifications, which decide for themselves whether to announce it', async () => {
+    const spy = vi.spyOn(notify, 'notifyNewMail').mockImplementation(() => undefined);
+    const hub = new FakeHub();
+    setup(hub);
+    await act(async () => undefined);
+    const event = { type: 'stale', folder: 'INBOX' };
+
+    act(() => hub.emit(event));
+
+    expect(spy).toHaveBeenCalledWith(event);
+    spy.mockRestore();
   });
 });

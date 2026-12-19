@@ -1,4 +1,8 @@
+import de from './de.json';
 import en from './en.json';
+import es from './es.json';
+import fr from './fr.json';
+import hy from './hy.json';
 import ru from './ru.json';
 
 /** Every string of a dictionary with its key path, e.g. "login.errors.unknown". */
@@ -19,7 +23,7 @@ const BANNED = new RegExp(
   'iu',
 );
 
-const dictionaries = { ru, en } as const;
+const dictionaries = { ru, en, de, fr, es, hy } as const;
 
 describe('interface texts', () => {
   describe.each(Object.entries(dictionaries))('%s', (_language, dictionary) => {
@@ -42,13 +46,16 @@ describe('interface texts', () => {
     const keysOf = (dictionary: unknown) =>
       [...new Set(entries(dictionary).map(([key]) => base(key)))].sort();
 
-    it('every key of the Russian dictionary is in the English one, and the other way round', () => {
-      const russian = new Set(keysOf(ru));
-      const english = new Set(keysOf(en));
+    it.each(Object.entries(dictionaries))(
+      'the %s dictionary has the keys of the Russian one and no others',
+      (_language, dictionary) => {
+        const russian = new Set(keysOf(ru));
+        const keys = new Set(keysOf(dictionary));
 
-      expect([...russian].filter((key) => !english.has(key))).toEqual([]);
-      expect([...english].filter((key) => !russian.has(key))).toEqual([]);
-    });
+        expect([...russian].filter((key) => !keys.has(key))).toEqual([]);
+        expect([...keys].filter((key) => !russian.has(key))).toEqual([]);
+      },
+    );
 
     it.each(Object.entries(dictionaries))(
       '%s has every plural form its language needs',
@@ -82,10 +89,12 @@ describe('interface texts', () => {
         walk(dictionary, '');
         return out;
       };
-      const english = shape(en);
-      const clash = [...shape(ru)]
-        .filter(([key, kind]) => english.has(key) && english.get(key) !== kind)
-        .map(([key]) => key);
+      const russian = shape(ru);
+      const clash = Object.values(dictionaries).flatMap((dictionary) =>
+        [...shape(dictionary)]
+          .filter(([key, kind]) => russian.has(key) && russian.get(key) !== kind)
+          .map(([key]) => key),
+      );
 
       expect(clash).toEqual([]);
     });
@@ -100,14 +109,33 @@ describe('interface texts', () => {
   });
 
   it('use the same placeholders in every language', () => {
+    const PLURAL = /_(zero|one|two|few|many|other)$/;
     const placeholders = (text: string) =>
-      [...text.matchAll(/{{\s*(\w+)\s*}}/g)].map((m) => m[1]).sort();
-    const english = new Map(entries(en));
-
+      [...new Set([...text.matchAll(/{{\s*(\w+)\s*}}/g)].map((m) => m[1]))].sort();
+    // A plural form of one language may have no counterpart in another (Russian has "few", English has not):
+    // compare with the same key if there is one, otherwise with the forms of the same text taken together.
+    const forms = new Map<string, Set<string>>();
     for (const [key, text] of entries(ru)) {
-      const other = english.get(key);
-      if (other !== undefined) {
-        expect(placeholders(other), key).toEqual(placeholders(text));
+      const base = key.replace(PLURAL, '');
+      const set = forms.get(base) ?? new Set<string>();
+      for (const name of placeholders(text)) set.add(name!);
+      forms.set(base, set);
+    }
+
+    for (const dictionary of Object.values(dictionaries)) {
+      for (const [key, text] of entries(dictionary)) {
+        const expected = forms.get(key.replace(PLURAL, ''));
+        expect(expected, key).toBeDefined();
+        const used = placeholders(text);
+        if (PLURAL.test(key)) {
+          // a plural form may leave out the number ("one message"), but not invent a placeholder
+          expect(
+            used.every((name) => expected!.has(name!)),
+            key,
+          ).toBe(true);
+        } else {
+          expect(used, key).toEqual([...expected!].sort());
+        }
       }
     }
   });

@@ -19,6 +19,7 @@ import {
   useCanUseTwoFactor,
 } from '@/features/auth';
 import { FoldersEditor } from '@/features/mailbox/FoldersEditor';
+import { NotificationsCard } from '@/features/notifications/NotificationsCard';
 import { IdentitiesEditor } from './IdentitiesEditor';
 import { PasswordCard } from './PasswordCard';
 
@@ -258,6 +259,14 @@ export function SettingsScreen() {
             {describeApiError(untrust.error, t)}
           </p>
         )}
+      </Section>
+
+      <Section
+        id="settings-notifications"
+        title={t('notifications.title')}
+        hint={t('notifications.hint')}
+      >
+        <NotificationsCard />
       </Section>
 
       <Section id="settings-pgp" title={t('settings.pgp.title')} hint={t('settings.pgp.hint')}>

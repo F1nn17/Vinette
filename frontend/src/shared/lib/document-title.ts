@@ -10,6 +10,7 @@ interface Entry {
 }
 
 const entries = new Map<string, Entry>();
+let unread = 0;
 
 function apply(): void {
   let best: Entry | undefined;
@@ -17,7 +18,9 @@ function apply(): void {
     if (!best || entry.priority >= best.priority) best = entry;
   }
   const brand = getBranding().name;
-  document.title = best ? `${best.title} — ${brand}` : brand;
+  const name = best ? `${best.title} — ${brand}` : brand;
+  // The number of unread messages in the inbox goes in front, so that a tab in the background shows that there is mail (VIN-230).
+  document.title = unread > 0 ? `(${unread > 99 ? '99+' : unread}) ${name}` : name;
 }
 
 /**
@@ -35,4 +38,16 @@ export function useDocumentTitle(title: string | null | undefined, priority = 0)
       apply();
     };
   }, [id, title, priority]);
+}
+
+/** Puts the number of unread messages of the inbox in front of the title of the tab while the component is shown. */
+export function useUnreadInTitle(count: number): void {
+  useEffect(() => {
+    unread = Math.max(0, count);
+    apply();
+    return () => {
+      unread = 0;
+      apply();
+    };
+  }, [count]);
 }

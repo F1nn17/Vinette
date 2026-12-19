@@ -10,6 +10,7 @@ import {
   Folder as FolderIcon,
   Inbox,
   Pencil,
+  PanelLeft,
   Send,
   Users,
   Trash2,
@@ -23,11 +24,12 @@ import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { describeApiError } from '@/shared/api/describe-error';
 import { cn, formatBytes } from '@/shared/lib';
-import { Button, Logo, ProgressBar } from '@/shared/ui';
+import { Button, IconButton, Logo, ProgressBar } from '@/shared/ui';
 import { SidebarLabels } from '@/features/labels';
 import { SidebarSavedSearches } from '@/features/search';
 import { useCanUseCalendar, useCanUseContacts, useCanUseFilters } from '@/features/auth';
 import { summaryOf, useScheduled } from '@/features/scheduled/api';
+import { useUnreadInTitle } from '@/shared/lib/document-title';
 import { useFolders, useQuota, type Folder } from './api';
 import { folderLabel, folderSlug } from './folder-label';
 import { useShell } from './shell-context';
@@ -159,8 +161,9 @@ export function Sidebar({
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const { search } = useLocation();
-  const { layout, closeNav } = useShell();
+  const { layout, rail, collapsed, toggleCollapsed, closeNav } = useShell();
   const folders = useFolders();
+  useUnreadInTitle(Number(folders.data?.find((f) => f.role === 'inbox')?.unread) || 0);
   const quota = useQuota();
   const { waiting, failed } = summaryOf(useScheduled().data);
   const { switcher, dialog: accountDialog } = useAccountSwitcher();
@@ -168,7 +171,6 @@ export function Sidebar({
   const canUseContacts = useCanUseContacts();
   const canUseCalendar = useCanUseCalendar();
   const canUseFilters = useCanUseFilters();
-  const rail = layout === 'tablet';
   const flaggedView = new URLSearchParams(search).get('filter') === 'flagged';
 
   const shown = (folders.data ?? []).filter((f) => f.canContainMessages && f.subscribed);
@@ -287,8 +289,17 @@ export function Sidebar({
     <div
       className={cn('flex min-h-full flex-col gap-4 py-5', rail ? 'items-center px-2' : 'px-3.5')}
     >
-      <div className={cn(!rail && 'px-1.5')}>
+      <div className={cn('flex items-center', rail ? 'flex-col gap-3' : 'justify-between px-1.5')}>
         <Logo size={32} showName={!rail} />
+        {layout === 'desktop' && (
+          <IconButton
+            aria-label={collapsed ? t('sidebar.expand') : t('sidebar.collapse')}
+            aria-expanded={!collapsed}
+            onClick={toggleCollapsed}
+          >
+            <PanelLeft size={18} strokeWidth={1.8} aria-hidden />
+          </IconButton>
+        )}
       </div>
 
       <AccountMenu
@@ -343,7 +354,7 @@ export function Sidebar({
         {folders.isSuccess && rows.map((row) => <div key={row.key}>{row.node}</div>)}
       </div>
 
-      {!rail && <SidebarLabels activeLabel={labelName} onNavigate={closeNav} />}
+      <SidebarLabels activeLabel={labelName} onNavigate={closeNav} rail={rail} />
       {!rail && <SidebarSavedSearches activeId={searchId} onNavigate={closeNav} />}
 
       {!rail && storage && (

@@ -116,7 +116,18 @@ app.UseVinetteProblemDetails();
 app.UseRateLimiter();
 app.UseVinetteMetrics();
 
-app.UseStaticFiles();
+app.UseStaticFiles(new StaticFileOptions
+{
+    // The service worker is asked for again every time (a browser checks it for a new version), and may control the whole application.
+    OnPrepareResponse = context =>
+    {
+        if (string.Equals(context.File.Name, "sw.js", StringComparison.Ordinal))
+        {
+            context.Context.Response.Headers.CacheControl = "no-cache";
+            context.Context.Response.Headers["Service-Worker-Allowed"] = "/";
+        }
+    },
+});
 app.UseAuthentication();
 app.UseVinetteCsrf();
 app.UseAuthorization();

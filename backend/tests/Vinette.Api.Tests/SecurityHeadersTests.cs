@@ -29,6 +29,7 @@ public sealed class SecurityHeadersTests
         Assert.Contains("script-src 'self'", directives); // no 'unsafe-inline', no 'unsafe-eval'
         Assert.Contains("connect-src 'self'", directives);
         Assert.Contains("object-src 'none'", directives);
+        Assert.Contains("worker-src 'self'", directives); // the one service worker of the application, nothing from elsewhere
         Assert.Contains("frame-src 'none'", directives);
         Assert.Contains("frame-ancestors 'none'", directives);
         Assert.Contains("base-uri 'self'", directives);
