@@ -25,6 +25,7 @@ public static partial class SettingsServices
                 _ => throw new InvalidOperationException("Unknown settings store."),
             };
         });
+        services.AddSingleton<Vinette.Api.Push.IPushSubscriptionStore>(sp => ActivatorUtilities.CreateInstance<FilePushSubscriptionStore>(sp));
         services.AddSingleton<ISnoozeStore>(sp => ActivatorUtilities.CreateInstance<FileSnoozeStore>(sp));
         return services;
     }

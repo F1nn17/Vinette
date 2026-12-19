@@ -1,0 +1,9 @@
+# Extends the default rules of gitleaks.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Public test vectors"
+# The authentication secret of the test vector of RFC 8291 (Web Push message encryption), appendix A. It is published in the RFC and
+# WebPushCryptoTests uses it to check the encryption byte for byte. Not a secret.
+regexes = ['''BTBZMqHH6r4Tts7J_aSIgg''']

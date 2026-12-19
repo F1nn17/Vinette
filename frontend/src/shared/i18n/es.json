@@ -1299,6 +1299,17 @@
     "denied": "El navegador ha bloqueado las notificaciones de este sitio. Permítalas en los ajustes del sitio del navegador y vuelva aquí.",
     "new_one": "Mensaje nuevo",
     "new_many": "Mensajes nuevos: {{count}}",
-    "new_other": "Mensajes nuevos: {{count}}"
+    "new_other": "Mensajes nuevos: {{count}}",
+    "push": {
+      "title": "Cuando la aplicación está cerrada",
+      "hint": "Llega un aviso de correo nuevo aunque la pestaña esté cerrada, pero solo hasta que cierre la sesión o caduque. Dice solo «Nuevo mensaje»: sin remitente ni asunto.",
+      "turnOn": "Recibir con la aplicación cerrada",
+      "devices": "Dispositivos",
+      "thisDevice": "Este dispositivo",
+      "unnamed": "Sin nombre",
+      "remove": "Quitar",
+      "removeNamed": "Quitar el dispositivo {{name}}",
+      "failed": "No ha funcionado. Inténtelo de nuevo."
+    }
   }
 }

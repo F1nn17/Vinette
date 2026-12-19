@@ -1280,6 +1280,17 @@
     "unsupported": "Dieser Browser kann keine Benachrichtigungen anzeigen.",
     "denied": "Der Browser hat Benachrichtigungen für diese Seite blockiert. Erlauben Sie sie in den Seiteneinstellungen des Browsers und kehren Sie hierher zurück.",
     "new_one": "Neue Nachricht",
-    "new_other": "Neue Nachrichten: {{count}}"
+    "new_other": "Neue Nachrichten: {{count}}",
+    "push": {
+      "title": "Wenn die App geschlossen ist",
+      "hint": "Eine Benachrichtigung über neue Post kommt auch bei geschlossenem Tab, aber nur, bis Sie sich abmelden oder die Sitzung abläuft. Sie lautet nur „Neue Nachricht“: ohne Absender und Betreff.",
+      "turnOn": "Auch bei geschlossener App erhalten",
+      "devices": "Geräte",
+      "thisDevice": "Dieses Gerät",
+      "unnamed": "Ohne Namen",
+      "remove": "Entfernen",
+      "removeNamed": "Entfernen: Gerät {{name}}",
+      "failed": "Das hat nicht geklappt. Bitte versuchen Sie es noch einmal."
+    }
   }
 }

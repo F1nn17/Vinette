@@ -77,6 +77,12 @@ public static class ErrorCodes
 
     /// <summary>409: too many postponed messages and reminders are kept (<c>UserSettings.MaxSnoozes</c>).</summary>
     public const string TooManySnoozed = "too_many_snoozed";
+    /// <summary>404: Web Push is not switched on (<c>Push:Enabled</c>).</summary>
+    public const string PushDisabled = "push_disabled";
+    /// <summary>400: the subscription of a browser is not valid (not https of a push service, wrong keys).</summary>
+    public const string PushSubscriptionInvalid = "push_subscription_invalid";
+    /// <summary>409: the mailbox has as many devices subscribed as <c>Push:MaxSubscriptionsPerMailbox</c> allows.</summary>
+    public const string TooManyPushDevices = "too_many_push_devices";
     public const string PayloadTooLarge = "payload_too_large";
     public const string AttachmentTooLarge = "attachment_too_large";
     public const string AttachmentsTooLarge = "attachments_too_large";
