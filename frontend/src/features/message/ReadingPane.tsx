@@ -1,5 +1,5 @@
 import { ImageOff, MailOpen } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MessageLabelsMenu } from '@/features/labels';
 import { useSettings } from '@/features/settings';
@@ -19,7 +19,6 @@ import { useSetFlags } from './flags';
 import { HeadersDialog } from './HeadersDialog';
 import { ImageTrust } from './ImageTrust';
 import { PrintView } from './PrintView';
-import { InvitationCard } from './InvitationCard';
 import { UnsubscribeNotice } from './UnsubscribeNotice';
 import { useSenderLists } from '@/features/filters';
 import { LazySnoozeDialog } from '@/features/snooze';
@@ -31,6 +30,11 @@ import { ReaderActionBar, type ComposeFrom, type ReaderAction } from './ReaderAc
 import { SenderCheckBadge } from './SenderCheckBadge';
 import { useDocumentTitle } from '@/shared/lib/document-title';
 import { useResolvedTheme } from '@/shared/theme';
+
+// The meeting card is rare and brings its own code: loaded only for a message that has an invitation.
+const InvitationCard = lazy(() =>
+  import('./InvitationCard').then((m) => ({ default: m.InvitationCard })),
+);
 
 export interface ReadingPaneProps {
   /** The open message; none shows a hint. */
@@ -197,7 +201,11 @@ function Header({ message, address, imagesAsked, imagesLoading, onShowImages }: 
 
       <ReceiptRequest message={message} />
 
-      <InvitationCard message={message} />
+      {message.invitation && (
+        <Suspense fallback={null}>
+          <InvitationCard message={message} />
+        </Suspense>
+      )}
 
       <UnsubscribeNotice message={message} />
 
