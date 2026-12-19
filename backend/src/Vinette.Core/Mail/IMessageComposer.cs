@@ -56,7 +56,8 @@ public sealed record UnsubscribeRequest(MailAddressInfo From, UnsubscribeMail To
 /// <param name="Subject">The subject ("Accepted: Kick-off").</param>
 /// <param name="Text">A line of plain text for people whose mail program does not read invitations.</param>
 /// <param name="Calendar">The iCalendar text of the answer (<c>METHOD:REPLY</c>).</param>
-public sealed record InvitationReply(MailAddressInfo From, MailAddressInfo To, string Subject, string Text, string Calendar);
+/// <param name="Method">The iTIP method of the calendar part: <c>REPLY</c> (the default), or <c>REQUEST</c> and <c>CANCEL</c> when an organizer writes to the people invited (VIN-266).</param>
+public sealed record InvitationReply(MailAddressInfo From, MailAddressInfo To, string Subject, string Text, string Calendar, string Method = "REPLY");
 
 /// <summary>A message built into a mail, ready to be sent or kept as a draft.</summary>
 /// <param name="Raw">The whole mail as it goes on the wire (RFC 5322, seven-bit safe).</param>

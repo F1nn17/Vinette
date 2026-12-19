@@ -2,9 +2,11 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { describeApiError } from '@/shared/api/describe-error';
 import { Confirm } from '@/features/mailbox/Confirm';
+import { useToast } from '@/shared/toast';
 import { Button, Checkbox, Chip, Dialog, Select, TextArea, TextField } from '@/shared/ui';
 import {
   useCalendarEvent,
+  useCalendars,
   useDeleteEvent,
   useSaveEvent,
   type CalendarEvent,
@@ -14,6 +16,8 @@ import {
   bodyOf,
   emptyForm,
   formOf,
+  MAX_GUESTS,
+  parseGuests,
   problemOf,
   REMINDER_PRESETS,
   REPEATS,
@@ -104,14 +108,18 @@ function EventFormBody({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
+  const toast = useToast();
   const save = useSaveEvent();
   const remove = useDeleteEvent();
+  const calendars = useCalendars().data ?? [];
   const [form, setForm] = useState<EventForm>(() =>
     view ? formOf(view) : event ? formOf(event) : emptyForm(start, allDay),
   );
   // How far a change or a deletion reaches; a series opened at one of its times starts with that one time.
   const [scope, setScope] = useState<Scope>(view ? 'this' : 'all');
   const [asking, setAsking] = useState(false);
+  // The question about telling the guests, for a save or for a deletion.
+  const [tell, setTell] = useState<'save' | 'delete' | null>(null);
   const [tried, setTried] = useState(false);
 
   const problem = problemOf(form);
@@ -126,19 +134,48 @@ function EventFormBody({
     set(datesOf(formOf(next === 'all' ? event : view)));
   };
 
-  const submit = () => {
-    setTried(true);
+  // Who is invited is the whole event's, and the organizer's to change.
+  const canInvite = scope === 'all' && (event ? event.canInvite !== false : true);
+  const hadGuests = (event?.guests?.length ?? 0) > 0;
+
+  const doSave = (notify: boolean) => {
     const body = bodyOf(
       form,
       event?.eTag ?? null,
       view && occurrence ? { scope, occurrence } : undefined,
+      { send: canInvite, notify, newEvent: event === null },
     );
     if (!body) return;
-    save.mutate({ id: event?.id ?? null, body }, { onSuccess: onClose });
+    save.mutate(
+      { id: event?.id ?? null, body },
+      {
+        onSuccess: (saved) => {
+          if (saved.invitesSent || saved.invitesFailed) {
+            toast.show({
+              message: saved.invitesFailed
+                ? t('calendar.event.invitesFailed', {
+                    sent: saved.invitesSent ?? 0,
+                    failed: saved.invitesFailed,
+                  })
+                : t('calendar.event.invitesSent', { count: saved.invitesSent ?? 0 }),
+            });
+          }
+          onClose();
+        },
+      },
+    );
+  };
+
+  const submit = () => {
+    setTried(true);
+    if (problemOf(form) !== null) return;
+    // Guests are told by mail only when the user says so.
+    if (canInvite && (parseGuests(form.guests).length > 0 || hadGuests)) setTell('save');
+    else doSave(false);
   };
 
   const problemText = (kinds: string[]) =>
-    tried || problem === 'order'
+    tried || problem === 'order' || problem === 'guests'
       ? problem && kinds.includes(problem)
         ? t(`calendar.event.problem${problem[0]!.toUpperCase()}${problem.slice(1)}`)
         : undefined
@@ -176,6 +213,8 @@ function EventFormBody({
     following: t('calendar.event.scopeFollowing'),
     all: t('calendar.event.scopeAll'),
   };
+  const guestResponse = (response: string) =>
+    t(`calendar.event.guestResponse.${response === 'none' ? 'none' : response}`);
   const deleteText =
     scope === 'this'
       ? t('calendar.event.confirmThis', { title: event?.title })
@@ -262,6 +301,45 @@ function EventFormBody({
         maxLength={500}
         onChange={(e) => set({ location: e.target.value })}
       />
+      {event === null && calendars.length > 1 && (
+        <Select
+          label={t('calendar.event.calendar')}
+          value={form.calendar || calendars[0]!.id}
+          onChange={(e) => set({ calendar: e.target.value })}
+        >
+          {calendars.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </Select>
+      )}
+      {canInvite ? (
+        <TextField
+          label={t('calendar.event.guests')}
+          hint={t('calendar.event.guestsHint', { max: MAX_GUESTS })}
+          value={form.guests}
+          autoComplete="off"
+          error={problemText(['guests'])}
+          onChange={(e) => set({ guests: e.target.value })}
+        />
+      ) : (
+        (event?.guests?.length ?? 0) > 0 && (
+          <p className="text-secondary text-muted">{t('calendar.event.guestsReadOnly')}</p>
+        )
+      )}
+      {hadGuests && (
+        <ul
+          aria-label={t('calendar.event.guestAnswers')}
+          className="-mt-2 text-secondary text-text-2"
+        >
+          {event!.guests!.map((g) => (
+            <li key={g.address} className="min-w-0 truncate">
+              {g.name || g.address}: {guestResponse(g.response)}
+            </li>
+          ))}
+        </ul>
+      )}
       <TextArea
         label={t('calendar.event.description')}
         rows={4}
@@ -304,7 +382,11 @@ function EventFormBody({
       )}
       <div className="flex flex-wrap items-center gap-2">
         {event && (
-          <Button variant="ghost" disabled={busy} onClick={() => setAsking(true)}>
+          <Button
+            variant="ghost"
+            disabled={busy}
+            onClick={() => (canInvite && hadGuests && !view ? setTell('delete') : setAsking(true))}
+          >
             {t('calendar.event.delete')}
           </Button>
         )}
@@ -316,6 +398,40 @@ function EventFormBody({
           {t('calendar.event.save')}
         </Button>
       </div>
+      {tell === 'save' && (
+        <GuestsAsk
+          title={t('calendar.event.askSaveTitle')}
+          text={t('calendar.event.askSaveText')}
+          send={t('calendar.event.askSend')}
+          skip={t('calendar.event.askSkip')}
+          onClose={() => setTell(null)}
+          onSend={() => {
+            setTell(null);
+            doSave(true);
+          }}
+          onSkip={() => {
+            setTell(null);
+            doSave(false);
+          }}
+        />
+      )}
+      {tell === 'delete' && event && (
+        <GuestsAsk
+          title={t('calendar.event.askDeleteTitle')}
+          text={t('calendar.event.askDeleteText', { title: event.title })}
+          send={t('calendar.event.askDeleteSend')}
+          skip={t('calendar.event.askDeleteSkip')}
+          onClose={() => setTell(null)}
+          onSend={() => {
+            setTell(null);
+            remove.mutate({ id: event.id, etag: event.eTag, notify: true }, { onSuccess: onClose });
+          }}
+          onSkip={() => {
+            setTell(null);
+            remove.mutate({ id: event.id, etag: event.eTag }, { onSuccess: onClose });
+          }}
+        />
+      )}
       {asking && event && (
         <Confirm
           title={t('calendar.event.confirmTitle')}
@@ -332,5 +448,37 @@ function EventFormBody({
         />
       )}
     </form>
+  );
+}
+
+/** The question about the guests: tell them by mail, or leave them be. Closing it goes back to the window of the event, nothing is done. */
+function GuestsAsk({
+  title,
+  text,
+  send,
+  skip,
+  onSend,
+  onSkip,
+  onClose,
+}: {
+  title: string;
+  text: string;
+  send: string;
+  skip: string;
+  onSend: () => void;
+  onSkip: () => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Dialog open onClose={onClose} title={title} closeLabel={t('common.close')}>
+      <p className="text-base text-text-2">{text}</p>
+      <div className="mt-5 flex flex-wrap justify-end gap-2">
+        <Button variant="secondary" onClick={onSkip}>
+          {skip}
+        </Button>
+        <Button onClick={onSend}>{send}</Button>
+      </div>
+    </Dialog>
   );
 }

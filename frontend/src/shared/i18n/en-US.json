@@ -621,7 +621,8 @@
     "transfer_busy": "Another import or export of your mail is still running. Wait for it to finish and try again.",
     "app_tokens_disabled": "Keys for scripts and programs are switched off here.",
     "webhooks_disabled": "Announcing new mail to a web address is switched off here.",
-    "webhook_address_refused": "This web address cannot be used. It must be a secure address of a public site, not one inside a private network."
+    "webhook_address_refused": "This web address cannot be used. It must be a secure address of a public site, not one inside a private network.",
+    "calendar_not_organizer": "Only the organizer of the meeting can change the guest list."
   },
   "folders": {
     "inbox": "Inbox",
@@ -827,8 +828,11 @@
         "add": "Added to the calendar",
         "remove": "The meeting was removed from the calendar",
         "calendarFailed": "Answer sent, but the calendar did not take it. Try again later.",
-        "noCopy": "Answer sent, but a copy could not be kept in “Sent”."
-      }
+        "noCopy": "Answer sent, but a copy could not be kept in “Sent”.",
+        "apply": "The answer is in the calendar",
+        "applyNone": "The answer was not taken in: the meeting is not in the calendar, or it is not yours"
+      },
+      "apply": "Take the answer into the calendar"
     },
     "pgp": {
       "encrypted": "This message is encrypted",
@@ -1279,8 +1283,35 @@
       },
       "confirmThis": "This event of the series “{{title}}” will be removed from the calendar; the others stay.",
       "confirmFollowing": "In the series “{{title}}”, this and all following events will be deleted. Past ones stay.",
-      "confirmAll": "The whole series “{{title}}” will be deleted from the calendar. It cannot be brought back."
-    }
+      "confirmAll": "The whole series “{{title}}” will be deleted from the calendar. It cannot be brought back.",
+      "calendar": "Calendar",
+      "guests": "Guests",
+      "guestsHint": "Email addresses separated by commas, at most {{max}}.",
+      "guestsReadOnly": "Someone else organizes this meeting: its guest list cannot be changed here.",
+      "guestAnswers": "Answers of the guests",
+      "guestResponse": {
+        "none": "has not answered yet",
+        "accepted": "accepted",
+        "tentative": "may come",
+        "declined": "declined"
+      },
+      "problemGuests": "Guests are email addresses separated by commas, at most 20.",
+      "askSaveTitle": "Send the invitations?",
+      "askSaveText": "The guests will get a message: an invitation, a change of the meeting, or a cancellation if you took someone off the list. You can also save the event without sending anything.",
+      "askSend": "Send",
+      "askSkip": "Don't send",
+      "askDeleteTitle": "Tell the guests it is canceled?",
+      "askDeleteText": "\"{{title}}\" will be removed from the calendar. The guests can get a message that the meeting is canceled.",
+      "askDeleteSend": "Delete and tell them",
+      "askDeleteSkip": "Delete without a message",
+      "invitesSent": "Invitations sent: {{count}}",
+      "invitesFailed": "Messages sent: {{sent}}, could not send: {{failed}}. The event is saved."
+    },
+    "calendars": "Calendars",
+    "allOff": "All calendars are off. Turn on at least one.",
+    "gridHint": "Arrow keys move between days, Page Up and Page Down between months, Enter opens the week.",
+    "weekHint": "Arrow keys move between days, Page Up and Page Down between weeks, Enter selects the day.",
+    "selectDay": "Select day: {{date}}"
   },
   "accounts": {
     "primary": "main",

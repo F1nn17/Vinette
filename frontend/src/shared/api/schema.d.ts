@@ -1044,6 +1044,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/calendar/calendars": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ListCalendars"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/calendar/events": {
         parameters: {
             query?: never;
@@ -1471,6 +1487,9 @@ export interface components {
             reminderMinutes?: null | number | string;
             scope?: null | string;
             occurrence?: null | string;
+            attendees?: null | string[];
+            calendar?: null | string;
+            notify?: null | boolean;
         };
         CalendarEventDto: {
             id: string;
@@ -1491,6 +1510,25 @@ export interface components {
             /** @default false */
             reminderCustom: boolean;
             occurrence?: null | string;
+            /** @default  */
+            calendar: string;
+            guests?: null | components["schemas"]["CalendarGuestDto"][];
+            /** @default true */
+            canInvite: boolean;
+            /** Format: int32 */
+            invitesSent?: null | number | string;
+            /** Format: int32 */
+            invitesFailed?: null | number | string;
+        };
+        CalendarGuestDto: {
+            address: string;
+            name: string;
+            response: string;
+        };
+        CalendarInfoDto: {
+            id: string;
+            name: string;
+            color: string;
         };
         CalendarItemDto: {
             id: string;
@@ -1505,6 +1543,11 @@ export interface components {
             occurrence?: null | string;
             /** Format: int32 */
             reminderMinutes?: null | number | string;
+            /** @default  */
+            calendar: string;
+        };
+        CalendarListResponse: {
+            items: components["schemas"]["CalendarInfoDto"][];
         };
         CalendarRangeResponse: {
             items: components["schemas"]["CalendarItemDto"][];
@@ -6430,12 +6473,51 @@ export interface operations {
             };
         };
     };
+    ListCalendars: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarListResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     ListCalendarEvents: {
         parameters: {
             query?: {
                 from?: string;
                 to?: string;
                 timeZone?: string;
+                calendars?: string;
             };
             header?: never;
             path?: never;
@@ -6653,6 +6735,7 @@ export interface operations {
                 scope?: string;
                 occurrence?: string;
                 timeZone?: string;
+                notify?: boolean;
             };
             header?: never;
             path: {

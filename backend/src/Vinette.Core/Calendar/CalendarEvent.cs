@@ -100,7 +100,9 @@ public sealed record CalendarOccurrence(CalendarEvent Event, DateTimeOffset Star
 /// <param name="TimeZone">The time zone of the user (an IANA name), used to keep a repeating event at the same local time through the change of summer time; may be null for a single event.</param>
 /// <param name="Repeat"><c>none</c>, <c>daily</c>, <c>weekly</c>, <c>monthly</c>, <c>yearly</c>; or <c>keep</c>: leave the repeat rule of the event as it is (a change of an event with a rule Vinette does not edit).</param>
 /// <param name="ReminderMinutes">The reminder: null leaves the alarms of the event as they are (a new event gets none), <see cref="CalendarEventInput.NoReminder"/> takes the plain reminder away, 0 or more fires that many minutes before the start.</param>
-public sealed record CalendarEventInput(string Summary, string Description, string Location, DateTimeOffset Start, DateTimeOffset End, bool AllDay, string? TimeZone, string Repeat, int? ReminderMinutes = null)
+/// <param name="Attendees">The addresses of the people invited (VIN-266): null leaves the attendees of the event as they are, a list (empty takes them all away) replaces them; the user is the organizer then.</param>
+/// <param name="Calendar">For a new event: the calendar it goes into (<see cref="CalendarInfo.Id"/>); null is the first one.</param>
+public sealed record CalendarEventInput(string Summary, string Description, string Location, DateTimeOffset Start, DateTimeOffset End, bool AllDay, string? TimeZone, string Repeat, int? ReminderMinutes = null, IReadOnlyList<string>? Attendees = null, string? Calendar = null)
 {
     public const int MaxSummary = 500;
 
@@ -113,6 +115,9 @@ public sealed record CalendarEventInput(string Summary, string Description, stri
 
     /// <summary>The longest lead of a reminder: four weeks, in minutes.</summary>
     public const int MaxReminderMinutes = 40_320;
+
+    /// <summary>The most people one event can invite from here (the list is also what a mail is sent for, so it is kept small).</summary>
+    public const int MaxGuests = 20;
 
     public static readonly IReadOnlyList<string> Repeats = ["none", "daily", "weekly", "monthly", "yearly", "keep"];
 
@@ -143,6 +148,14 @@ public sealed record CalendarEventInput(string Summary, string Description, stri
         {
             problem = $"The reminder must be {NoReminder} (none) or 0 to {MaxReminderMinutes} minutes before the start.";
         }
+        else if (Attendees is { } guests && !GuestsAreValid(guests))
+        {
+            problem = $"The guests must be at most {MaxGuests} different mail addresses.";
+        }
+        else if (Calendar is { } calendar && (calendar.Length is 0 or > 200 || calendar.Any(char.IsControl)))
+        {
+            problem = "The calendar is not a calendar.";
+        }
         else if (TimeZone is not null && ICalCodec.FindZone(TimeZone) is null)
         {
             problem = "The time zone is not known.";
@@ -155,4 +168,19 @@ public sealed record CalendarEventInput(string Summary, string Description, stri
 
         return false;
     }
+
+    /// <summary>The address as written for a guest: trimmed, plain (<c>name@host</c>, no spaces, quotes or line breaks), at most 254 characters.</summary>
+    public static bool IsGuestAddress(string address) =>
+        address.Length is > 2 and <= 254 && address.Count(c => c == '@') == 1 && address[0] != '@' && address[^1] != '@'
+        && !address.Any(c => char.IsControl(c) || char.IsWhiteSpace(c) || c is '"' or '<' or '>' or ',' or ';' or ':' or '\\' or '(' or ')' or '[' or ']')
+        && address[(address.IndexOf('@', StringComparison.Ordinal) + 1)..].Contains('.', StringComparison.Ordinal);
+
+    private static bool GuestsAreValid(IReadOnlyList<string> guests) =>
+        guests.Count <= MaxGuests && guests.All(IsGuestAddress) && guests.Select(g => g.ToLowerInvariant()).Distinct(StringComparer.Ordinal).Count() == guests.Count;
 }
+
+/// <summary>A calendar of the user on the calendar server (VIN-267).</summary>
+/// <param name="Id">How the calendar is addressed in the API: the name of its collection.</param>
+/// <param name="Name">The name the user gave it (the collection's name if it has none).</param>
+/// <param name="Color">The colour the server keeps for it (<c>#RRGGBB</c>), or empty.</param>
+public sealed record CalendarInfo(string Id, string Name, string Color);

@@ -7,11 +7,13 @@ import { describeApiError } from '@/shared/api/describe-error';
 import { cn } from '@/shared/lib/cn';
 import { Button, Chip, IconButton } from '@/shared/ui';
 import { useLayout } from '@/features/mailbox';
-import { useCalendarRange } from './api';
+import { useCalendarRange, useCalendars } from './api';
 import { AgendaView } from './AgendaView';
+import { CalendarLooksProvider, looksOf, lookOfIndex } from './calendar-colors';
 import { dateKey, parseDateKey, rangeOf, shift, startOfDay, type CalendarView } from './dates';
 import { EventDialog } from './EventDialog';
 import { periodTitle } from './format';
+import { readHiddenCalendars, writeHiddenCalendars } from './hidden-calendars';
 import { MonthView } from './MonthView';
 import { toOccurrences, type Occurrence } from './occurrences';
 import { WeekView } from './WeekView';
@@ -35,7 +37,25 @@ export function CalendarScreen() {
   const view: CalendarView = params.get('view') === 'month' ? 'month' : 'week';
   const date = parseDateKey(params.get('date')) ?? startOfDay(now);
   const range = rangeOf(view, date);
-  const query = useCalendarRange(range.from, range.to);
+  const calendarList = useCalendars();
+  const calendars = useMemo(() => calendarList.data ?? [], [calendarList.data]);
+  const [hidden, setHidden] = useState<string[]>(readHiddenCalendars);
+  // Several calendars: the user can turn some off; the server is asked for the ones that are on (all of them if none was turned off).
+  const shown = calendars.filter((c) => !hidden.includes(c.id)).map((c) => c.id);
+  const named = calendars.length > 1 && hidden.length > 0 ? shown : null;
+  // When some calendars were turned off earlier, the list that says which are left must come first, or the first answer would show them.
+  const query = useCalendarRange(
+    range.from,
+    range.to,
+    named,
+    hidden.length === 0 || calendarList.isFetched,
+  );
+  const looks = useMemo(() => looksOf(calendars.map((c) => c.id)), [calendars]);
+  const toggle = (id: string) => {
+    const next = hidden.includes(id) ? hidden.filter((h) => h !== id) : [...hidden, id];
+    setHidden(next);
+    writeHiddenCalendars(next);
+  };
   const [open, setOpen] = useState<Open | null>(null);
 
   const occurrences = useMemo(() => toOccurrences(query.data?.items ?? []), [query.data]);
@@ -87,6 +107,7 @@ export function CalendarScreen() {
   const previous = view === 'week' ? t('calendar.previousWeek') : t('calendar.previousMonth');
   const next = view === 'week' ? t('calendar.nextWeek') : t('calendar.nextMonth');
   const empty = query.isSuccess && query.data.items.length === 0;
+  const allOff = named !== null && named.length === 0;
 
   return (
     <section
@@ -130,6 +151,28 @@ export function CalendarScreen() {
         </Button>
       </div>
 
+      {calendars.length > 1 && (
+        <div
+          role="group"
+          aria-label={t('calendar.calendars')}
+          className="flex flex-wrap items-center gap-1.5 border-b border-subtle px-3 py-2"
+        >
+          {calendars.map((c, index) => (
+            <Chip key={c.id} pressed={!hidden.includes(c.id)} onClick={() => toggle(c.id)}>
+              <span
+                aria-hidden
+                className={cn('mr-1.5 size-2.5 rounded-pill', lookOfIndex(index).dot)}
+              />
+              {c.name}
+            </Chip>
+          ))}
+        </div>
+      )}
+      {allOff && (
+        <p role="status" className="px-4 py-2 text-secondary text-muted">
+          {t('calendar.allOff')}
+        </p>
+      )}
       {query.isError && (
         <div
           role="alert"
@@ -141,7 +184,7 @@ export function CalendarScreen() {
           </Button>
         </div>
       )}
-      {query.isPending && (
+      {query.isPending && !allOff && (
         <p role="status" className="px-4 py-3 text-secondary text-muted">
           {t('calendar.loading')}
         </p>
@@ -151,28 +194,35 @@ export function CalendarScreen() {
         <p className="px-4 py-2 text-secondary text-warning">{t('calendar.truncated')}</p>
       )}
 
-      <div className={cn('flex min-h-0 flex-1 flex-col', query.isPlaceholderData && 'opacity-60')}>
-        {view === 'month' ? (
-          <MonthView
-            date={date}
-            now={now}
-            occurrences={occurrences}
-            compact={mobile}
-            onOpen={edit}
-            onOpenDay={(day) => go('week', day)}
-          />
-        ) : mobile ? (
-          <AgendaView date={date} now={now} occurrences={occurrences} onOpen={edit} />
-        ) : (
-          <WeekView
-            date={date}
-            now={now}
-            occurrences={occurrences}
-            onOpen={edit}
-            onCreate={(start) => setOpen({ id: null, start })}
-          />
-        )}
-      </div>
+      <CalendarLooksProvider value={looks}>
+        <div
+          className={cn('flex min-h-0 flex-1 flex-col', query.isPlaceholderData && 'opacity-60')}
+        >
+          {view === 'month' ? (
+            <MonthView
+              date={date}
+              now={now}
+              occurrences={occurrences}
+              compact={mobile}
+              onOpen={edit}
+              onOpenDay={(day) => go('week', day)}
+              onMove={(day) => go('month', day)}
+            />
+          ) : mobile ? (
+            <AgendaView date={date} now={now} occurrences={occurrences} onOpen={edit} />
+          ) : (
+            <WeekView
+              date={date}
+              now={now}
+              occurrences={occurrences}
+              onOpen={edit}
+              onCreate={(start) => setOpen({ id: null, start })}
+              onSelectDay={(day) => go('week', day)}
+              onMove={(day) => go('week', day)}
+            />
+          )}
+        </div>
+      </CalendarLooksProvider>
 
       {open && (
         <EventDialog

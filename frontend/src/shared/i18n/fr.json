@@ -629,7 +629,8 @@
     "transfer_busy": "Un autre import ou export de vos messages est encore en cours. Attendez qu’il se termine et réessayez.",
     "app_tokens_disabled": "Les clés d’accès pour scripts et programmes sont désactivées ici.",
     "webhooks_disabled": "L’annonce des nouveaux messages à une adresse web est désactivée ici.",
-    "webhook_address_refused": "Cette adresse web ne peut pas être utilisée. Elle doit être une adresse sécurisée d’un site public, et non une adresse d’un réseau privé."
+    "webhook_address_refused": "Cette adresse web ne peut pas être utilisée. Elle doit être une adresse sécurisée d’un site public, et non une adresse d’un réseau privé.",
+    "calendar_not_organizer": "Seul l’organisateur de la réunion peut modifier la liste des participants."
   },
   "folders": {
     "inbox": "Boîte de réception",
@@ -838,8 +839,11 @@
         "add": "Ajoutée au calendrier",
         "remove": "La réunion a été retirée du calendrier",
         "calendarFailed": "Réponse envoyée, mais le calendrier ne l’a pas prise en compte. Réessayez plus tard.",
-        "noCopy": "Réponse envoyée, mais une copie n’a pas pu être conservée dans « Envoyés »."
-      }
+        "noCopy": "Réponse envoyée, mais une copie n’a pas pu être conservée dans « Envoyés ».",
+        "apply": "La réponse est dans l’agenda",
+        "applyNone": "La réponse n’a pas été reportée : la réunion n’est pas dans l’agenda ou n’est pas la vôtre"
+      },
+      "apply": "Reporter la réponse dans l’agenda"
     },
     "pgp": {
       "encrypted": "Ce message est chiffré",
@@ -1297,8 +1301,35 @@
       },
       "confirmThis": "Cet événement de la série « {{title}} » sera retiré du calendrier ; les autres restent.",
       "confirmFollowing": "Dans la série « {{title}} », cet événement et tous les suivants seront supprimés. Les passés restent.",
-      "confirmAll": "Toute la série « {{title}} » sera supprimée du calendrier. Impossible de la récupérer."
-    }
+      "confirmAll": "Toute la série « {{title}} » sera supprimée du calendrier. Impossible de la récupérer.",
+      "calendar": "Agenda",
+      "guests": "Participants",
+      "guestsHint": "Adresses e-mail séparées par des virgules, {{max}} au plus.",
+      "guestsReadOnly": "Cette réunion est organisée par quelqu’un d’autre : la liste des participants ne peut pas être modifiée ici.",
+      "guestAnswers": "Réponses des participants",
+      "guestResponse": {
+        "none": "n’a pas encore répondu",
+        "accepted": "a accepté",
+        "tentative": "viendra peut-être",
+        "declined": "a refusé"
+      },
+      "problemGuests": "Les participants sont des adresses e-mail séparées par des virgules, 20 au plus.",
+      "askSaveTitle": "Envoyer les invitations ?",
+      "askSaveText": "Les participants recevront un message : une invitation, un changement de la réunion ou une annulation si vous avez retiré quelqu’un de la liste. Vous pouvez aussi enregistrer l’événement sans rien envoyer.",
+      "askSend": "Envoyer",
+      "askSkip": "Ne pas envoyer",
+      "askDeleteTitle": "Prévenir les participants de l’annulation ?",
+      "askDeleteText": "« {{title}} » sera supprimé de l’agenda. Les participants peuvent recevoir un message d’annulation de la réunion.",
+      "askDeleteSend": "Supprimer et prévenir",
+      "askDeleteSkip": "Supprimer sans message",
+      "invitesSent": "Invitations envoyées : {{count}}",
+      "invitesFailed": "Messages envoyés : {{sent}}, non envoyés : {{failed}}. L’événement est enregistré."
+    },
+    "calendars": "Agendas",
+    "allOff": "Tous les agendas sont désactivés. Activez-en au moins un.",
+    "gridHint": "Les flèches passent d’un jour à l’autre, Page précédente et Page suivante d’un mois à l’autre, Entrée ouvre la semaine.",
+    "weekHint": "Les flèches passent d’un jour à l’autre, Page précédente et Page suivante d’une semaine à l’autre, Entrée choisit le jour.",
+    "selectDay": "Choisir le jour : {{date}}"
   },
   "accounts": {
     "primary": "principale",
