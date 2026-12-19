@@ -40,6 +40,10 @@ public static class ConfigurationExtensions
         AddValidated<IdentityOptions>(services, configuration, IdentityOptions.SectionName);
         AddValidated<ContactsOptions>(services, configuration, ContactsOptions.SectionName);
         AddValidated<CalendarOptions>(services, configuration, CalendarOptions.SectionName);
+        AddValidated<PushOptions>(services, configuration, PushOptions.SectionName);
+        services.AddSingleton<Vinette.Api.Push.IPushSender, Vinette.Api.Push.PushSender>();
+        services.AddSingleton<Vinette.Api.Push.PushWatchService>();
+        _ = services.AddHostedService(sp => sp.GetRequiredService<Vinette.Api.Push.PushWatchService>());
         AddValidated<SharedMailboxesOptions>(services, configuration, SharedMailboxesOptions.SectionName);
         AddValidated<AccountsOptions>(services, configuration, AccountsOptions.SectionName);
         services.AddSingleton<AccountServerCatalog>();

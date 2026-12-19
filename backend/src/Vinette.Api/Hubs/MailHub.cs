@@ -47,7 +47,8 @@ public sealed partial class MailHubConnections(
     SessionService sessions,
     ILogger<MailHubConnections> logger,
     TimeSpan? sessionCheckInterval = null,
-    OidcSessionRefresher? refresher = null)
+    OidcSessionRefresher? refresher = null,
+    Vinette.Api.Push.PushWatchService? push = null)
 {
     private readonly TimeSpan checkEvery = sessionCheckInterval ?? TimeSpan.FromSeconds(30);
     private readonly ConcurrentDictionary<string, Entry> open = new(StringComparer.Ordinal);
@@ -84,6 +85,11 @@ public sealed partial class MailHubConnections(
         var entry = new Entry(subscription, stop);
         open[connectionId] = entry;
         _ = Task.Run(() => KeepWhileSessionLivesAsync(context, sessionId, stop.Token));
+        if (push is not null)
+        {
+            // The app is open, so this is the moment to follow the mailbox for push, if a device of it is subscribed (VIN-250).
+            _ = Task.Run(() => EnsurePushAsync(push, address, sessionId, stop.Token));
+        }
     }
 
     public void Close(string connectionId)
@@ -113,6 +119,18 @@ public sealed partial class MailHubConnections(
         catch (OperationCanceledException)
         {
             // the connection closed by itself
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            SessionCheckFailed(logger, exception);
+        }
+    }
+
+    private async Task EnsurePushAsync(Vinette.Api.Push.PushWatchService push, string address, string sessionId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await push.EnsureAsync(address, sessionId, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
