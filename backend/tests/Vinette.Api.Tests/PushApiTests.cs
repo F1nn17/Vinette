@@ -109,7 +109,7 @@ public sealed class PushApiTests : IDisposable
         return (response.StatusCode, text.Length == 0 ? default : JsonElement.Parse(text));
     }
 
-    private static object Device(string host = "push.example.net", string path = "a", string label = "Firefox") 
+    private static object Device(string host = "push.example.net", string path = "a", string label = "Firefox")
     {
         using var browser = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
         var p = browser.ExportParameters(false);
