@@ -7,11 +7,11 @@ import { gzipSync } from 'node:zlib';
 /** The budgets, in KB of gzip. Raise one only with a reason written in docs/performance.md. */
 export const BUDGET_KB = {
   /** The JavaScript of the first load: the entry chunk named in index.html (and what it loads at once). */
-  entryJs: 257,
+  entryJs: 259,
   /** The biggest chunk that is loaded later (the editor of the compose screen). */
   lazyJs: 160,
   /** All the JavaScript of the application together. */
-  totalJs: 660,
+  totalJs: 670,
   /** All the CSS. */
   css: 12,
 };

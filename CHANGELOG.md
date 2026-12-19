@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Calendar guests: the event window has a "Guests" field (up to 20 addresses). When you save, Vinette asks "Send invitations?" and mails each guest a meeting invitation (`text/calendar`, with a copy in "Sent"); changing the event sends an update, and removing a guest or deleting the event sends a cancellation if you agree. Only the organizer changes the list; each guest's answer is shown in the window. A guest's reply message has "Apply the answer to the calendar" ([ADR-0026](docs/adr/0026-calendar-caldav.md)).
+- Calendar: several calendars of one CalDAV account are listed in the calendar panel with a color and an on/off switch, and a new event goes to the calendar you choose.
+- Calendar: the week and month grids can be used from the keyboard — arrows move between days, Home and End to the start and end of the week, Page Up and Page Down to the previous or next month (week).
+- Encrypting a message: next to "no public key for …" there is a "Find a key for …" button. Vinette looks the key up on the recipient's own domain (Web Key Directory) and shows its fingerprint; the key is kept only after you press "Add the key". The lookup is limited per mailbox and can be turned off with `Pgp:Wkd:Enabled=false` ([ADR-0027](docs/adr/0027-pgp-and-smime.md)); no address or key is logged.
 - Calendar: for an event that repeats, changing or deleting asks how far it reaches — only this one, this and the following, or the whole series. One day of a series can be moved or renamed, or left out, without touching the others; "this and the following" ends the old series and starts a new one. Needs no setting.
 - Calendar reminders: an event can remind you a set time before it starts (at the start, 5, 10, 15, 30 minutes, 1, 2 hours, 1, 2 days, 1 week). The reminder comes as a system notification while Vinette is open and notifications are on (Settings → Notifications); a closed Vinette shows none. Other alarms an event already has (from a phone, say) are left as they are.
 - Two Englishes in Settings → Language: English (US) and English (UK, British spelling). The old "English" choice is read as English (US); a browser set to British, Australian, Irish… English starts in English (UK).
@@ -52,6 +56,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the dark theme a message is shown dark too (the page of the message is inverted, pictures stay as they are). Where a message becomes hard to read, "Show as it is" above it returns the light page for that message.
 
 ### Fixed
+- Contacts and calendar: a change saved right after another no longer fails with "address book is unavailable" when the server (for example Radicale) closes the connection after each answer.
 - Folders that other mailboxes shared with you (`SharedMailboxes:Enabled`) now show in the sidebar and open: they were hidden (they can never be "subscribed"), listed a second time as your own, and could not be opened on a mail server whose folder separator is a slash. For the same reason any folder with a slash in its name (`Work/Reports`) could not be opened, emptied, renamed, exported or imported through the API on such a server.
 - Calendar events written in a named time zone (such as Europe/Moscow) are no longer read as UTC in the Docker image: it had no time zone data. On a bare-metal host the `tzdata` package is needed; with the calendar on, Vinette warns at start when it is missing.
 - In a shared folder that you may only read, the buttons that would change a message (archive, spam, delete, flag, labels, mark as unread, postpone) and their keyboard shortcuts are no longer offered.

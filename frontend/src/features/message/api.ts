@@ -97,7 +97,7 @@ export function useUnsubscribe(id: string) {
   });
 }
 
-export type InvitationAnswer = 'accepted' | 'declined' | 'tentative' | 'add' | 'remove';
+export type InvitationAnswer = 'accepted' | 'declined' | 'tentative' | 'add' | 'remove' | 'apply';
 
 /**
  * Answers the meeting a message speaks of (`POST /messages/{id}/invitation`): `accepted`, `declined` or `tentative` send the answer to the organizer (and put the

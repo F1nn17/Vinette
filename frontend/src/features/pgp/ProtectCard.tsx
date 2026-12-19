@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { TextField } from '@/shared/ui';
 import type { SmimeRing } from '@/features/smime/identity';
+import { FindKeys } from './FindKeys';
 import type { Keyring } from './keyring';
 import type { Protection } from './protect';
 
@@ -157,6 +158,7 @@ export function ProtectCard({
           {t('compose.pgp.missingKeys', { addresses: missing.join(', ') })}
         </p>
       )}
+      {value.encrypt && missing.length > 0 && <FindKeys ring={ring} addresses={missing} />}
       {on && !(bySmime ? smime.isUnlocked : ring.isUnlocked) && (
         <TextField
           label={t(bySmime ? 'compose.pgp.smimePassword' : 'compose.pgp.passphrase')}

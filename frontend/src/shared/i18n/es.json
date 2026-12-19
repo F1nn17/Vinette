@@ -200,6 +200,17 @@
       "inline": "Forma integrada (para programas antiguos)",
       "mimeNote": "El asunto y las direcciones no se cifran. El texto y los adjuntos sí; un mensaje firmado se firma entero, adjuntos incluidos.",
       "reattach": "Los archivos añadidos antes de abrir esta página no se pueden cifrar aquí: adjúntelos de nuevo.",
+      "wkdFind": "Buscar una clave para {{address}}",
+      "wkdFinding": "Buscando la clave…",
+      "wkdFound": "Se encontró una clave para {{address}}. Huella: {{fingerprint}}. Compárela con la huella que el destinatario le dio por otro medio, para asegurarse de que la clave es auténtica.",
+      "wkdAdd": "Añadir la clave",
+      "wkdDiscard": "No añadir",
+      "wkdAdded": "Se añadió la clave de {{address}}.",
+      "wkdNotFound": "No se encontró una clave pública para {{address}}. Pídale que se la envíe y añádala en Ajustes.",
+      "wkdMismatch": "La clave encontrada no pertenece a {{address}}, así que no se tomó.",
+      "wkdOff": "La búsqueda de claves está desactivada aquí. Añada la clave en Ajustes.",
+      "wkdTooMany": "Demasiadas búsquedas seguidas. Espere un minuto.",
+      "wkdFailed": "No se pudo encontrar una clave. Inténtelo más tarde o añádala en Ajustes.",
       "signSmime": "Firmar con el certificado",
       "signSmimeNote": "El destinatario verá que el mensaje es suyo y no ha cambiado. El texto sigue siendo legible.",
       "smimeWrongAddress": "La dirección del remitente no coincide con la del certificado, o el certificado ha caducado. Elija otra dirección o renueve el certificado.",
@@ -664,7 +675,8 @@
     "transfer_busy": "Otra importación o exportación de sus mensajes sigue en curso. Espere a que termine e inténtelo de nuevo.",
     "app_tokens_disabled": "Las claves de acceso para scripts y programas están desactivadas aquí.",
     "webhooks_disabled": "El aviso de mensajes nuevos a una dirección web está desactivado aquí.",
-    "webhook_address_refused": "No se puede usar esta dirección web. Debe ser una dirección segura de un sitio público, no una dirección dentro de una red privada."
+    "webhook_address_refused": "No se puede usar esta dirección web. Debe ser una dirección segura de un sitio público, no una dirección dentro de una red privada.",
+    "calendar_not_organizer": "Solo el organizador de la reunión puede cambiar la lista de invitados."
   },
   "folders": {
     "inbox": "Recibidos",
@@ -873,8 +885,11 @@
         "add": "Añadida al calendario",
         "remove": "La reunión se quitó del calendario",
         "calendarFailed": "Respuesta enviada, pero el calendario no la aceptó. Inténtalo más tarde.",
-        "noCopy": "Respuesta enviada, pero no se pudo guardar una copia en «Enviados»."
-      }
+        "noCopy": "Respuesta enviada, pero no se pudo guardar una copia en «Enviados».",
+        "apply": "La respuesta está en el calendario",
+        "applyNone": "La respuesta no se pasó: la reunión no está en el calendario o no es suya"
+      },
+      "apply": "Pasar la respuesta al calendario"
     },
     "pgp": {
       "encrypted": "Este mensaje está cifrado",
@@ -1342,8 +1357,35 @@
       },
       "confirmThis": "Este evento de la serie «{{title}}» se quitará del calendario; los demás se quedan.",
       "confirmFollowing": "En la serie «{{title}}» se borrarán este evento y todos los siguientes. Los pasados se quedan.",
-      "confirmAll": "Toda la serie «{{title}}» se borrará del calendario. No se podrá recuperar."
-    }
+      "confirmAll": "Toda la serie «{{title}}» se borrará del calendario. No se podrá recuperar.",
+      "calendar": "Calendario",
+      "guests": "Invitados",
+      "guestsHint": "Direcciones de correo separadas por comas, como máximo {{max}}.",
+      "guestsReadOnly": "Esta reunión la organiza otra persona: aquí no se puede cambiar la lista de invitados.",
+      "guestAnswers": "Respuestas de los invitados",
+      "guestResponse": {
+        "none": "aún no ha respondido",
+        "accepted": "ha aceptado",
+        "tentative": "quizá vaya",
+        "declined": "ha rechazado"
+      },
+      "problemGuests": "Los invitados son direcciones de correo separadas por comas, como máximo 20.",
+      "askSaveTitle": "¿Enviar las invitaciones?",
+      "askSaveText": "Los invitados recibirán un mensaje: una invitación, un cambio de la reunión o una cancelación si quitó a alguien de la lista. También puede guardar el evento sin enviar nada.",
+      "askSend": "Enviar",
+      "askSkip": "No enviar",
+      "askDeleteTitle": "¿Avisar a los invitados de la cancelación?",
+      "askDeleteText": "«{{title}}» se eliminará del calendario. Los invitados pueden recibir un mensaje de que la reunión se cancela.",
+      "askDeleteSend": "Eliminar y avisar",
+      "askDeleteSkip": "Eliminar sin mensaje",
+      "invitesSent": "Invitaciones enviadas: {{count}}",
+      "invitesFailed": "Mensajes enviados: {{sent}}, no se pudieron enviar: {{failed}}. El evento está guardado."
+    },
+    "calendars": "Calendarios",
+    "allOff": "Todos los calendarios están desactivados. Active al menos uno.",
+    "gridHint": "Las flechas pasan de un día a otro, Re Pág y Av Pág de un mes a otro, Intro abre la semana.",
+    "weekHint": "Las flechas pasan de un día a otro, Re Pág y Av Pág de una semana a otra, Intro elige el día.",
+    "selectDay": "Elegir el día: {{date}}"
   },
   "accounts": {
     "primary": "principal",

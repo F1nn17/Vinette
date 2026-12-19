@@ -66,6 +66,19 @@ export async function publicKeyInfo(armored: string): Promise<KeyInfo> {
   }
 }
 
+/** A public key as a directory published it (binary) in the armored form the keyring keeps. A private key is refused. */
+export async function armorBinaryKey(bytes: Uint8Array): Promise<string> {
+  const pgp = await openpgp();
+  try {
+    const key = await pgp.readKey({ binaryKey: bytes });
+    if (key.isPrivate()) throw new PgpError('badKey');
+    return key.armor();
+  } catch (e) {
+    if (e instanceof PgpError) throw e;
+    throw new PgpError('badKey');
+  }
+}
+
 /** The public half of an armored private key (to show the fingerprint and to hand out). */
 export async function publicFromPrivate(armoredPrivate: string): Promise<string> {
   const pgp = await openpgp();

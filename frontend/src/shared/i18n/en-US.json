@@ -200,6 +200,17 @@
       "inline": "Inline form (for old programs)",
       "mimeNote": "The subject and addresses are not encrypted. The text and the attachments are; a signed message is signed as a whole, attachments included.",
       "reattach": "Files added before this page was opened cannot be encrypted here: attach them again.",
+      "wkdFind": "Find a key for {{address}}",
+      "wkdFinding": "Looking for a key…",
+      "wkdFound": "Found a key for {{address}}. Fingerprint: {{fingerprint}}. Compare it with the fingerprint the recipient gave you another way, so you know the key is genuine.",
+      "wkdAdd": "Add the key",
+      "wkdDiscard": "Don't add",
+      "wkdAdded": "The key for {{address}} was added.",
+      "wkdNotFound": "No public key was found for {{address}}. Ask them to send it, then add it in Settings.",
+      "wkdMismatch": "The key that was found does not belong to {{address}}, so it was not taken.",
+      "wkdOff": "Looking up keys is turned off here. Add the key in Settings.",
+      "wkdTooMany": "Too many lookups in a row. Wait a minute.",
+      "wkdFailed": "Could not find a key. Try again later or add it in Settings.",
       "signSmime": "Sign with the identity",
       "signSmimeNote": "The recipient will see the message is from you and unchanged. The text stays readable.",
       "smimeWrongAddress": "The sender address does not match the one in the identity, or the identity has expired. Pick another address or renew the identity.",
@@ -656,7 +667,8 @@
     "transfer_busy": "Another import or export of your mail is still running. Wait for it to finish and try again.",
     "app_tokens_disabled": "Keys for scripts and programs are switched off here.",
     "webhooks_disabled": "Announcing new mail to a web address is switched off here.",
-    "webhook_address_refused": "This web address cannot be used. It must be a secure address of a public site, not one inside a private network."
+    "webhook_address_refused": "This web address cannot be used. It must be a secure address of a public site, not one inside a private network.",
+    "calendar_not_organizer": "Only the organizer of the meeting can change the guest list."
   },
   "folders": {
     "inbox": "Inbox",
@@ -862,8 +874,11 @@
         "add": "Added to the calendar",
         "remove": "The meeting was removed from the calendar",
         "calendarFailed": "Answer sent, but the calendar did not take it. Try again later.",
-        "noCopy": "Answer sent, but a copy could not be kept in “Sent”."
-      }
+        "noCopy": "Answer sent, but a copy could not be kept in “Sent”.",
+        "apply": "The answer is in the calendar",
+        "applyNone": "The answer was not taken in: the meeting is not in the calendar, or it is not yours"
+      },
+      "apply": "Take the answer into the calendar"
     },
     "pgp": {
       "encrypted": "This message is encrypted",
@@ -1324,8 +1339,35 @@
       },
       "confirmThis": "This event of the series “{{title}}” will be removed from the calendar; the others stay.",
       "confirmFollowing": "In the series “{{title}}”, this and all following events will be deleted. Past ones stay.",
-      "confirmAll": "The whole series “{{title}}” will be deleted from the calendar. It cannot be brought back."
-    }
+      "confirmAll": "The whole series “{{title}}” will be deleted from the calendar. It cannot be brought back.",
+      "calendar": "Calendar",
+      "guests": "Guests",
+      "guestsHint": "Email addresses separated by commas, at most {{max}}.",
+      "guestsReadOnly": "Someone else organizes this meeting: its guest list cannot be changed here.",
+      "guestAnswers": "Answers of the guests",
+      "guestResponse": {
+        "none": "has not answered yet",
+        "accepted": "accepted",
+        "tentative": "may come",
+        "declined": "declined"
+      },
+      "problemGuests": "Guests are email addresses separated by commas, at most 20.",
+      "askSaveTitle": "Send the invitations?",
+      "askSaveText": "The guests will get a message: an invitation, a change of the meeting, or a cancellation if you took someone off the list. You can also save the event without sending anything.",
+      "askSend": "Send",
+      "askSkip": "Don't send",
+      "askDeleteTitle": "Tell the guests it is canceled?",
+      "askDeleteText": "\"{{title}}\" will be removed from the calendar. The guests can get a message that the meeting is canceled.",
+      "askDeleteSend": "Delete and tell them",
+      "askDeleteSkip": "Delete without a message",
+      "invitesSent": "Invitations sent: {{count}}",
+      "invitesFailed": "Messages sent: {{sent}}, could not send: {{failed}}. The event is saved."
+    },
+    "calendars": "Calendars",
+    "allOff": "All calendars are off. Turn on at least one.",
+    "gridHint": "Arrow keys move between days, Page Up and Page Down between months, Enter opens the week.",
+    "weekHint": "Arrow keys move between days, Page Up and Page Down between weeks, Enter selects the day.",
+    "selectDay": "Select day: {{date}}"
   },
   "accounts": {
     "primary": "main",

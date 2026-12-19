@@ -35,7 +35,7 @@ public sealed class CalDavCalendarBookIntegrationTests(RadicaleFixture radicale)
         new(title, "Взять карточку,\nи снимок; ещё", "Ленина 1", At("2026-11-20T09:00:00"), At("2026-11-20T10:00:00"), false, zone, repeat);
 
     private static Task<IReadOnlyList<CalendarEntry>> Month(CalDavCalendarBook book, MailCredentials who) =>
-        book.RangeAsync(who, At("2026-11-01T00:00:00"), At("2026-12-01T00:00:00"), Utc, 500, Token);
+        book.RangeAsync(who, At("2026-11-01T00:00:00"), At("2026-12-01T00:00:00"), Utc, 500, null, Token);
 
     [Fact]
     public async Task A_New_User_Gets_A_Calendar_And_Starts_Empty()
@@ -64,6 +64,43 @@ public sealed class CalDavCalendarBookIntegrationTests(RadicaleFixture radicale)
         Assert.Equal(At("2026-11-20T10:00:00"), entry.Occurrence.End);
     }
 
+    private async Task MakeCalendarAsync(MailCredentials who, string name)
+    {
+        const string body = """<?xml version="1.0" encoding="utf-8"?><D:mkcol xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:set><D:prop><D:resourcetype><D:collection/><C:calendar/></D:resourcetype><D:displayname>{0}</D:displayname><C:supported-calendar-component-set><C:comp name="VEVENT"/></C:supported-calendar-component-set></D:prop></D:set></D:mkcol>""";
+        _ = await Month(Book(), who); // makes the user's space on the server (and its first calendar)
+        using var http = new HttpClient(new SocketsHttpHandler { UseProxy = false });
+        using var request = new HttpRequestMessage(new HttpMethod("MKCOL"), radicale.UrlTemplate.Replace("{user}", Uri.EscapeDataString(who.Address), StringComparison.Ordinal) + name + "/")
+        {
+            Content = new StringContent(string.Format(CultureInfo.InvariantCulture, body, name), System.Text.Encoding.UTF8, "application/xml"),
+        };
+        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Basic", Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(who.Address + ":" + who.Password)));
+        using var response = await http.SendAsync(request, Token);
+        Assert.True(response.IsSuccessStatusCode, $"MKCOL {name}: {(int)response.StatusCode}");
+    }
+
+    [Fact]
+    public async Task Several_Calendars_Are_Listed_Events_Go_Into_The_Chosen_One_And_A_Range_Can_Ask_For_Some()
+    {
+        var who = Someone();
+        await MakeCalendarAsync(who, "home");
+        await MakeCalendarAsync(who, "work");
+        var book = Book();
+
+        var calendars = await book.CalendarsAsync(who, Token);
+        var inWork = await book.CreateAsync(who, Dentist("Работа") with { Calendar = "work" }, Utc, Token);
+        var inHome = await book.CreateAsync(who, Dentist("Дом") with { Calendar = "home" }, Utc, Token);
+        var all = await Month(book, who);
+        var onlyWork = await book.RangeAsync(who, At("2026-11-01T00:00:00"), At("2026-12-01T00:00:00"), Utc, 500, ["work"], Token);
+        var read = await book.GetAsync(who, inWork.Id, Utc, Token);
+
+        Assert.Equal(["calendar", "home", "work"], calendars.Select(c => c.Id).Order(StringComparer.Ordinal));
+        Assert.NotEqual(inWork.Id, inHome.Id);
+        Assert.Equal(2, all.Count);
+        Assert.Equal("Работа", Assert.Single(onlyWork).Occurrence.Event.Summary);
+        Assert.Equal("work", Assert.Single(onlyWork).Calendar);
+        Assert.Equal("Работа", read.Master.Summary);
+    }
+
     [Fact]
     public async Task Only_Events_In_The_Range_Come_Back()
     {
@@ -73,7 +110,7 @@ public sealed class CalDavCalendarBookIntegrationTests(RadicaleFixture radicale)
         _ = await book.CreateAsync(who, Dentist("Декабрь") with { Start = At("2026-12-10T09:00:00"), End = At("2026-12-10T10:00:00") }, Utc, Token);
 
         var november = await Month(book, who);
-        var december = await book.RangeAsync(who, At("2026-12-01T00:00:00"), At("2027-01-01T00:00:00"), Utc, 500, Token);
+        var december = await book.RangeAsync(who, At("2026-12-01T00:00:00"), At("2027-01-01T00:00:00"), Utc, 500, null, Token);
 
         Assert.Equal("Зубной врач", Assert.Single(november).Occurrence.Event.Summary);
         Assert.Equal("Декабрь", Assert.Single(december).Occurrence.Event.Summary);
@@ -88,7 +125,7 @@ public sealed class CalDavCalendarBookIntegrationTests(RadicaleFixture radicale)
         var input = Dentist("Планёрка", "weekly", "Europe/Berlin") with { Start = At("2026-10-19T08:00:00"), End = At("2026-10-19T09:00:00") };
         _ = await book.CreateAsync(who, input, Utc, Token);
 
-        var entries = await book.RangeAsync(who, At("2026-10-19T00:00:00"), At("2026-11-03T00:00:00"), Utc, 500, Token);
+        var entries = await book.RangeAsync(who, At("2026-10-19T00:00:00"), At("2026-11-03T00:00:00"), Utc, 500, null, Token);
 
         Assert.Equal(
             ["2026-10-19T08:00", "2026-10-26T09:00", "2026-11-02T09:00"],
@@ -339,7 +376,7 @@ public sealed class CalDavCalendarBookIntegrationTests(RadicaleFixture radicale)
     {
         using var http = new HttpClient();
         var calendarUrl = await FindCalendarAsync(who);
-        using var request = new HttpRequestMessage(HttpMethod.Put, new Uri(calendarUrl, Uri.EscapeDataString(name)))
+        using var request = new HttpRequestMessage(HttpMethod.Put, new Uri(calendarUrl, Uri.EscapeDataString(name[(name.IndexOf(':', StringComparison.Ordinal) + 1)..])))
         {
             Content = new StringContent(text, System.Text.Encoding.UTF8, "text/calendar"),
         };

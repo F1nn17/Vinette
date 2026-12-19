@@ -153,9 +153,21 @@ public static class ErrorCodes
     /// <summary>The event was changed since the version the change started from (409).</summary>
     public const string CalendarEventChanged = "calendar_event_changed";
 
+    /// <summary>Only the organizer of an event can change who is invited and tell them (400).</summary>
+    public const string CalendarNotOrganizer = "calendar_not_organizer";
+
     /// <summary>The message holds no invitation, or one that cannot be answered (a called-off meeting, an answer of someone else, no organizer to answer to) (400).</summary>
     public const string NoInvitation = "no_invitation";
     public const string NoPgp = "no_pgp";
+
+    /// <summary>Looking up keys of recipients (Web Key Directory) is switched off (<c>Pgp:Wkd:Enabled</c>) (404).</summary>
+    public const string WkdDisabled = "wkd_disabled";
+
+    /// <summary>The recipient's domain publishes no key for the address (404).</summary>
+    public const string WkdNotFound = "wkd_not_found";
+
+    /// <summary>The mailbox asked for too many keys in a short time (429).</summary>
+    public const string WkdRateLimited = "wkd_rate_limited";
 
     /// <summary>The filters (rules, automatic answer, forwarding) are not set up on this installation, or not possible in its sign-in mode (404).</summary>
     public const string FiltersDisabled = "filters_disabled";

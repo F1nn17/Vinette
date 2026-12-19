@@ -2,6 +2,7 @@ import { Repeat } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/shared/lib/cn';
+import { useCalendarLook } from './calendar-colors';
 import { eventName, formatTime } from './format';
 import type { Occurrence } from './occurrences';
 
@@ -24,6 +25,7 @@ export function EventButton({
   const { item } = occurrence;
   const title = item.title || t('calendar.noTitle');
   const place = item.location;
+  const look = useCalendarLook(item.calendar);
   return (
     <button
       type="button"
@@ -35,8 +37,9 @@ export function EventButton({
         onOpen(occurrence);
       }}
       className={cn(
-        'min-w-0 overflow-hidden rounded-xs border-l-[3px] bg-accent-soft text-left text-ink hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent',
-        item.tentative ? 'border-dashed border-accent' : 'border-accent',
+        'min-w-0 overflow-hidden rounded-xs border-l-[3px] text-left text-ink hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent',
+        look.event,
+        item.tentative && 'border-dashed',
         form === 'block' ? 'px-2 py-1' : 'flex h-[22px] w-full items-center gap-1 px-1.5 text-meta',
       )}
     >

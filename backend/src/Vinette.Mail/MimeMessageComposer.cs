@@ -250,7 +250,7 @@ public sealed partial class MimeMessageComposer(TimeProvider? timeProvider = nul
         var id = MimeUtils.GenerateMessageId(from.Domain);
         mime.MessageId = id;
         var calendar = new TextPart("calendar") { Text = reply.Calendar };
-        calendar.ContentType.Parameters.Add("method", "REPLY");
+        calendar.ContentType.Parameters.Add("method", reply.Method is "REQUEST" or "CANCEL" ? reply.Method : "REPLY");
         mime.Body = new MultipartAlternative { new TextPart("plain") { Text = reply.Text }, calendar };
         mime.Prepare(EncodingConstraint.SevenBit);
 

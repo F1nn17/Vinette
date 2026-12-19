@@ -200,6 +200,17 @@
       "inline": "Eingebettete Form (für alte Programme)",
       "mimeNote": "Betreff und Adressen werden nicht verschlüsselt. Text und Anhänge werden verschlüsselt; eine signierte Nachricht wird als Ganzes signiert, Anhänge eingeschlossen.",
       "reattach": "Dateien, die vor dem Öffnen dieser Seite hinzugefügt wurden, können hier nicht verschlüsselt werden: Hängen Sie sie erneut an.",
+      "wkdFind": "Schlüssel für {{address}} suchen",
+      "wkdFinding": "Schlüssel wird gesucht …",
+      "wkdFound": "Schlüssel für {{address}} gefunden. Fingerabdruck: {{fingerprint}}. Vergleichen Sie ihn mit dem Fingerabdruck, den der Empfänger Ihnen auf anderem Weg mitgeteilt hat, damit Sie sicher sind, dass der Schlüssel echt ist.",
+      "wkdAdd": "Schlüssel hinzufügen",
+      "wkdDiscard": "Nicht hinzufügen",
+      "wkdAdded": "Der Schlüssel für {{address}} wurde hinzugefügt.",
+      "wkdNotFound": "Für {{address}} wurde kein öffentlicher Schlüssel gefunden. Bitten Sie um die Zusendung und fügen Sie ihn in den Einstellungen hinzu.",
+      "wkdMismatch": "Der gefundene Schlüssel gehört nicht zu {{address}} und wurde deshalb nicht übernommen.",
+      "wkdOff": "Die Schlüsselsuche ist hier abgeschaltet. Fügen Sie den Schlüssel in den Einstellungen hinzu.",
+      "wkdTooMany": "Zu viele Suchen hintereinander. Warten Sie eine Minute.",
+      "wkdFailed": "Der Schlüssel konnte nicht gefunden werden. Versuchen Sie es später erneut oder fügen Sie ihn in den Einstellungen hinzu.",
       "signSmime": "Mit dem Zertifikat signieren",
       "signSmimeNote": "Der Empfänger sieht, dass die Nachricht von Ihnen stammt und unverändert ist. Der Text bleibt lesbar.",
       "smimeWrongAddress": "Die Absenderadresse stimmt nicht mit dem Zertifikat überein, oder das Zertifikat ist abgelaufen. Wählen Sie eine andere Adresse oder erneuern Sie das Zertifikat.",
@@ -656,7 +667,8 @@
     "transfer_busy": "Ein anderer Import oder Export Ihrer Nachrichten läuft noch. Warten Sie, bis er beendet ist, und versuchen Sie es erneut.",
     "app_tokens_disabled": "Zugangsschlüssel für Skripte und Programme sind hier ausgeschaltet.",
     "webhooks_disabled": "Benachrichtigungen über neue Nachrichten an eine Webadresse sind hier ausgeschaltet.",
-    "webhook_address_refused": "Diese Webadresse kann nicht verwendet werden. Sie muss eine gesicherte Adresse einer öffentlichen Seite sein, keine Adresse in einem privaten Netz."
+    "webhook_address_refused": "Diese Webadresse kann nicht verwendet werden. Sie muss eine gesicherte Adresse einer öffentlichen Seite sein, keine Adresse in einem privaten Netz.",
+    "calendar_not_organizer": "Nur der Organisator des Termins kann die Teilnehmerliste ändern."
   },
   "folders": {
     "inbox": "Posteingang",
@@ -862,8 +874,11 @@
         "add": "Zum Kalender hinzugefügt",
         "remove": "Der Termin wurde aus dem Kalender entfernt",
         "calendarFailed": "Antwort gesendet, aber der Kalender hat den Termin nicht übernommen. Versuchen Sie es später erneut.",
-        "noCopy": "Antwort gesendet, aber eine Kopie konnte nicht unter „Gesendet“ aufbewahrt werden."
-      }
+        "noCopy": "Antwort gesendet, aber eine Kopie konnte nicht unter „Gesendet“ aufbewahrt werden.",
+        "apply": "Die Antwort ist im Kalender",
+        "applyNone": "Die Antwort wurde nicht übernommen: Der Termin ist nicht im Kalender oder gehört nicht Ihnen"
+      },
+      "apply": "Antwort in den Kalender übernehmen"
     },
     "pgp": {
       "encrypted": "Diese Nachricht ist verschlüsselt",
@@ -1324,8 +1339,35 @@
       },
       "confirmThis": "Dieser Termin der Serie „{{title}}“ wird aus dem Kalender entfernt, die übrigen bleiben.",
       "confirmFollowing": "In der Serie „{{title}}“ werden dieser und alle folgenden Termine gelöscht. Vergangene bleiben.",
-      "confirmAll": "Die ganze Serie „{{title}}“ wird aus dem Kalender gelöscht. Das lässt sich nicht rückgängig machen."
-    }
+      "confirmAll": "Die ganze Serie „{{title}}“ wird aus dem Kalender gelöscht. Das lässt sich nicht rückgängig machen.",
+      "calendar": "Kalender",
+      "guests": "Teilnehmer",
+      "guestsHint": "E-Mail-Adressen, durch Kommas getrennt, höchstens {{max}}.",
+      "guestsReadOnly": "Dieser Termin wird von jemand anderem organisiert: Die Teilnehmerliste lässt sich hier nicht ändern.",
+      "guestAnswers": "Antworten der Teilnehmer",
+      "guestResponse": {
+        "none": "hat noch nicht geantwortet",
+        "accepted": "hat zugesagt",
+        "tentative": "kommt vielleicht",
+        "declined": "hat abgesagt"
+      },
+      "problemGuests": "Teilnehmer sind E-Mail-Adressen, durch Kommas getrennt, höchstens 20.",
+      "askSaveTitle": "Einladungen senden?",
+      "askSaveText": "Die Teilnehmer erhalten eine Nachricht: eine Einladung, eine Änderung des Termins oder eine Absage, wenn Sie jemanden aus der Liste entfernt haben. Sie können den Termin auch ohne Nachrichten speichern.",
+      "askSend": "Senden",
+      "askSkip": "Nicht senden",
+      "askDeleteTitle": "Teilnehmern die Absage mitteilen?",
+      "askDeleteText": "„{{title}}“ wird aus dem Kalender gelöscht. Die Teilnehmer können eine Nachricht über die Absage des Termins erhalten.",
+      "askDeleteSend": "Löschen und mitteilen",
+      "askDeleteSkip": "Ohne Nachricht löschen",
+      "invitesSent": "Einladungen gesendet: {{count}}",
+      "invitesFailed": "Nachrichten gesendet: {{sent}}, nicht gesendet: {{failed}}. Der Termin ist gespeichert."
+    },
+    "calendars": "Kalender",
+    "allOff": "Alle Kalender sind ausgeschaltet. Schalten Sie mindestens einen ein.",
+    "gridHint": "Die Pfeiltasten wechseln zwischen den Tagen, Bild auf und Bild ab zwischen den Monaten, die Eingabetaste öffnet die Woche.",
+    "weekHint": "Die Pfeiltasten wechseln zwischen den Tagen, Bild auf und Bild ab zwischen den Wochen, die Eingabetaste wählt den Tag.",
+    "selectDay": "Tag wählen: {{date}}"
   },
   "accounts": {
     "primary": "Haupt",

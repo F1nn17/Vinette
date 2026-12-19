@@ -22,7 +22,11 @@ public sealed record StoredEvent(string Id, string? ETag, CalendarEvent Master, 
 /// <param name="Id">The event this belongs to.</param>
 /// <param name="ETag">The version of the event.</param>
 /// <param name="Occurrence">The time and the event as it is then.</param>
-public sealed record CalendarEntry(string Id, string? ETag, CalendarOccurrence Occurrence);
+/// <param name="Calendar">The calendar the event is in (<see cref="CalendarInfo.Id"/>).</param>
+public sealed record CalendarEntry(string Id, string? ETag, CalendarOccurrence Occurrence, string Calendar = "");
+
+/// <summary>The calendar asked for is none of the user's calendars.</summary>
+public sealed class CalendarNotFoundException() : Exception("There is no such calendar.");
 
 /// <summary>The occurrence asked for is not one of the times of the event (it is single, or the series has no such time, or leaves it out).</summary>
 public sealed class CalendarOccurrenceNotFoundException() : Exception("The event has no such occurrence.");
@@ -49,8 +53,14 @@ public interface ICalendarBook
     /// <summary>Whether the calendar is set up on this installation.</summary>
     bool Enabled { get; }
 
-    /// <summary>The times events happen in [<paramref name="rangeStart"/>, <paramref name="rangeEnd"/>), earliest first, at most <paramref name="max"/>. Times written without a zone are taken in <paramref name="zone"/>.</summary>
-    Task<IReadOnlyList<CalendarEntry>> RangeAsync(MailCredentials credentials, DateTimeOffset rangeStart, DateTimeOffset rangeEnd, TimeZoneInfo zone, int max, CancellationToken cancellationToken);
+    /// <summary>The calendars of the user on the server, in the order the server gives them; the first is the one events go to unless another is asked for (VIN-267).</summary>
+    Task<IReadOnlyList<CalendarInfo>> CalendarsAsync(MailCredentials credentials, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The times events happen in [<paramref name="rangeStart"/>, <paramref name="rangeEnd"/>), earliest first, at most <paramref name="max"/>, in the calendars named by <paramref name="calendars"/>
+    /// (null: in all of them). Times written without a zone are taken in <paramref name="zone"/>.
+    /// </summary>
+    Task<IReadOnlyList<CalendarEntry>> RangeAsync(MailCredentials credentials, DateTimeOffset rangeStart, DateTimeOffset rangeEnd, TimeZoneInfo zone, int max, IReadOnlyCollection<string>? calendars, CancellationToken cancellationToken);
 
     /// <summary>One event.</summary>
     /// <exception cref="CalendarEventNotFoundException">There is none with this id.</exception>
@@ -91,6 +101,12 @@ public interface ICalendarBook
     /// the meeting). Never throws for an unreachable server: it is reported.
     /// </summary>
     Task<InvitationSaved> SaveInvitationAsync(MailCredentials credentials, CalendarEvent invitation, string myAddress, string partStat, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Takes the answer of an invited person (VIN-266) into the event of the user that has this UID, if the user organizes it and the person is among its attendees: the
+    /// attendee's <c>PARTSTAT</c> becomes <paramref name="partStat"/>. False if there is no such event, the user is not its organizer, or the person was not invited.
+    /// </summary>
+    Task<bool> ApplyReplyAsync(MailCredentials credentials, string uid, string attendee, string partStat, CancellationToken cancellationToken);
 
     /// <summary>Takes the event with this <c>UID</c> out of the calendar if it is there (a called-off meeting, or a declined one). False if the server could not be reached.</summary>
     Task<bool> RemoveByUidAsync(MailCredentials credentials, string uid, CancellationToken cancellationToken);
