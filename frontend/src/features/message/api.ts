@@ -95,3 +95,21 @@ export function useUnsubscribe(id: string) {
       ),
   });
 }
+
+export type InvitationAnswer = 'accepted' | 'declined' | 'tentative' | 'add' | 'remove';
+
+/**
+ * Answers the meeting a message speaks of (`POST /messages/{id}/invitation`): `accepted`, `declined` or `tentative` send the answer to the organizer (and put the
+ * meeting into the calendar, or take it out), `add` puts a shared event into the calendar, `remove` takes a called-off meeting out. The server reads everything
+ * from the message; the request carries only the decision.
+ */
+export function useRespondToInvitation(id: string) {
+  return useMutation({
+    mutationFn: (response: InvitationAnswer) =>
+      apiRequest<{ response: string; replySent: boolean; calendar: string; copy?: string | null }>(
+        'POST',
+        `/api/v1/messages/${encodeURIComponent(id)}/invitation`,
+        { body: { response } },
+      ),
+  });
+}

@@ -630,7 +630,57 @@
     "senderBlock": "Always send this sender to spam",
     "senderAllow": "Never send this sender to spam",
     "senderBlocked": "Done: mail from this sender will go to Spam. The rule is in Filters.",
-    "senderAllowed": "Done: mail from this sender will arrive in the inbox. The rule is in Filters."
+    "senderAllowed": "Done: mail from this sender will arrive in the inbox. The rule is in Filters.",
+    "invitation": {
+      "request": "Meeting invitation",
+      "changed": "The meeting was changed",
+      "cancel": "Meeting canceled",
+      "publish": "Event",
+      "reply": "Reply to an invitation",
+      "noTitle": "No title",
+      "organizer": "Organizer: {{name}}",
+      "attendees_one": "{{count}} person invited",
+      "attendees_other": "{{count}} people invited",
+      "organizerDiffers": "The organizer is {{address}}, but this message did not come from that address. Your answer goes to the organizer.",
+      "cannotAnswer": "This invitation cannot be answered from here: it names no organizer, or the sender did not pass the checks.",
+      "accept": "Accept",
+      "maybe": "Maybe",
+      "decline": "Decline",
+      "you": {
+        "accepted": "You accepted the invitation",
+        "tentative": "You answered “maybe”",
+        "declined": "You declined the invitation"
+      },
+      "replied": {
+        "none": "{{name}} has not answered yet",
+        "accepted": "{{name}} accepts the invitation",
+        "tentative": "{{name}} answers “maybe”",
+        "declined": "{{name}} declines the invitation"
+      },
+      "repeat": {
+        "daily": "Repeats every day",
+        "weekly": "Repeats every week",
+        "monthly": "Repeats every month",
+        "yearly": "Repeats every year",
+        "custom": "Repeats on its own schedule"
+      },
+      "remove": "Remove from calendar",
+      "removed": "The meeting was removed from the calendar",
+      "add": "Add to calendar",
+      "added": "Added to the calendar",
+      "toast": {
+        "accepted": "Answer sent, the meeting is in your calendar",
+        "tentative": "Answer sent, the meeting is in your calendar",
+        "declined": "Answer sent, the meeting was removed from your calendar",
+        "acceptedPlain": "Answer sent",
+        "tentativePlain": "Answer sent",
+        "declinedPlain": "Answer sent",
+        "add": "Added to the calendar",
+        "remove": "The meeting was removed from the calendar",
+        "calendarFailed": "Answer sent, but the calendar did not take it. Try again later.",
+        "noCopy": "Answer sent, but a copy could not be kept in “Sent”."
+      }
+    }
   },
   "labels": {
     "menu": "Labels",

@@ -19,6 +19,7 @@ import { useSetFlags } from './flags';
 import { HeadersDialog } from './HeadersDialog';
 import { ImageTrust } from './ImageTrust';
 import { PrintView } from './PrintView';
+import { InvitationCard } from './InvitationCard';
 import { UnsubscribeNotice } from './UnsubscribeNotice';
 import { useSenderLists } from '@/features/filters';
 import { LazySnoozeDialog } from '@/features/snooze';
@@ -195,6 +196,8 @@ function Header({ message, address, imagesAsked, imagesLoading, onShowImages }: 
       )}
 
       <ReceiptRequest message={message} />
+
+      <InvitationCard message={message} />
 
       <UnsubscribeNotice message={message} />
 
