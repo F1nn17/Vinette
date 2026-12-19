@@ -22,8 +22,8 @@ public static partial class AuthEndpoints
 
     public static IEndpointRouteBuilder MapAuth(this IEndpointRouteBuilder api)
     {
-        api.MapGet("/me", (ClaimsPrincipal user, IPasswordChanger passwords, IOptions<AuthOptions> authOptions, Vinette.Core.Contacts.IContactBook contacts, Vinette.Core.Calendar.ICalendarBook calendar, Vinette.Core.Filters.IMailFilters filters, TwoFactorService twoFactor, Vinette.Api.Configuration.AccountServerCatalog accounts) =>
-                new MeResponse(user.Identity!.Name!, passwords.Enabled && authOptions.Value.Mode == AuthMode.Password, contacts.Enabled && authOptions.Value.Mode == AuthMode.Password, filters.Enabled && authOptions.Value.Mode == AuthMode.Password, twoFactor.Enabled && authOptions.Value.Mode == AuthMode.Password, calendar.Enabled && authOptions.Value.Mode == AuthMode.Password, accounts.Enabled && authOptions.Value.Mode == AuthMode.Password))
+        api.MapGet("/me", (ClaimsPrincipal user, IPasswordChanger passwords, IOptions<AuthOptions> authOptions, Vinette.Core.Contacts.IContactBook contacts, Vinette.Core.Calendar.ICalendarBook calendar, Vinette.Core.Filters.IMailFilters filters, TwoFactorService twoFactor, Vinette.Api.Configuration.AccountServerCatalog accounts, Vinette.Api.Tokens.AppTokenService appTokens, IOptions<Vinette.Api.Configuration.TransferOptions> transfer) =>
+                new MeResponse(user.Identity!.Name!, passwords.Enabled && authOptions.Value.Mode == AuthMode.Password, contacts.Enabled && authOptions.Value.Mode == AuthMode.Password, filters.Enabled && authOptions.Value.Mode == AuthMode.Password, twoFactor.Enabled && authOptions.Value.Mode == AuthMode.Password, calendar.Enabled && authOptions.Value.Mode == AuthMode.Password, accounts.Enabled && authOptions.Value.Mode == AuthMode.Password, appTokens.Enabled && authOptions.Value.Mode == AuthMode.Password, transfer.Value.Enabled))
             .WithName("GetMe")
             .WithTags("Auth")
             .Produces<MeResponse>()
@@ -262,6 +262,13 @@ public static partial class AuthEndpoints
         if (outdated.Count > 0)
         {
             LogOutdatedSessionsEnded(logger, address, outdated.Count);
+        }
+
+        // The same for tokens for scripts (VIN-234): one that holds a password the mailbox no longer has is of no use and is ended with its connection.
+        var appTokens = http.RequestServices.GetRequiredService<Vinette.Api.Tokens.AppTokenService>();
+        foreach (var connection in await appTokens.RevokeNotHoldingAsync(address, password, cancellationToken))
+        {
+            await mail.ReleaseAsync(connection, cancellationToken);
         }
 
         var session = await sessions.CreateAsync(address, password, rememberMe, clientIp, cancellationToken);
