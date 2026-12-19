@@ -1212,5 +1212,24 @@
       "already": "Este buzón ya está conectado.",
       "check": "Revisa la dirección y la contraseña: ambas deben estar completas."
     }
+  },
+  "pwa": {
+    "updateReady": "Hay una nueva versión de la aplicación.",
+    "update": "Actualizar"
+  },
+  "notifications": {
+    "title": "Notificaciones",
+    "hint": "Avisar del correo nuevo con una notificación del sistema mientras la aplicación está abierta en segundo plano. Solo afecta a este navegador.",
+    "turnOn": "Activar notificaciones",
+    "turnOff": "Desactivar notificaciones",
+    "isOn": "Las notificaciones están activadas.",
+    "isOff": "Las notificaciones están desactivadas.",
+    "details": "Mostrar el remitente y el asunto",
+    "detailsHint": "Si no se marca, la notificación solo dice «Mensaje nuevo», sin remitente ni asunto.",
+    "unsupported": "Este navegador no puede mostrar notificaciones.",
+    "denied": "El navegador ha bloqueado las notificaciones de este sitio. Permítalas en los ajustes del sitio del navegador y vuelva aquí.",
+    "new_one": "Mensaje nuevo",
+    "new_many": "Mensajes nuevos: {{count}}",
+    "new_other": "Mensajes nuevos: {{count}}"
   }
 }

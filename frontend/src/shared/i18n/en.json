@@ -1195,5 +1195,23 @@
       "already": "This mailbox is already connected.",
       "check": "Check the address and the password: both must be filled in completely."
     }
+  },
+  "pwa": {
+    "updateReady": "A new version of the app is available.",
+    "update": "Update"
+  },
+  "notifications": {
+    "title": "Notifications",
+    "hint": "Announce new mail with a system notification while the app is open in the background. This applies to this browser only.",
+    "turnOn": "Turn on notifications",
+    "turnOff": "Turn off notifications",
+    "isOn": "Notifications are on.",
+    "isOff": "Notifications are off.",
+    "details": "Show the sender and the subject",
+    "detailsHint": "If this is not checked, the notification only says \"New message\", with no sender and no subject.",
+    "unsupported": "This browser cannot show notifications.",
+    "denied": "The browser has blocked notifications for this site. Allow them in the site settings of the browser and come back here.",
+    "new_one": "New message",
+    "new_other": "New messages: {{count}}"
   }
 }

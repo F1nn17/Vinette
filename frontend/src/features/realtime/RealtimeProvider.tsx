@@ -13,6 +13,7 @@ import { asMailEvent, EVENT_METHOD } from './events';
 import { getActiveAccount, useActiveAccount } from '@/shared/api/active-account';
 import { RealtimeContext } from './realtime-context';
 import { FOLDERS_KEY } from '@/features/mailbox/api';
+import { notifyNewMail } from '@/features/notifications/notify';
 
 /** How often a connected mailbox (VIN-248) is read again: it has no live channel, so the screen asks. */
 export const ACCOUNT_POLL_MS = 60_000;
@@ -61,7 +62,10 @@ export function RealtimeProvider({
       // The channel is that of the mailbox the user signed in with: its news says nothing about a connected mailbox on screen.
       if (getActiveAccount() !== null) return;
       const event = asMailEvent(value);
-      if (event) applyMailEvent(queryClient, event);
+      if (event) {
+        applyMailEvent(queryClient, event);
+        notifyNewMail(event);
+      }
     });
     hub.onreconnecting(() => wanted && setStatus('reconnecting'));
     hub.onreconnected(() => {

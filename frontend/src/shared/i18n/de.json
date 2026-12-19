@@ -1195,5 +1195,23 @@
       "already": "Dieses Postfach ist bereits verbunden.",
       "check": "Prüfen Sie Adresse und Passwort: Beides muss vollständig ausgefüllt sein."
     }
+  },
+  "pwa": {
+    "updateReady": "Eine neue Version der App ist verfügbar.",
+    "update": "Aktualisieren"
+  },
+  "notifications": {
+    "title": "Benachrichtigungen",
+    "hint": "Neue E-Mails per Systembenachrichtigung melden, solange die App im Hintergrund geöffnet ist. Gilt nur für diesen Browser.",
+    "turnOn": "Benachrichtigungen aktivieren",
+    "turnOff": "Benachrichtigungen deaktivieren",
+    "isOn": "Benachrichtigungen sind aktiviert.",
+    "isOff": "Benachrichtigungen sind deaktiviert.",
+    "details": "Absender und Betreff anzeigen",
+    "detailsHint": "Ohne Häkchen steht in der Benachrichtigung nur „Neue Nachricht“, ohne Absender und Betreff.",
+    "unsupported": "Dieser Browser kann keine Benachrichtigungen anzeigen.",
+    "denied": "Der Browser hat Benachrichtigungen für diese Seite blockiert. Erlauben Sie sie in den Seiteneinstellungen des Browsers und kehren Sie hierher zurück.",
+    "new_one": "Neue Nachricht",
+    "new_other": "Neue Nachrichten: {{count}}"
   }
 }

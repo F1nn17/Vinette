@@ -1212,5 +1212,24 @@
       "already": "Cette boîte mail est déjà connectée.",
       "check": "Vérifiez l’adresse et le mot de passe : les deux doivent être entièrement remplis."
     }
+  },
+  "pwa": {
+    "updateReady": "Une nouvelle version de l’application est disponible.",
+    "update": "Mettre à jour"
+  },
+  "notifications": {
+    "title": "Notifications",
+    "hint": "Signaler les nouveaux messages par une notification du système tant que l’application est ouverte en arrière-plan. Ne concerne que ce navigateur.",
+    "turnOn": "Activer les notifications",
+    "turnOff": "Désactiver les notifications",
+    "isOn": "Les notifications sont activées.",
+    "isOff": "Les notifications sont désactivées.",
+    "details": "Afficher l’expéditeur et l’objet",
+    "detailsHint": "Si la case n’est pas cochée, la notification indique seulement « Nouveau message », sans expéditeur ni objet.",
+    "unsupported": "Ce navigateur ne peut pas afficher de notifications.",
+    "denied": "Le navigateur a bloqué les notifications pour ce site. Autorisez-les dans les paramètres du site, puis revenez ici.",
+    "new_one": "Nouveau message",
+    "new_many": "Nouveaux messages : {{count}}",
+    "new_other": "Nouveaux messages : {{count}}"
   }
 }
