@@ -344,6 +344,43 @@ public sealed class AppTokenApiTests(DovecotFixture dovecot) : IDisposable
     }
 
     [Fact]
+    public async Task Two_Instances_Announce_A_Message_Once()
+    {
+        var user = await SignInAsync("01-plain-ascii.eml");
+        _ = await CreateTokenAsync(user);
+        var id = (await Factory.Services.GetRequiredService<IAppTokenStore>().ListAsync(user.Address, Token)).Single().Id;
+        _ = await AsUserAsync(user, HttpMethod.Put, $"/api/v1/tokens/{id}/webhook", new { url = "https://hooks.example.org/in", includeSender = false, includeSubject = false });
+        var first = Factory.Services.GetRequiredService<WebhookRunner>();
+        var second = ActivatorUtilities.CreateInstance<WebhookRunner>(Factory.Services); // another instance, the same shared state
+        var account = new MailAccount(user.Address, user.Password);
+        await first.RunOnceAsync(Token);
+
+        await dovecot.SaveFixtureAsync(account, "INBOX", "03-koi8r-8bit.eml", Token);
+        await Task.WhenAll(first.RunOnceAsync(Token), second.RunOnceAsync(Token));
+        await Task.WhenAll(first.RunOnceAsync(Token), second.RunOnceAsync(Token));
+
+        _ = Assert.Single(sender.Calls);
+    }
+
+    [Fact]
+    public async Task Mail_That_Arrived_While_The_Server_Was_Down_Is_Announced_After_A_Restart()
+    {
+        var user = await SignInAsync("01-plain-ascii.eml");
+        _ = await CreateTokenAsync(user);
+        var id = (await Factory.Services.GetRequiredService<IAppTokenStore>().ListAsync(user.Address, Token)).Single().Id;
+        _ = await AsUserAsync(user, HttpMethod.Put, $"/api/v1/tokens/{id}/webhook", new { url = "https://hooks.example.org/in", includeSender = false, includeSubject = false });
+        var before = Factory.Services.GetRequiredService<WebhookRunner>();
+        var account = new MailAccount(user.Address, user.Password);
+        await before.RunOnceAsync(Token);
+
+        await dovecot.SaveFixtureAsync(account, "INBOX", "03-koi8r-8bit.eml", Token); // "the server is down": no round runs
+        var after = ActivatorUtilities.CreateInstance<WebhookRunner>(Factory.Services); // a new process with nothing in memory
+        await after.RunOnceAsync(Token);
+
+        _ = Assert.Single(sender.Calls);
+    }
+
+    [Fact]
     public async Task A_Webhook_That_Keeps_Failing_Is_Switched_Off()
     {
         var user = await SignInAsync("01-plain-ascii.eml");

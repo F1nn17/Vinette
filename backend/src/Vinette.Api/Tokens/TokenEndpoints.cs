@@ -149,7 +149,7 @@ public static class TokenEndpoints
 
         var connection = tokens.ConnectionIdOf(record);
         await mail.ReleaseAsync(connection, cancellationToken);
-        runner.Forget(connection);
+        await runner.ForgetAsync(connection, cancellationToken);
         audit.Record(new AuditEvent("token.revoke", "succeeded", session.Address, http.Connection.RemoteIpAddress?.ToString(), new Dictionary<string, string> { ["token"] = id }));
         return Results.NoContent();
     }
@@ -183,7 +183,7 @@ public static class TokenEndpoints
             return Problem(StatusCodes.Status404NotFound, "There is no such token.", ErrorCodes.NotFound);
         }
 
-        runner.Forget(tokens.ConnectionIdOf(updated));
+        await runner.ForgetAsync(tokens.ConnectionIdOf(updated), cancellationToken);
         audit.Record(new AuditEvent("webhook.set", "succeeded", session.Address, http.Connection.RemoteIpAddress?.ToString(), new Dictionary<string, string> { ["token"] = id, ["host"] = address.IdnHost }));
         http.Response.Headers.CacheControl = "no-store";
         return Results.Ok(new WebhookSetResponse(secret, ToDto(updated)));
@@ -202,7 +202,7 @@ public static class TokenEndpoints
             return Problem(StatusCodes.Status404NotFound, "There is no such token.", ErrorCodes.NotFound);
         }
 
-        runner.Forget(tokens.ConnectionIdOf(updated));
+        await runner.ForgetAsync(tokens.ConnectionIdOf(updated), cancellationToken);
         audit.Record(new AuditEvent("webhook.remove", "succeeded", session.Address, http.Connection.RemoteIpAddress?.ToString(), new Dictionary<string, string> { ["token"] = id }));
         return Results.NoContent();
     }

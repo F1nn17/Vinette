@@ -25,3 +25,28 @@ public interface ISendLimiter
     /// <summary>The same question without writing anything down.</summary>
     ValueTask<TimeSpan?> CheckAsync(string mailbox, int recipients, CancellationToken cancellationToken);
 }
+
+/// <summary>
+/// Where a notification (a webhook, VIN-234) has got to in a mailbox: the numbering of the folder (<see cref="Validity"/>), the newest message already announced
+/// (<see cref="Uid"/>), and which webhook the position belongs to (<see cref="Stamp"/>, when it was set), so a webhook that was changed starts afresh.
+/// </summary>
+public readonly record struct NotificationCursor(long Stamp, uint Validity, uint Uid);
+
+/// <summary>The positions of the notifications (VIN-255, ADR-0011): in memory for one instance, in Redis for several, where they also outlive a restart.</summary>
+public interface INotificationCursors
+{
+    /// <summary>The position kept under <paramref name="key"/>, or null.</summary>
+    ValueTask<NotificationCursor?> GetAsync(string key, CancellationToken cancellationToken);
+
+    /// <summary>Sets the starting point (what is in the folder now is not news), unless a position of the same webhook and the same numbering is already kept.</summary>
+    ValueTask StartAsync(string key, NotificationCursor at, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Moves the position from <paramref name="expected"/> to <paramref name="toUid"/> only if it is still <paramref name="expected"/>: of two instances that see the same message, one gets
+    /// true and announces it, the other gets false.
+    /// </summary>
+    ValueTask<bool> AdvanceAsync(string key, NotificationCursor expected, uint toUid, CancellationToken cancellationToken);
+
+    /// <summary>Forgets the position (the webhook was removed or changed, the token revoked).</summary>
+    ValueTask ForgetAsync(string key, CancellationToken cancellationToken);
+}
