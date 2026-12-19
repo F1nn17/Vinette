@@ -9528,6 +9528,12 @@
               "null",
               "string"
             ]
+          },
+          "pgpMime": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -9722,6 +9728,12 @@
             "default": false
           },
           "fromAddress": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pgpMime": {
             "type": [
               "null",
               "string"

@@ -21,6 +21,7 @@ namespace Vinette.Api.Mail;
 /// <param name="DraftId">The draft this message was written from (its last <c>id</c> from <c>POST /drafts</c>): deleted once the message is out.</param>
 /// <param name="RequestReceipt">Ask the recipients for a read receipt (a Disposition-Notification-To header naming the sender). Off by default.</param>
 /// <param name="FromAddress">The address to send from: the mailbox itself (the default) or one of the addresses saved in the settings (<c>identities</c>); anything else is 400 <c>identity_not_allowed</c>.</param>
+/// <param name="PgpMime">An encrypted or signed body made in the browser (VIN-264, ADR-0027): a whole <c>multipart/encrypted</c> or <c>multipart/signed</c> entity (RFC 3156, seven-bit, CRLF). It goes into the mail as it is; the text, the HTML and the files of the request must then be empty. 400 if it is not such an entity.</param>
 public sealed record SendRequest(
     string? FromName,
     IReadOnlyList<AddressDto>? To,
@@ -34,7 +35,8 @@ public sealed record SendRequest(
     IReadOnlyList<string>? References,
     string? DraftId,
     bool RequestReceipt = false,
-    string? FromAddress = null);
+    string? FromAddress = null,
+    string? PgpMime = null);
 
 /// <summary>A message that went out.</summary>
 /// <param name="MessageId">The Message-ID of the message that was sent.</param>
@@ -53,9 +55,13 @@ public static partial class SendEndpoints
     /// <summary>How long the tidying after a send may take; it is not tied to the request, which may be gone by then.</summary>
     private static readonly TimeSpan TidyTimeout = TimeSpan.FromSeconds(30);
 
+    /// <summary>The biggest request to send or put off a message: an encrypted body with its files in it (VIN-264) is the files made base64 twice over.</summary>
+    internal const long MaxSendBodyBytes = 64L * 1024 * 1024;
+
     public static IEndpointRouteBuilder MapSend(this IEndpointRouteBuilder api)
     {
         api.MapPost("/messages", SendAsync)
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(MaxSendBodyBytes))
             .WithName("SendMessage")
             .WithTags("Send")
             .Produces<SentDto>()
@@ -212,7 +218,8 @@ public static partial class SendEndpoints
             files,
             request.InReplyTo,
             request.References,
-            RequestReceipt: request.RequestReceipt);
+            RequestReceipt: request.RequestReceipt,
+            PgpMime: request.PgpMime);
 
     /// <summary>
     /// What follows once a message is out or is safe in the queue: the uploaded files it used are removed and the draft it was written from is
