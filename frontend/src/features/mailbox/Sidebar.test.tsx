@@ -5,6 +5,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { ToastProvider } from '@/shared/toast';
 import { AppShell } from './AppShell';
 import { Sidebar } from './Sidebar';
+import { setNavCollapsed } from './nav-collapsed';
 import { DESKTOP_MIN_WIDTH } from './use-layout';
 
 const json = (body: unknown, init: ResponseInit = {}) =>
@@ -42,6 +43,7 @@ function mockApi(
     storage?: unknown;
     contacts?: boolean;
     calendar?: boolean;
+    labels?: { name: string; color?: string | null }[];
   } = {},
 ) {
   vi.stubGlobal(
@@ -59,7 +61,7 @@ function mockApi(
             canUseCalendar: options.calendar === true,
           }),
         );
-      if (url === '/api/v1/labels') return Promise.resolve(json({ labels: [] }));
+      if (url === '/api/v1/labels') return Promise.resolve(json({ labels: options.labels ?? [] }));
       if (url === '/api/v1/quota')
         return Promise.resolve(
           json({
@@ -112,7 +114,11 @@ function renderSidebar(url = '/mail/inbox', slug = 'inbox') {
 const nav = () => screen.getByRole('navigation', { name: 'Папки' });
 
 beforeEach(() => setWidth(DESKTOP_MIN_WIDTH));
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  localStorage.clear();
+  setNavCollapsed(false);
+});
 
 describe('Sidebar: contacts', () => {
   it('has a "Contacts" row only where the address book is set up', async () => {
@@ -305,5 +311,59 @@ describe('Sidebar', () => {
     expect(screen.queryByRole('heading', { name: 'Метки' })).not.toBeInTheDocument();
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
     expect(screen.queryByText('alice@vinette.test')).not.toBeInTheDocument();
+  });
+});
+
+describe('Sidebar: folded to a rail', () => {
+  it('folds on a desktop to icons that keep their names, and unfolds again', async () => {
+    mockApi({ labels: [{ name: 'Проекты', color: 'work' }] });
+    const user = userEvent.setup();
+    renderSidebar();
+
+    await within(nav()).findByRole('link', { name: /Входящие/u });
+    const fold = screen.getByRole('button', { name: 'Свернуть панель' });
+    expect(fold).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('heading', { name: 'Метки' })).toBeInTheDocument();
+
+    await user.click(fold);
+
+    const unfold = screen.getByRole('button', { name: 'Развернуть панель' });
+    expect(unfold).toHaveAttribute('aria-expanded', 'false');
+    expect(within(nav()).getByRole('link', { name: /Входящие/u })).toHaveAttribute(
+      'title',
+      'Входящие',
+    );
+    expect(screen.getByRole('button', { name: 'Написать' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Метки' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+    // A label is a coloured dot that still has its name
+    expect(await within(nav()).findByRole('link', { name: 'Проекты' })).toHaveAttribute(
+      'title',
+      'Проекты',
+    );
+    expect(localStorage.getItem('vinette-nav-collapsed')).toBe('1');
+
+    await user.click(unfold);
+    expect(screen.getByRole('heading', { name: 'Метки' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Свернуть панель' })).toBeInTheDocument();
+  });
+
+  it('opens folded when it was folded before', async () => {
+    localStorage.setItem('vinette-nav-collapsed', '1');
+    mockApi();
+    renderSidebar();
+
+    await within(nav()).findByRole('link', { name: /Входящие/u });
+    expect(screen.getByRole('button', { name: 'Развернуть панель' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Метки' })).not.toBeInTheDocument();
+  });
+
+  it('has no fold button on a tablet, where the panel is always a rail', async () => {
+    setWidth(900);
+    mockApi();
+    renderSidebar();
+
+    await within(nav()).findByRole('link', { name: /Входящие/u });
+    expect(screen.queryByRole('button', { name: /панель/u })).not.toBeInTheDocument();
   });
 });

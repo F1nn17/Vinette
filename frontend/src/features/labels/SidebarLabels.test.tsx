@@ -73,7 +73,10 @@ function renderLabels(active?: string) {
   return router;
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  localStorage.clear();
+});
 
 describe('SidebarLabels', () => {
   it('says there are no labels yet', async () => {
@@ -81,6 +84,23 @@ describe('SidebarLabels', () => {
     renderLabels();
 
     expect(await screen.findByText('Меток пока нет.')).toBeInTheDocument();
+  });
+
+  it('folds and unfolds the list from its heading, and remembers the choice', async () => {
+    mockApi([{ name: 'Work', color: 'work' }]);
+    renderLabels();
+    const heading = await screen.findByRole('button', { name: 'Метки' });
+    expect(heading).toHaveAttribute('aria-expanded', 'true');
+    expect(await screen.findByRole('link', { name: 'Work' })).toBeVisible();
+
+    await userEvent.click(heading);
+    expect(heading).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('link', { name: 'Work' })).not.toBeInTheDocument();
+    expect(localStorage.getItem('vinette-labels-folded')).toBe('1');
+
+    await userEvent.click(heading);
+    expect(await screen.findByRole('link', { name: 'Work' })).toBeVisible();
+    expect(localStorage.getItem('vinette-labels-folded')).toBeNull();
   });
 
   it('lists the labels as links to their messages and marks the open one', async () => {

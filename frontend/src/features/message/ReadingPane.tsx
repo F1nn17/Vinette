@@ -29,7 +29,6 @@ import { MessageFrame } from './MessageFrame';
 import { ReaderActionBar, type ComposeFrom, type ReaderAction } from './ReaderActionBar';
 import { SenderCheckBadge } from './SenderCheckBadge';
 import { useDocumentTitle } from '@/shared/lib/document-title';
-import { useResolvedTheme } from '@/shared/theme';
 
 // The meeting card is rare and brings its own code: loaded only for a message that has an invitation.
 const PgpNotice = lazy(() =>
@@ -261,9 +260,6 @@ export function ReadingPane({
   const { t } = useTranslation();
   const [fullFor, setFullFor] = useState<string | null>(null); // the message whose whole body was asked for
   const full = messageId !== undefined && fullFor === messageId;
-  const dark = useResolvedTheme() === 'dark';
-  const [originalFor, setOriginalFor] = useState<string | null>(null); // the message shown as it was written (dark theme only)
-  const original = messageId !== undefined && originalFor === messageId;
   // The text of an OpenPGP message opened in this browser (VIN-226), as escaped HTML for the sandboxed frame; it never goes back to the server.
   const [pgpOpened, setPgpOpened] = useState<{ id: string; html: string } | null>(null);
   const [headersFor, setHeadersFor] = useState<string | null>(null); // the message whose headers are shown
@@ -460,25 +456,11 @@ export function ReadingPane({
               <SmimeNotice message={message} />
             </Suspense>
           )}
-          {dark && message.bodyFormat !== 'empty' && (
-            <div className="flex shrink-0 justify-end">
-              <Button
-                variant="ghost"
-                size="sm"
-                className="max-md:h-11"
-                aria-pressed={original}
-                onClick={() => setOriginalFor(original ? null : messageId)}
-              >
-                {t(original ? 'reader.showDark' : 'reader.showAsIs')}
-              </Button>
-            </div>
-          )}
           {pgpOpened?.id === message.id ? (
             <MessageFrame
               title={message.subject || t('list.noSubject')}
               body={pgpOpened.html}
               format="text"
-              original={original}
             />
           ) : message.bodyFormat === 'empty' ? (
             <p className="text-muted">{t('reader.emptyBody')}</p>
@@ -487,7 +469,6 @@ export function ReadingPane({
               title={message.subject || t('list.noSubject')}
               body={message.body}
               format={message.bodyFormat === 'text' ? 'text' : 'html'}
-              original={original}
             />
           )}
         </div>

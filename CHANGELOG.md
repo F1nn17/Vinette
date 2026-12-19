@@ -29,8 +29,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Reply templates: Settings → Reply templates (name and text, up to 30, kept in the user's settings); the "Template" button of the message editor puts a template into the text where the cursor is. API: `replyTemplates` in `/api/v1/settings`.
 - Full-text search: when the mail server advertises `SEARCH=FUZZY` (Dovecot with the `fts` plugin), words in the message text are searched through the server's index (other forms of a word are found, large mailboxes are fast); sender, subject, dates and size stay exact. Nothing to switch on; without the extension search works as before ([docs/mail-server.md](docs/mail-server.md)).
 
+### Removed
+- The "Show as it is" button under a message in the dark theme.
+
 ### Changed
 - The Content-Security-Policy now says `worker-src 'self'` (it was `'none'`): only the application's own service worker may run. If a reverse proxy rewrites `Cache-Control` for `/sw.js`, keep it uncached.
+- The list of labels in the sidebar folds and unfolds from its heading (the choice is kept in the browser).
+- The folder panel folds to a rail of icons (button next to the logo, "Collapse the panel") and unfolds again; the choice is kept in this browser. Labels become coloured dots that keep their names. Scrollbars are no longer drawn anywhere (everything still scrolls by wheel, touch and keyboard). The quick reply no longer repeats where the answer goes when it goes to the sender; the warning about another address stays.
 - Reading a message: the body now fills the width of the reading area and is taller, the attachments come above the body instead of below it, and the quick reply is narrower with a two-line field.
 - In the dark theme a message is shown dark too (the page of the message is inverted, pictures stay as they are). Where a message becomes hard to read, "Show as it is" above it returns the light page for that message.
 
