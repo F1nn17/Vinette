@@ -15,13 +15,15 @@ export interface Protection {
   sign: boolean;
   /** The old "inline" form: armored text in the body, and the files go out unprotected. Off by default: the message is PGP/MIME (VIN-264). */
   inline?: boolean;
+  /** The message is signed with the S/MIME certificate of the user, not the OpenPGP key (VIN-270). Only a signature: the text stays readable. */
+  smime?: boolean;
 }
 
 /** The message goes as PGP/MIME: the text and the files are one entity that is encrypted or signed (VIN-264, VIN-265). */
 export const usesMime = (p: Protection) => (p.encrypt || p.sign) && !p.inline;
 
 /** A plain-text version of a formatted body, for the text that is encrypted or signed (the formatting is not kept). */
-function plainOf(content: DraftContent): string {
+export function plainOf(content: DraftContent): string {
   if (content.text !== null) return content.text;
   return (content.html ?? '')
     .replace(/<(style|script)[\s\S]*?<\/\1>/gi, '')

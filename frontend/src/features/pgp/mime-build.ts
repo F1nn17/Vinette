@@ -10,7 +10,7 @@ export interface FileToSend {
 
 const CRLF = '\r\n';
 
-function boundary(): string {
+export function boundary(): string {
   const random = crypto.getRandomValues(new Uint8Array(12));
   return `vinette-${Array.from(random, (b) => b.toString(16).padStart(2, '0')).join('')}`;
 }

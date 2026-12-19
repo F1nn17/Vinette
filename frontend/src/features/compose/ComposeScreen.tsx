@@ -40,6 +40,8 @@ import {
   type Protection,
 } from '@/features/pgp/protect';
 import { ProtectCard } from '@/features/pgp/ProtectCard';
+import { SmimeError } from '@/features/smime/errors';
+import { unlockSmime, unlockedIdentityOf, useSmime } from '@/features/smime/identity';
 import { UndoSendBar } from './UndoSendBar';
 import { RecipientsCard } from './RecipientsCard';
 import { ScheduleDialog } from './ScheduleDialog';
@@ -89,6 +91,7 @@ export function ComposeScreen({ address, start }: ComposeScreenProps) {
     receipt,
   );
   const ring = useKeyring();
+  const smime = useSmime();
   const [passphrase, setPassphrase] = useState('');
   const [protectError, setProtectError] = useState<string | null>(null);
   const draft = useDraftAutosave(protection.encrypt ? null : content, undefined, start?.draft);
@@ -159,40 +162,63 @@ export function ComposeScreen({ address, start }: ComposeScreenProps) {
       let leftOnServer: string[] = [];
       if (protection.encrypt || protection.sign) {
         try {
-          const signer = unlockedKeyOf(ring.address) ?? (await unlockOwn(ring.address, passphrase));
-          if (usesMime(protection)) {
-            // PGP/MIME (VIN-264): the text and the files are one entity, encrypted or signed here; the server gets only the finished body.
+          if (protection.smime && protection.sign && !protection.encrypt) {
+            // Signed with the S/MIME certificate (VIN-270): same body as PGP/MIME, made here; the server only writes it down. The code for it comes when it is needed.
+            const identity =
+              unlockedIdentityOf(smime.address) ?? (await unlockSmime(smime.address, passphrase));
             const files = await readFiles(attachments);
-            const pgpMime = await protectMime(
+            const { protectSmime } = await import('@/features/smime/protect');
+            const pgpMime = await protectSmime(
               message,
-              protection,
-              ring.publicKeys,
-              ring.own?.publicKey,
-              signer,
+              identity,
+              values.from || smime.address,
               files,
             );
             leftOnServer = attachments.items.flatMap((a) => (a.id ? [a.id] : []));
             message = { ...message, text: null, html: null, attachmentIds: [], pgpMime };
+            setPassphrase('');
           } else {
-            if (attachments.items.some((a) => a.status === 'done' && !a.id))
-              throw new MissingFile();
-            message = await protectContent(
-              message,
-              protection,
-              ring.publicKeys,
-              ring.own?.publicKey,
-              signer,
-            );
+            const signer =
+              unlockedKeyOf(ring.address) ?? (await unlockOwn(ring.address, passphrase));
+            if (usesMime(protection)) {
+              // PGP/MIME (VIN-264): the text and the files are one entity, encrypted or signed here; the server gets only the finished body.
+              const files = await readFiles(attachments);
+              const pgpMime = await protectMime(
+                message,
+                protection,
+                ring.publicKeys,
+                ring.own?.publicKey,
+                signer,
+                files,
+              );
+              leftOnServer = attachments.items.flatMap((a) => (a.id ? [a.id] : []));
+              message = { ...message, text: null, html: null, attachmentIds: [], pgpMime };
+            } else {
+              if (attachments.items.some((a) => a.status === 'done' && !a.id))
+                throw new MissingFile();
+              message = await protectContent(
+                message,
+                protection,
+                ring.publicKeys,
+                ring.own?.publicKey,
+                signer,
+              );
+            }
+            setPassphrase('');
           }
-          setPassphrase('');
         } catch (error) {
           draft.resume();
           setProtectError(
             error instanceof MissingFile
               ? t('compose.pgp.reattach')
-              : error instanceof PgpError && error.kind === 'badPassphrase'
+              : (error instanceof PgpError && error.kind === 'badPassphrase') ||
+                  (error instanceof SmimeError && error.kind === 'badPassword')
                 ? t('compose.pgp.badPassphrase')
-                : t('compose.pgp.failed'),
+                : error instanceof SmimeError && error.kind === 'certificate'
+                  ? t('compose.pgp.smimeWrongAddress')
+                  : protection.smime
+                    ? t('compose.pgp.smimeFailed')
+                    : t('compose.pgp.failed'),
           );
           busyRef.current = false;
           setBusy(null);
@@ -388,6 +414,7 @@ export function ComposeScreen({ address, start }: ComposeScreenProps) {
           </label>
           <ProtectCard
             ring={ring}
+            smime={smime}
             value={protection}
             onChange={(next) => {
               setProtection(next);

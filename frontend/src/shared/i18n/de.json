@@ -210,7 +210,12 @@
       "wkdMismatch": "Der gefundene Schlüssel gehört nicht zu {{address}} und wurde deshalb nicht übernommen.",
       "wkdOff": "Die Schlüsselsuche ist hier abgeschaltet. Fügen Sie den Schlüssel in den Einstellungen hinzu.",
       "wkdTooMany": "Zu viele Suchen hintereinander. Warten Sie eine Minute.",
-      "wkdFailed": "Der Schlüssel konnte nicht gefunden werden. Versuchen Sie es später erneut oder fügen Sie ihn in den Einstellungen hinzu."
+      "wkdFailed": "Der Schlüssel konnte nicht gefunden werden. Versuchen Sie es später erneut oder fügen Sie ihn in den Einstellungen hinzu.",
+      "signSmime": "Mit dem Zertifikat signieren",
+      "signSmimeNote": "Der Empfänger sieht, dass die Nachricht von Ihnen stammt und unverändert ist. Der Text bleibt lesbar.",
+      "smimeWrongAddress": "Die Absenderadresse stimmt nicht mit dem Zertifikat überein, oder das Zertifikat ist abgelaufen. Wählen Sie eine andere Adresse oder erneuern Sie das Zertifikat.",
+      "smimeFailed": "Die Nachricht konnte nicht signiert werden. Sie wurde nicht gesendet.",
+      "smimePassword": "Passwort des Zertifikats"
     }
   },
   "quickReply": {
@@ -529,6 +534,36 @@
         "save": "Speichern",
         "remove": "Ausschalten",
         "disabled": "Die Benachrichtigung wurde ausgeschaltet, weil die Adresse mehrmals hintereinander nicht geantwortet hat. Speichern Sie die Adresse erneut, um sie wieder einzuschalten."
+      }
+    },
+    "smime": {
+      "title": "Zertifikat für E-Mails",
+      "hint": "Mit Ihrem Zertifikat (Datei .p12 oder .pfx) öffnen Sie verschlüsselte Nachrichten und signieren eigene. Es bleibt nur in diesem Browser und wird nirgendwohin gesendet; das Passwort der Datei wird nirgends gespeichert.",
+      "loading": "Zertifikat wird geladen …",
+      "none": "Sie haben noch kein Zertifikat für E-Mails.",
+      "add": "Zertifikat hinzufügen",
+      "addTitle": "Zertifikat hinzufügen",
+      "file": "Zertifikatsdatei (.p12 oder .pfx)",
+      "password": "Passwort der Datei",
+      "save": "Hinzufügen",
+      "yourCert": "Ihr Zertifikat",
+      "owner": "Inhaber: {{name}}",
+      "until": "Gültig bis {{date}}.",
+      "expired": "Dieses Zertifikat ist abgelaufen.",
+      "locked": "Gesperrt. Geben Sie das Passwort ein, wenn Sie eine Nachricht öffnen oder signieren möchten.",
+      "unlocked": "Entsperrt, bis Sie den Tab schließen.",
+      "lock": "Zertifikat sperren",
+      "remove": "Zertifikat entfernen",
+      "removeTitle": "Zertifikat entfernen?",
+      "removeText": "Es verschwindet aus diesem Browser, und verschlüsselte Nachrichten lassen sich hier nicht mehr öffnen. Ihre Originaldatei bleibt erhalten.",
+      "removeConfirm": "Entfernen",
+      "errors": {
+        "badFile": "Die Datei konnte nicht gelesen werden. Nötig ist eine .p12- oder .pfx-Datei.",
+        "badPassword": "Das Passwort passt nicht.",
+        "legacy": "Diese Datei ist auf veraltete Weise geschützt, die wir nicht öffnen. Exportieren Sie das Zertifikat neu mit moderner Verschlüsselung (AES).",
+        "notRsa": "Es funktionieren nur Zertifikate mit RSA-Schlüssel.",
+        "noCertificate": "Die Datei enthält kein Zertifikat mit privatem Schlüssel.",
+        "generic": "Das Zertifikat konnte nicht hinzugefügt werden."
       }
     }
   },
@@ -871,6 +906,16 @@
       "untrusted": "Die Nachricht ist signiert, aber dem Unterzeichner wird nicht vertraut: Die Identität wurde von jemandem ausgestellt, dem Ihre Administration nicht vertraut, oder sie ist abgelaufen.",
       "invalid": "Die Signatur passt nicht: Die Nachricht wurde möglicherweise nach dem Signieren verändert.",
       "unnamed": "unbekannt"
+    },
+    "smimeOpen": {
+      "title": "Verschlüsselte Nachricht",
+      "shownText": "Der entschlüsselte Text wird angezeigt.",
+      "noCert": "Um diese Nachricht zu öffnen, fügen Sie Ihr Zertifikat in den Einstellungen hinzu.",
+      "password": "Passwort des Zertifikats",
+      "unlock": "Nachricht öffnen",
+      "notForYou": "Diese Nachricht wurde nicht für Ihr Zertifikat verschlüsselt.",
+      "cannotDecrypt": "Die Nachricht konnte nicht entschlüsselt werden: Die Verschlüsselungsart wird nicht unterstützt.",
+      "badPassword": "Das Passwort passt nicht."
     }
   },
   "labels": {

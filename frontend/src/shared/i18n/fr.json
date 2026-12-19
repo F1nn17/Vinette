@@ -210,7 +210,12 @@
       "wkdMismatch": "La clé trouvée n’appartient pas à {{address}} ; elle n’a donc pas été retenue.",
       "wkdOff": "La recherche de clés est désactivée ici. Ajoutez la clé dans les Paramètres.",
       "wkdTooMany": "Trop de recherches d’affilée. Attendez une minute.",
-      "wkdFailed": "Impossible de trouver une clé. Réessayez plus tard ou ajoutez-la dans les Paramètres."
+      "wkdFailed": "Impossible de trouver une clé. Réessayez plus tard ou ajoutez-la dans les Paramètres.",
+      "signSmime": "Signer avec le certificat",
+      "signSmimeNote": "Le destinataire verra que le message vient de vous et n’a pas été modifié. Le texte reste lisible.",
+      "smimeWrongAddress": "L’adresse d’expédition ne correspond pas à celle du certificat, ou le certificat a expiré. Choisissez une autre adresse ou renouvelez le certificat.",
+      "smimeFailed": "Le message n’a pas pu être signé. Il n’a pas été envoyé.",
+      "smimePassword": "Mot de passe du certificat"
     }
   },
   "quickReply": {
@@ -533,6 +538,36 @@
         "save": "Enregistrer",
         "remove": "Désactiver",
         "disabled": "La notification a été désactivée parce que l’adresse n’a pas répondu plusieurs fois de suite. Enregistrez l’adresse à nouveau pour la réactiver."
+      }
+    },
+    "smime": {
+      "title": "Certificat pour les messages",
+      "hint": "Votre certificat (fichier .p12 ou .pfx) ouvre les messages chiffrés et signe les vôtres. Il reste uniquement dans ce navigateur et n’est envoyé nulle part ; le mot de passe du fichier n’est enregistré nulle part.",
+      "loading": "Chargement du certificat…",
+      "none": "Vous n’avez pas encore de certificat pour les messages.",
+      "add": "Ajouter un certificat",
+      "addTitle": "Ajouter un certificat",
+      "file": "Fichier de certificat (.p12 ou .pfx)",
+      "password": "Mot de passe du fichier",
+      "save": "Ajouter",
+      "yourCert": "Votre certificat",
+      "owner": "Titulaire : {{name}}",
+      "until": "Valable jusqu’au {{date}}.",
+      "expired": "Ce certificat a expiré.",
+      "locked": "Verrouillé. Saisissez le mot de passe quand vous voulez ouvrir ou signer un message.",
+      "unlocked": "Déverrouillé jusqu’à la fermeture de l’onglet.",
+      "lock": "Verrouiller le certificat",
+      "remove": "Supprimer le certificat",
+      "removeTitle": "Supprimer le certificat ?",
+      "removeText": "Il disparaîtra de ce navigateur et les messages chiffrés ne s’ouvriront plus ici. Votre fichier d’origine reste chez vous.",
+      "removeConfirm": "Supprimer",
+      "errors": {
+        "badFile": "Le fichier n’a pas pu être lu. Il faut un fichier .p12 ou .pfx.",
+        "badPassword": "Le mot de passe ne convient pas.",
+        "legacy": "Ce fichier est protégé de façon ancienne, que nous n’ouvrons pas. Exportez à nouveau le certificat avec un chiffrement moderne (AES).",
+        "notRsa": "Seuls les certificats à clé RSA fonctionnent.",
+        "noCertificate": "Le fichier ne contient aucun certificat avec clé privée.",
+        "generic": "Impossible d’ajouter le certificat."
       }
     }
   },
@@ -882,6 +917,16 @@
       "untrusted": "Le message est signé, mais le signataire n’est pas approuvé : l’identité a été délivrée par quelqu’un en qui votre administrateur n’a pas confiance, ou elle a expiré.",
       "invalid": "La signature ne correspond pas : le message a peut-être été modifié après la signature.",
       "unnamed": "inconnu"
+    },
+    "smimeOpen": {
+      "title": "Message chiffré",
+      "shownText": "Le texte déchiffré est affiché.",
+      "noCert": "Pour ouvrir ce message, ajoutez votre certificat dans les réglages.",
+      "password": "Mot de passe du certificat",
+      "unlock": "Ouvrir le message",
+      "notForYou": "Ce message n’a pas été chiffré pour votre certificat.",
+      "cannotDecrypt": "Impossible de déchiffrer ce message : son mode de chiffrement n’est pas pris en charge.",
+      "badPassword": "Le mot de passe ne convient pas."
     }
   },
   "labels": {

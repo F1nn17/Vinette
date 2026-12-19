@@ -210,7 +210,12 @@
       "wkdMismatch": "The key that was found does not belong to {{address}}, so it was not taken.",
       "wkdOff": "Looking up keys is turned off here. Add the key in Settings.",
       "wkdTooMany": "Too many lookups in a row. Wait a minute.",
-      "wkdFailed": "Could not find a key. Try again later or add it in Settings."
+      "wkdFailed": "Could not find a key. Try again later or add it in Settings.",
+      "signSmime": "Sign with the identity",
+      "signSmimeNote": "The recipient will see the message is from you and unchanged. The text stays readable.",
+      "smimeWrongAddress": "The sender address does not match the one in the identity, or the identity has expired. Pick another address or renew the identity.",
+      "smimeFailed": "The message could not be signed. It was not sent.",
+      "smimePassword": "Password for the identity"
     }
   },
   "quickReply": {
@@ -529,6 +534,36 @@
         "save": "Save",
         "remove": "Turn off",
         "disabled": "This was turned off because the address did not answer several times in a row. Save it again to turn it on."
+      }
+    },
+    "smime": {
+      "title": "Identity for mail",
+      "hint": "Your identity (a .p12 or .pfx file) opens encrypted mail and signs your own. It stays in this browser only and is never sent anywhere; the password for the file is not stored at all.",
+      "loading": "Loading the identity…",
+      "none": "You do not have an identity for mail yet.",
+      "add": "Add an identity",
+      "addTitle": "Add an identity",
+      "file": "Identity file (.p12 or .pfx)",
+      "password": "Password for the file",
+      "save": "Add",
+      "yourCert": "Your identity",
+      "owner": "Owner: {{name}}",
+      "until": "Valid until {{date}}.",
+      "expired": "This identity has expired.",
+      "locked": "Locked. Enter the password when you need to open a message or sign one.",
+      "unlocked": "Unlocked until you close the tab.",
+      "lock": "Lock the identity",
+      "remove": "Remove the identity",
+      "removeTitle": "Remove the identity?",
+      "removeText": "It will be gone from this browser and encrypted mail will stop opening here. Your original file stays with you.",
+      "removeConfirm": "Remove",
+      "errors": {
+        "badFile": "The file could not be read. A .p12 or .pfx file is needed.",
+        "badPassword": "The password did not fit.",
+        "legacy": "This file is protected in an old way that we do not open. Export the identity again with modern encryption (AES).",
+        "notRsa": "Only identities with an RSA key work.",
+        "noCertificate": "The file holds no identity with a private key.",
+        "generic": "Could not add the identity."
       }
     }
   },
@@ -871,6 +906,16 @@
       "untrusted": "The message is signed, but the signer is not trusted: the identity was issued by someone your administrator does not trust, or it has expired.",
       "invalid": "The signature does not fit: the message may have been changed after signing.",
       "unnamed": "unknown"
+    },
+    "smimeOpen": {
+      "title": "Encrypted message",
+      "shownText": "The decrypted text is shown.",
+      "noCert": "To open this message, add your identity in settings.",
+      "password": "Password for the identity",
+      "unlock": "Open the message",
+      "notForYou": "This message was not encrypted for your identity.",
+      "cannotDecrypt": "Could not decrypt this message: its way of encryption is not supported.",
+      "badPassword": "The password did not fit."
     }
   },
   "labels": {

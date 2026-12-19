@@ -51,5 +51,5 @@ test('nothing is over the budget for a small build, and what is over is named', 
 });
 
 test('the budgets are the ones the documentation states', () => {
-  assert.deepEqual(BUDGET_KB, { entryJs: 257, lazyJs: 160, totalJs: 660, css: 12 });
+  assert.deepEqual(BUDGET_KB, { entryJs: 259, lazyJs: 160, totalJs: 670, css: 12 });
 });

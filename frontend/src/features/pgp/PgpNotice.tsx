@@ -52,7 +52,7 @@ function saveFile(file: DecryptedFile) {
 }
 
 /** The files that came out of an encrypted message (VIN-265): listed by name and size, saved on request. */
-function DecryptedFiles({ files }: { files: DecryptedFile[] }) {
+export function DecryptedFiles({ files }: { files: DecryptedFile[] }) {
   const { t, i18n } = useTranslation();
   return (
     <div className="flex flex-col gap-1.5">

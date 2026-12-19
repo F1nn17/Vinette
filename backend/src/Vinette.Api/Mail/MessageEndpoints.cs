@@ -45,7 +45,7 @@ public sealed record AttachmentDto(string PartId, string FileName, string Conten
 /// <param name="Attachments">The attached files.</param>
 /// <param name="Unsubscribe">How the reader can leave the mailing list the message came from, if it says so (<c>POST /messages/{id}/unsubscribe</c>); absent for other mail.</param>
 /// <param name="Invitation">The meeting the message speaks of (an <c>iCalendar</c> part), if it holds one (<c>POST /messages/{id}/invitation</c> answers it); absent for other mail.</param>
-/// <param name="Pgp"><c>encrypted</c> or <c>signed</c> if the message holds an OpenPGP part (<c>GET /messages/{id}/pgp</c> hands it over; the browser opens it); absent otherwise.</param>
+/// <param name="Pgp"><c>encrypted</c> or <c>signed</c> if the message holds an OpenPGP part, <c>smime-encrypted</c> if it is an S/MIME envelope (<c>GET /messages/{id}/pgp</c> hands it over; the browser opens it); absent otherwise.</param>
 /// <param name="Signature">The check of the S/MIME signature of the message, if the administrator turned the check on and the message is signed that way; absent otherwise.</param>
 /// <param name="ReceiptRequested">The sender asks for a read receipt and the reader has not answered yet: the reader is asked (<c>POST /messages/{id}/receipt</c>); nothing is sent unless the reader says so.</param>
 public sealed record MessageDetailDto(
