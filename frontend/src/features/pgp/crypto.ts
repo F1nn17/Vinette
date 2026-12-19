@@ -20,7 +20,9 @@ export interface KeyInfo {
 }
 
 export class PgpError extends Error {
-  constructor(readonly kind: 'badKey' | 'badPassphrase' | 'cannotDecrypt' | 'noKey' | 'badMessage') {
+  constructor(
+    readonly kind: 'badKey' | 'badPassphrase' | 'cannotDecrypt' | 'noKey' | 'badMessage',
+  ) {
     super(kind);
   }
 }
@@ -108,7 +110,10 @@ export async function protectPrivate(armoredPrivate: string, passphrase: string)
 /** How a signature turned out. `unknown`: signed, but with a key the reader has not got. */
 export type SignatureOutcome = 'good' | 'bad' | 'unknown' | 'none';
 
-async function outcomeOf(signatures: { verified: Promise<boolean> }[], haveKeys: boolean): Promise<SignatureOutcome> {
+async function outcomeOf(
+  signatures: { verified: Promise<boolean> }[],
+  haveKeys: boolean,
+): Promise<SignatureOutcome> {
   if (signatures.length === 0) return 'none';
   if (!haveKeys) return 'unknown';
   for (const s of signatures) {
@@ -137,7 +142,9 @@ export async function decryptMessage(
   const pgp = await openpgp();
   try {
     const message = await pgp.readMessage({ armoredMessage: armored });
-    const verificationKeys = await Promise.all(senderKeys.map((k) => pgp.readKey({ armoredKey: k })));
+    const verificationKeys = await Promise.all(
+      senderKeys.map((k) => pgp.readKey({ armoredKey: k })),
+    );
     const { data, signatures } = await pgp.decrypt({
       message,
       decryptionKeys: key,
@@ -157,9 +164,14 @@ export async function verifyCleartext(armored: string, senderKeys: string[]): Pr
   const pgp = await openpgp();
   try {
     const message = await pgp.readCleartextMessage({ cleartextMessage: armored });
-    const verificationKeys = await Promise.all(senderKeys.map((k) => pgp.readKey({ armoredKey: k })));
+    const verificationKeys = await Promise.all(
+      senderKeys.map((k) => pgp.readKey({ armoredKey: k })),
+    );
     const { data, signatures } = await pgp.verify({ message, verificationKeys, format: 'utf8' });
-    return { text: String(data), signature: await outcomeOf(signatures, verificationKeys.length > 0) };
+    return {
+      text: String(data),
+      signature: await outcomeOf(signatures, verificationKeys.length > 0),
+    };
   } catch {
     throw new PgpError('badMessage');
   }
@@ -175,7 +187,9 @@ export async function verifyDetached(
   try {
     const signature = await pgp.readSignature({ armoredSignature });
     const message = await pgp.createMessage({ text: signedText });
-    const verificationKeys = await Promise.all(senderKeys.map((k) => pgp.readKey({ armoredKey: k })));
+    const verificationKeys = await Promise.all(
+      senderKeys.map((k) => pgp.readKey({ armoredKey: k })),
+    );
     const { signatures } = await pgp.verify({ message, signature, verificationKeys });
     return await outcomeOf(signatures, verificationKeys.length > 0);
   } catch {
@@ -184,7 +198,11 @@ export async function verifyDetached(
 }
 
 /** Encrypts a text to the given public keys (and to the sender's own, so that the sent copy can be read); signs it if a key is given. */
-export async function encryptText(text: string, publicKeys: string[], signWith?: UnlockedKey): Promise<string> {
+export async function encryptText(
+  text: string,
+  publicKeys: string[],
+  signWith?: UnlockedKey,
+): Promise<string> {
   const pgp = await openpgp();
   try {
     const encryptionKeys = await Promise.all(publicKeys.map((k) => pgp.readKey({ armoredKey: k })));

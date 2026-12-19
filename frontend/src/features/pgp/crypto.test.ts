@@ -25,7 +25,9 @@ beforeAll(async () => {
 describe('OpenPGP in the browser', () => {
   it('makes a key pair whose private half is locked', async () => {
     expect(alice.privateKey).toContain('BEGIN PGP PRIVATE KEY BLOCK');
-    await expect(unlock(alice.privateKey, 'wrong')).rejects.toMatchObject({ kind: 'badPassphrase' });
+    await expect(unlock(alice.privateKey, 'wrong')).rejects.toMatchObject({
+      kind: 'badPassphrase',
+    });
     await expect(unlock(alice.privateKey, 'alice phrase')).resolves.toBeDefined();
   });
 
@@ -73,7 +75,9 @@ describe('OpenPGP in the browser', () => {
   it('cannot decrypt with a key the message was not made for', async () => {
     const aliceKey = await unlock(alice.privateKey, 'alice phrase');
     const armored = await encryptText('Hi', [bob.publicKey]);
-    await expect(decryptMessage(armored, aliceKey, [])).rejects.toMatchObject({ kind: 'cannotDecrypt' });
+    await expect(decryptMessage(armored, aliceKey, [])).rejects.toMatchObject({
+      kind: 'cannotDecrypt',
+    });
   });
 
   it('signs a text so that it stays readable and verifies, and notices a change', async () => {

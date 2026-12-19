@@ -51,6 +51,7 @@ Components that are only used to build and test Vinette are not listed. The .NET
 | npm | abort-controller | 3.0.0 | MIT |
 | npm | cookie-es | 3.1.1 | MIT |
 | npm | csstype | 3.2.4 | MIT |
+| npm | eckey-utils | 0.7.14 | ISC |
 | npm | event-target-shim | 5.0.1 | MIT |
 | npm | eventsource | 2.0.2 | MIT |
 | npm | fast-equals | 5.4.7 | MIT |
@@ -60,6 +61,7 @@ Components that are only used to build and test Vinette are not listed. The .NET
 | npm | linkifyjs | 4.4.0 | MIT |
 | npm | lucide-react | 1.91.0 | ISC |
 | npm | node-fetch | 2.7.0 | MIT |
+| npm | openpgp | 6.3.3 | LGPL-3.0+ |
 | npm | orderedmap | 2.1.1 | MIT |
 | npm | prosemirror-changeset | 2.4.7 | MIT |
 | npm | prosemirror-commands | 1.7.2 | MIT |
@@ -101,6 +103,7 @@ Components that are only used to build and test Vinette are not listed. The .NET
 | npm | ws | 7.5.14 | MIT |
 | NuGet | AngleSharp | 1.11.1 | MIT |
 | NuGet | AngleSharp.Css | 1.6.0 | MIT |
+| NuGet | BouncyCastle.Cryptography | 2.7.0 | MIT |
 | NuGet | Fido2 | 4.3.3 | MIT |
 | NuGet | Fido2.Models | 4.3.3 | MIT |
 | NuGet | HtmlSanitizer | 11.0.90 | MIT |
@@ -119,6 +122,7 @@ Components that are only used to build and test Vinette are not listed. The .NET
 | NuGet | Microsoft.IdentityModel.Tokens | 8.19.2 | MIT |
 | NuGet | Microsoft.OpenApi | 3.11.0 | MIT |
 | NuGet | MimeKit.Core | 5.1.1 | MIT |
+| NuGet | MimeKit.Cryptography | 5.1.1 | MIT |
 | NuGet | NSec.Cryptography | 25.4.0 | MIT |
 | NuGet | OpenTelemetry | 1.22.0 | Apache-2.0 |
 | NuGet | OpenTelemetry.Api | 1.22.0 | Apache-2.0 |
@@ -130,3 +134,4 @@ Components that are only used to build and test Vinette are not listed. The .NET
 | NuGet | StackExchange.Redis | 3.5.15 | MIT |
 | NuGet | System.IdentityModel.Tokens.Jwt | 8.19.2 | MIT |
 | NuGet | System.IO.Hashing | 10.0.16 | MIT |
+| NuGet | System.Security.Cryptography.Pkcs | 11.0.0 | MIT |

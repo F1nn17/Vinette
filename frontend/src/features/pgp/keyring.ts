@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
-import { useSession } from '@/features/auth/session-context';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useContext, useEffect, useState } from 'react';
+import { SessionContext } from '@/features/auth/session-context';
 import {
   generateKeyPair,
   protectPrivate,
@@ -54,25 +55,30 @@ export interface Keyring {
 
 /** The keys of the signed-in mailbox, kept in this browser (VIN-226). */
 export function useKeyring(): Keyring {
-  const { address: me } = useSession();
+  // Outside a session (a test, a screen shown on its own) there is no mailbox, and so no keys.
+  const me = useContext(SessionContext)?.address;
   const address = (me ?? '').toLowerCase();
-  const [own, setOwn] = useState<OwnKey | undefined>();
-  const [publicKeys, setPublicKeys] = useState<PublicKeyEntry[]>([]);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
+  const ownQuery = useQuery({
+    queryKey: ['pgp', 'own', address],
+    enabled: !!address,
+    queryFn: () =>
+      pgpStore()
+        .getOwn(address)
+        .then((k) => k ?? null),
+    staleTime: Infinity,
+  });
+  const publicQuery = useQuery({
+    queryKey: ['pgp', 'public', address],
+    enabled: !!address,
+    queryFn: () => pgpStore().listPublic(address),
+    staleTime: Infinity,
+  });
   const [, tick] = useState(0);
-
-  const reload = useCallback(async () => {
-    if (!address) return;
-    const store = pgpStore();
-    setOwn(await store.getOwn(address));
-    setPublicKeys(await store.listPublic(address));
-    setLoading(false);
-  }, [address]);
-
-  useEffect(() => {
-    // eslint-disable-next-line @typescript-eslint/no-floating-promises
-    void reload();
-  }, [reload]);
+  const own = ownQuery.data ?? undefined;
+  const publicKeys = publicQuery.data ?? [];
+  const loading = ownQuery.isPending || publicQuery.isPending;
+  const reload = () => queryClient.invalidateQueries({ queryKey: ['pgp'] });
 
   useEffect(() => {
     const l = () => tick((n) => n + 1);
@@ -90,7 +96,12 @@ export function useKeyring(): Keyring {
     async create(name, passphrase) {
       const pair = await generateKeyPair(name, address, passphrase);
       const info = await publicKeyInfo(pair.publicKey);
-      await pgpStore().setOwn({ address, privateKey: pair.privateKey, publicKey: pair.publicKey, fingerprint: info.fingerprint });
+      await pgpStore().setOwn({
+        address,
+        privateKey: pair.privateKey,
+        publicKey: pair.publicKey,
+        fingerprint: info.fingerprint,
+      });
       unlocked.delete(address);
       changed();
       await reload();
@@ -100,7 +111,12 @@ export function useKeyring(): Keyring {
       await unlock(locked, passphrase); // a wrong passphrase is told now, not at the first use
       const publicKey = await publicFromPrivate(locked);
       const info = await publicKeyInfo(publicKey);
-      await pgpStore().setOwn({ address, privateKey: locked, publicKey, fingerprint: info.fingerprint });
+      await pgpStore().setOwn({
+        address,
+        privateKey: locked,
+        publicKey,
+        fingerprint: info.fingerprint,
+      });
       unlocked.delete(address);
       changed();
       await reload();
@@ -113,7 +129,13 @@ export function useKeyring(): Keyring {
     },
     async addPublic(armored) {
       const info = await publicKeyInfo(armored);
-      const entry: PublicKeyEntry = { owner: address, fingerprint: info.fingerprint, armored, addresses: info.addresses, name: info.name };
+      const entry: PublicKeyEntry = {
+        owner: address,
+        fingerprint: info.fingerprint,
+        armored,
+        addresses: info.addresses,
+        name: info.name,
+      };
       await pgpStore().putPublic(entry);
       await reload();
       return entry;

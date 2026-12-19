@@ -57,12 +57,14 @@ export function indexedDbStore(): PgpStore {
     getOwn: async (address) =>
       (await request((await store('own', 'readonly')).get(address))) as OwnKey | undefined,
     setOwn: async (key) => void (await request((await store('own', 'readwrite')).put(key))),
-    removeOwn: async (address) => void (await request((await store('own', 'readwrite')).delete(address))),
+    removeOwn: async (address) =>
+      void (await request((await store('own', 'readwrite')).delete(address))),
     listPublic: async (owner) =>
       ((await request((await store('public', 'readonly')).getAll())) as PublicKeyEntry[]).filter(
         (e) => e.owner === owner,
       ),
-    putPublic: async (entry) => void (await request((await store('public', 'readwrite')).put(entry))),
+    putPublic: async (entry) =>
+      void (await request((await store('public', 'readwrite')).put(entry))),
     removePublic: async (owner, fingerprint) =>
       void (await request((await store('public', 'readwrite')).delete([owner, fingerprint]))),
   };

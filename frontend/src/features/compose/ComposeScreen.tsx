@@ -28,6 +28,10 @@ import { EMPTY_BODY, type ComposeBody } from './editor-text';
 import { MessageEditor } from './MessageEditor';
 import type { ReplyStart } from './reply';
 import { sendBlocker } from './send';
+import { PgpError } from '@/features/pgp/crypto';
+import { unlockOwn, unlockedKeyOf, useKeyring } from '@/features/pgp/keyring';
+import { missingKeys, protectContent, type Protection } from '@/features/pgp/protect';
+import { ProtectCard } from '@/features/pgp/ProtectCard';
 import { UndoSendBar } from './UndoSendBar';
 import { RecipientsCard } from './RecipientsCard';
 import { ScheduleDialog } from './ScheduleDialog';
@@ -73,7 +77,12 @@ export function ComposeScreen({ address, start }: ComposeScreenProps) {
     { inReplyTo: start?.inReplyTo ?? null, references: start?.references ?? null },
     receipt,
   );
-  const draft = useDraftAutosave(content, undefined, start?.draft);
+  // Encryption and signing with keys kept in this browser (VIN-226). While the message is to be encrypted its draft is not saved on the server: the text would be there readable.
+  const ring = useKeyring();
+  const [protection, setProtection] = useState<Protection>({ encrypt: false, sign: false });
+  const [passphrase, setPassphrase] = useState('');
+  const [protectError, setProtectError] = useState<string | null>(null);
+  const draft = useDraftAutosave(protection.encrypt ? null : content, undefined, start?.draft);
   const [busy, setBusy] = useState<'sending' | 'deleting' | null>(null);
   const busyRef = useRef(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -131,7 +140,30 @@ export function ComposeScreen({ address, start }: ComposeScreenProps) {
   const deliver = async (sendAt?: Date) => {
     try {
       const draftId = await draft.settle();
-      const message = withSignature(content as NonNullable<typeof content>, signature);
+      let message = withSignature(content as NonNullable<typeof content>, signature);
+      if (protection.encrypt || protection.sign) {
+        try {
+          const signer = unlockedKeyOf(ring.address) ?? (await unlockOwn(ring.address, passphrase));
+          message = await protectContent(
+            message,
+            protection,
+            ring.publicKeys,
+            ring.own?.publicKey,
+            signer,
+          );
+          setPassphrase('');
+        } catch (error) {
+          draft.resume();
+          setProtectError(
+            error instanceof PgpError && error.kind === 'badPassphrase'
+              ? t('compose.pgp.badPassphrase')
+              : t('compose.pgp.failed'),
+          );
+          busyRef.current = false;
+          setBusy(null);
+          return;
+        }
+      }
       if (sendAt) {
         const queued = await apiPost<Scheduled>('/api/v1/scheduled', {
           ...message,
@@ -311,6 +343,18 @@ export function ComposeScreen({ address, start }: ComposeScreenProps) {
             />
             {t('compose.receipt')}
           </label>
+          <ProtectCard
+            ring={ring}
+            value={protection}
+            onChange={(next) => {
+              setProtection(next);
+              setProtectError(null);
+            }}
+            missing={missingKeys([...values.to, ...values.cc, ...values.bcc], ring.publicKeys)}
+            passphrase={passphrase}
+            onPassphrase={setPassphrase}
+            error={protectError}
+          />
           <SignatureCard
             signatures={signatures.list}
             selectedId={signatureId}
