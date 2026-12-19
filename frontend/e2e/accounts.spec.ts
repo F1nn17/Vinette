@@ -62,7 +62,9 @@ test.describe('several mailboxes', () => {
     await openAddWindow(page);
     await fill(page, accounts.alice.address, 'not-the-password');
 
-    await expect(page.getByRole('alert')).toContainText('не принял адрес или пароль');
+    await expect(page.getByRole('dialog').getByRole('alert')).toContainText(
+      'не принял адрес или пароль',
+    );
     await expect(page.getByLabel('Пароль', { exact: true })).toHaveValue('');
     await page.getByRole('button', { name: 'Отмена' }).click();
     await expect(menuButton(page)).toHaveAttribute('title', accounts.bob.address);

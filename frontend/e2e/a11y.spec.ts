@@ -265,9 +265,11 @@ test.describe('accessibility: zoom, motion and the keyboard', () => {
     await button.focus();
     await page.keyboard.press('Enter');
     await expect(page.getByRole('menuitem', { name: 'Настройки' })).toBeVisible();
-    await expect(page.getByRole('menuitem').first()).toBeFocused();
+    // The mailboxes (`menuitemradio`) come first, then the commands.
+    const items = page.getByRole('menu').locator('[role^="menuitem"]');
+    await expect(items.first()).toBeFocused();
     await page.keyboard.press('ArrowDown');
-    await expect(page.getByRole('menuitem').nth(1)).toBeFocused();
+    await expect(items.nth(1)).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(page.getByRole('menuitem', { name: 'Настройки' })).toBeHidden();
     await expect(button).toBeFocused();
