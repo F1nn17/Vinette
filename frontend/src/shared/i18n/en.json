@@ -490,7 +490,8 @@
     "flagged": "Flagged",
     "contacts": "Contacts",
     "filters": "Filters",
-    "calendar": "Calendar"
+    "calendar": "Calendar",
+    "snoozed": "Snoozed"
   },
   "sidebar": {
     "compose": "Compose",

@@ -504,7 +504,8 @@
     "flagged": "С флажком",
     "contacts": "Контакты",
     "filters": "Фильтры",
-    "calendar": "Календарь"
+    "calendar": "Календарь",
+    "snoozed": "Отложено на потом"
   },
   "sidebar": {
     "compose": "Написать",

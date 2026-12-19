@@ -463,7 +463,7 @@ export function ReadingPane({
           )}
         </div>
         {folderRole !== 'drafts' && (
-          <div className="w-full max-w-[640px] shrink-0">
+          <div className="w-full shrink-0">
             {quickReply?.({
               id: message.id,
               senderName: message.from?.name || message.from?.address || '',
