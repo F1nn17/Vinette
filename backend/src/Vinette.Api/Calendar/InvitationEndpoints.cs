@@ -30,7 +30,7 @@ public sealed record InvitationAttendeeDto(string Name, string Address, string R
 /// <param name="Attendees">The first ones of them (at most 10; for a <c>reply</c>, the one who answered).</param>
 /// <param name="MyResponse">The answer of the reader as the invitation shows it: <c>none</c>, <c>accepted</c>, <c>declined</c> or <c>tentative</c>.</param>
 /// <param name="Updated">The organizer has changed the meeting since it was first sent (its version number is above zero).</param>
-/// <param name="CanRespond">The reader can answer it here (<c>POST /messages/{id}/invitation</c> with <c>accepted</c>, <c>declined</c> or <c>tentative</c>): an invitation with an organizer to answer to, from a sender the checks of the server do not call suspicious.</param>
+/// <param name="CanRespond">The reader can answer it here (<c>POST /messages/{id}/invitation</c> with <c>accepted</c>, <c>declined</c> or <c>tentative</c>): an invitation with an organizer to answer to, from a sender the checks of the server do not call suspicious. For a <c>reply</c>: the answer of a guest can be taken into the meeting (<c>apply</c>).</param>
 /// <param name="CanUseCalendar">The calendar is set up, so that the meeting can be put into it or taken out of it.</param>
 /// <param name="OrganizerDiffers">The organizer's address is not the sender's: the answer goes to the organizer, and the reader is shown that.</param>
 public sealed record InvitationDto(
@@ -52,13 +52,13 @@ public sealed record InvitationDto(
     bool OrganizerDiffers);
 
 /// <summary>What the reader decided about the meeting.</summary>
-/// <param name="Response"><c>accepted</c>, <c>declined</c>, <c>tentative</c> (answer the organizer; accepted and tentative put the meeting into the calendar, declined takes it out), <c>add</c> (put a shared event into the calendar, no answer) or <c>remove</c> (take a called-off meeting out of the calendar).</param>
+/// <param name="Response"><c>accepted</c>, <c>declined</c>, <c>tentative</c> (answer the organizer; accepted and tentative put the meeting into the calendar, declined takes it out), <c>add</c> (put a shared event into the calendar, no answer), <c>remove</c> (take a called-off meeting out of the calendar) or <c>apply</c> (take the answer of an invited person, which this message brings, into the meeting the reader organizes).</param>
 public sealed record InvitationBody(string? Response);
 
 /// <summary>What was done.</summary>
 /// <param name="Response">What was asked.</param>
 /// <param name="ReplySent">The answer went to the organizer.</param>
-/// <param name="Calendar"><c>saved</c> (the meeting is in the calendar), <c>removed</c> (it is out), <c>none</c> (the calendar is not set up here) or <c>failed</c> (the calendar server could not be reached; the answer, if one was asked for, was sent all the same).</param>
+/// <param name="Calendar"><c>saved</c> (the meeting is in the calendar), <c>removed</c> (it is out), <c>updated</c> (the answer of a guest is in the meeting), <c>none</c> (the calendar is not set up here) or <c>failed</c> (the calendar server could not be reached; the answer, if one was asked for, was sent all the same).</param>
 /// <param name="Copy">For a sent answer: what became of the copy in the "Sent" folder.</param>
 public sealed record InvitationResultDto(string Response, bool ReplySent, string Calendar, string? Copy = null);
 
@@ -136,6 +136,19 @@ public static class InvitationEndpoints
         _ => "none",
     };
 
+    /// <summary>
+    /// The answer an <c>iTIP</c> reply brings (VIN-266), if the reader may take it into the meeting they organize: the reply names the reader as organizer, has one attendee, who is the
+    /// one who sent it (and whose message the checks of the server do not call suspicious), and an answer. Null otherwise.
+    /// </summary>
+    private static (string Address, string PartStat)? AnswerOf(CalendarEvent e, ParsedMessage parsed, string myAddress, SenderCheck sender) =>
+        sender.Verdict != SenderVerdict.Suspicious
+        && e.Organizer is { } organizer && organizer.Address.Equals(myAddress, StringComparison.OrdinalIgnoreCase)
+        && e.Attendees is [{ Address.Length: > 0 } who]
+        && who.Address.Equals(parsed.From?.Address, StringComparison.OrdinalIgnoreCase)
+        && who.PartStat is "ACCEPTED" or "DECLINED" or "TENTATIVE"
+            ? (who.Address, who.PartStat)
+            : null;
+
     private static bool Differs(CalendarEvent e, ParsedMessage parsed) =>
         e.Organizer is { Address.Length: > 0 } organizer && !string.Equals(organizer.Address, parsed.From?.Address, StringComparison.OrdinalIgnoreCase);
 
@@ -166,7 +179,7 @@ public static class InvitationEndpoints
             [.. e.Attendees.Take(10).Select(a => new InvitationAttendeeDto(a.Name, a.Address, ResponseOf(a.PartStat)))],
             mine is null ? "none" : ResponseOf(mine.PartStat),
             e.Sequence > 0,
-            method == "request" && e.Organizer is { Address.Length: > 0 } && sender.Verdict != SenderVerdict.Suspicious,
+            (method == "request" && e.Organizer is { Address.Length: > 0 } && sender.Verdict != SenderVerdict.Suspicious) || (method == "reply" && calendarAvailable && AnswerOf(e, parsed, myAddress, sender) is not null),
             calendarAvailable,
             Differs(e, parsed));
     }
@@ -187,9 +200,9 @@ public static class InvitationEndpoints
         CancellationToken cancellationToken)
     {
         var response = body?.Response;
-        if (response is not ("accepted" or "declined" or "tentative" or "add" or "remove"))
+        if (response is not ("accepted" or "declined" or "tentative" or "add" or "remove" or "apply"))
         {
-            return Problem(StatusCodes.Status400BadRequest, "response must be accepted, declined, tentative, add or remove.", ErrorCodes.BadRequest);
+            return Problem(StatusCodes.Status400BadRequest, "response must be accepted, declined, tentative, add, remove or apply.", ErrorCodes.BadRequest);
         }
 
         var credentials = http.GetMailCredentials(sessions);
@@ -222,6 +235,15 @@ public static class InvitationEndpoints
                 }
 
                 result = CalendarOutcome(await calendar.SaveInvitationAsync(credentials, e, credentials.Address, "NEEDS-ACTION", cancellationToken));
+                break;
+
+            case "apply" when method == "reply" && AnswerOf(e, parsed, credentials.Address, senderVerifier.Check(parsed.AuthenticationResults, parsed.From?.Address)) is { } answer:
+                if (!withCalendar)
+                {
+                    return Problem(StatusCodes.Status404NotFound, "The calendar is not available here.", ErrorCodes.CalendarDisabled);
+                }
+
+                result = await calendar.ApplyReplyAsync(credentials, e.Uid, answer.Address, answer.PartStat, cancellationToken) ? "updated" : "none";
                 break;
 
             case "remove" when method == "cancel":

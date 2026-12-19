@@ -7,19 +7,45 @@ export type CalendarItem = components['schemas']['CalendarItemDto'];
 export type CalendarEvent = components['schemas']['CalendarEventDto'];
 export type CalendarEventBody = components['schemas']['CalendarEventBody'];
 export type CalendarRange = components['schemas']['CalendarRangeResponse'];
+export type CalendarInfo = components['schemas']['CalendarInfoDto'];
+export type CalendarGuest = components['schemas']['CalendarGuestDto'];
 
 export const CALENDAR_KEY = ['calendar'] as const;
 
-/** The times events happen in `[from, to)` (`GET /calendar/events`), earliest first. The previous period stays on screen while the next one is read. */
-export function useCalendarRange(from: Date, to: Date) {
+/** The calendars of the user (`GET /calendar/calendars`), in the order the server gives them; the first takes new events unless another is chosen. */
+export function useCalendars() {
+  return useQuery({
+    queryKey: [...CALENDAR_KEY, 'calendars'],
+    queryFn: ({ signal }) =>
+      apiGet<{ items: CalendarInfo[] }>('/api/v1/calendar/calendars', signal),
+    select: (data) => data.items,
+    retry: false,
+    staleTime: 5 * 60_000,
+  });
+}
+
+/**
+ * The times events happen in `[from, to)` (`GET /calendar/events`), earliest first. The previous period stays on screen while the next one is read.
+ * `calendars` names the calendars to read; null reads all of them, and an empty list (all turned off) reads none. `ready` false waits (the list of calendars
+ * that tells which are on has not come yet).
+ */
+export function useCalendarRange(
+  from: Date,
+  to: Date,
+  calendars: string[] | null = null,
+  ready = true,
+) {
   const f = from.toISOString();
   const t = to.toISOString();
+  const named = calendars === null ? null : calendars.join(',');
   return useQuery({
-    queryKey: [...CALENDAR_KEY, 'range', f, t],
+    queryKey: [...CALENDAR_KEY, 'range', f, t, named],
     queryFn: ({ signal }) => {
       const params = new URLSearchParams({ from: f, to: t, timeZone: deviceTimeZone() });
+      if (named !== null) params.set('calendars', named);
       return apiGet<CalendarRange>(`/api/v1/calendar/events?${params.toString()}`, signal);
     },
+    enabled: ready && (calendars === null || calendars.length > 0),
     placeholderData: keepPreviousData,
     retry: false,
     staleTime: 30_000,
@@ -76,14 +102,18 @@ export function useDeleteEvent() {
       etag,
       scope = 'all',
       occurrence = null,
+      notify = false,
     }: {
       id: string;
       etag: string | null;
       scope?: Scope;
       occurrence?: string | null;
+      /** Tell the guests that the meeting is called off. */
+      notify?: boolean;
     }) => {
       const params = new URLSearchParams();
       if (etag) params.set('etag', etag);
+      if (notify) params.set('notify', 'true');
       if (scope !== 'all' && occurrence) {
         params.set('scope', scope);
         params.set('occurrence', occurrence);

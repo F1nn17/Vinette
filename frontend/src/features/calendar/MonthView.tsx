@@ -1,9 +1,10 @@
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/shared/lib/cn';
-import { isSameDay, monthGrid, weekDays } from './dates';
+import { dateKey, isSameDay, monthGrid, weekDays } from './dates';
 import { EventButton } from './EventButton';
 import { formatLongDay, weekdayName } from './format';
 import { onDay, type Occurrence } from './occurrences';
+import { useDayFocus } from './use-day-focus';
 
 const MAX_CHIPS = 3;
 
@@ -15,6 +16,7 @@ export function MonthView({
   compact,
   onOpen,
   onOpenDay,
+  onMove,
 }: {
   date: Date;
   now: Date;
@@ -24,9 +26,12 @@ export function MonthView({
   onOpen: (occurrence: Occurrence) => void;
   /** The number of a day, or «ещё N», was pressed: show the week of that day. */
   onOpenDay: (day: Date) => void;
+  /** The arrows went to a day the month does not show: the screen is to move to it. */
+  onMove: (day: Date) => void;
 }) {
   const { t, i18n } = useTranslation();
   const days = monthGrid(date);
+  const keys = useDayFocus('month', date, days, onMove);
   return (
     <div
       className="flex min-h-0 flex-1 flex-col overflow-y-auto"
@@ -34,6 +39,9 @@ export function MonthView({
       role="region"
       aria-label={t('calendar.list')}
     >
+      <p id="month-grid-hint" className="sr-only">
+        {t('calendar.gridHint')}
+      </p>
       <div className="grid shrink-0 grid-cols-7 border-b border-subtle">
         {weekDays(date).map((day) => (
           <div key={day.getDay()} className="py-2 text-center text-meta font-medium text-muted">
@@ -61,6 +69,11 @@ export function MonthView({
                 type="button"
                 aria-label={t('calendar.openWeek', { date: formatLongDay(day, i18n.language) })}
                 onClick={() => onOpenDay(day)}
+                data-day={dateKey(day)}
+                tabIndex={keys.isFocus(day) ? 0 : -1}
+                aria-describedby={keys.isFocus(day) ? 'month-grid-hint' : undefined}
+                aria-current={today ? 'date' : undefined}
+                onKeyDown={keys.onKeyDown}
                 className={cn(
                   'flex size-8 items-center justify-center self-start rounded-pill text-secondary font-semibold hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent max-md:size-11',
                   today

@@ -69,7 +69,9 @@ public sealed class InvitationApiTests(DovecotFixture dovecot) : IDisposable
 
         public List<string> Removed { get; } = [];
 
-        public Task<IReadOnlyList<CalendarEntry>> RangeAsync(MailCredentials credentials, DateTimeOffset rangeStart, DateTimeOffset rangeEnd, TimeZoneInfo zone, int max, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<CalendarEntry>> RangeAsync(MailCredentials credentials, DateTimeOffset rangeStart, DateTimeOffset rangeEnd, TimeZoneInfo zone, int max, IReadOnlyCollection<string>? calendars, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<CalendarInfo>> CalendarsAsync(MailCredentials credentials, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task<StoredEvent> GetAsync(MailCredentials credentials, string id, TimeZoneInfo zone, CancellationToken cancellationToken) => throw new NotSupportedException();
 
@@ -89,6 +91,16 @@ public sealed class InvitationApiTests(DovecotFixture dovecot) : IDisposable
         {
             Saved.Add((invitation.Uid, partStat, myAddress));
             return Task.FromResult(Outcome);
+        }
+
+        public List<(string Uid, string Address, string PartStat)> Applied { get; } = [];
+
+        public bool ApplyWorks { get; set; } = true;
+
+        public Task<bool> ApplyReplyAsync(MailCredentials credentials, string uid, string attendee, string partStat, CancellationToken cancellationToken)
+        {
+            Applied.Add((uid, attendee, partStat));
+            return Task.FromResult(ApplyWorks);
         }
 
         public Task<bool> RemoveByUidAsync(MailCredentials credentials, string uid, CancellationToken cancellationToken)
@@ -116,6 +128,19 @@ public sealed class InvitationApiTests(DovecotFixture dovecot) : IDisposable
     {
         var account = await dovecot.CreateAccountAsync("inv" + Guid.NewGuid().ToString("N")[..10], Token);
         await dovecot.SaveFixtureAsync(account, "INBOX", fixture, Token);
+        return await SignInToAsync(account);
+    }
+
+    /// <summary>The same with a message written out in the test, given the address of the new mailbox.</summary>
+    private async Task<(HttpClient Client, string Session, string Id, string Address)> WithRawAsync(Func<string, string> message)
+    {
+        var account = await dovecot.CreateAccountAsync("inv" + Guid.NewGuid().ToString("N")[..10], Token);
+        await dovecot.SaveRawMessageAsync(account, "INBOX", message(account.Address), Token);
+        return await SignInToAsync(account);
+    }
+
+    private async Task<(HttpClient Client, string Session, string Id, string Address)> SignInToAsync(MailAccount account)
+    {
         var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
         var login = await CsrfClient.PostJsonAsync(client, "/api/v1/auth/login", new { address = account.Address, password = account.Password, rememberMe = false }, Token);
         var session = login.Headers.GetValues("Set-Cookie").Single(v => v.StartsWith(SessionCookie.Name + "=", StringComparison.Ordinal)).Split(';')[0];
@@ -333,5 +358,69 @@ public sealed class InvitationApiTests(DovecotFixture dovecot) : IDisposable
         Assert.Equal("saved", recorded.Details["calendar"]);
         Assert.All(recorded.Details.Values, v => Assert.DoesNotContain("olga", v, StringComparison.OrdinalIgnoreCase));
         Assert.DoesNotContain("Planning", JsonSerializer.Serialize(recorded), StringComparison.Ordinal);
+    }
+
+    private static string ReplyTo(string organizer, string from = "bob@vinette.test", string attendee = "bob@vinette.test", string partStat = "DECLINED") => $"""
+        From: Bob <{from}>
+        To: <{organizer}>
+        Date: Sun, 18 Oct 2026 09:00:00 +0200
+        Message-ID: <rep-{Guid.NewGuid():N}@vinette.test>
+        MIME-Version: 1.0
+        Subject: Declined: Planning
+        Content-Type: text/calendar; charset=utf-8; method=REPLY
+
+        BEGIN:VCALENDAR
+        VERSION:2.0
+        METHOD:REPLY
+        BEGIN:VEVENT
+        UID:planning-weekly-1
+        SEQUENCE:0
+        SUMMARY:Planning
+        DTSTART:20261020T080000Z
+        ORGANIZER:mailto:{organizer}
+        ATTENDEE;CN=Bob;PARTSTAT={partStat}:mailto:{attendee}
+        END:VEVENT
+        END:VCALENDAR
+        """.Replace("\n        ", "\n", StringComparison.Ordinal).TrimStart();
+
+    [Fact]
+    public async Task The_Answer_Of_A_Guest_Can_Be_Taken_Into_The_Meeting_The_Reader_Organizes()
+    {
+        var (client, session, id, me) = await WithRawAsync(address => ReplyTo(address));
+
+        var card = (await ReadAsync(client, session, id)).GetProperty("invitation");
+        var (status, result) = await AnswerAsync(client, session, id, "apply");
+
+        Assert.True(card.GetProperty("canRespond").GetBoolean());
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Equal("updated", result.GetProperty("calendar").GetString());
+        Assert.False(result.GetProperty("replySent").GetBoolean());
+        Assert.Equal([("planning-weekly-1", "bob@vinette.test", "DECLINED")], calendar.Applied);
+        Assert.Empty(outgoing.Sent);
+        Assert.NotEmpty(me);
+    }
+
+    [Fact]
+    public async Task An_Answer_From_Someone_Who_Is_Not_The_Guest_It_Names_Is_Not_Taken_In()
+    {
+        var (client, session, id, _) = await WithRawAsync(address => ReplyTo(address, from: "mallory@example.org"));
+
+        var card = (await ReadAsync(client, session, id)).GetProperty("invitation");
+        var (status, _) = await AnswerAsync(client, session, id, "apply");
+
+        Assert.False(card.GetProperty("canRespond").GetBoolean());
+        Assert.Equal(HttpStatusCode.BadRequest, status);
+        Assert.Empty(calendar.Applied);
+    }
+
+    [Fact]
+    public async Task An_Answer_To_A_Meeting_Of_Somebody_Else_Is_Not_Taken_In()
+    {
+        var (client, session, id, _) = await WithAsync("invitations/reply.eml");
+
+        var (status, _) = await AnswerAsync(client, session, id, "apply");
+
+        Assert.Equal(HttpStatusCode.BadRequest, status);
+        Assert.Empty(calendar.Applied);
     }
 }

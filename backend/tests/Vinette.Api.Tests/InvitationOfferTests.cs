@@ -119,12 +119,12 @@ public sealed class InvitationOfferTests
     }
 
     [Fact]
-    public async Task Somebody_Elses_Answer_Is_Only_Shown()
+    public async Task Somebody_Elses_Answer_Is_Shown_And_Can_Be_Applied_By_The_Organizer()
     {
         var card = await CardAsync("invitations/reply.eml");
 
         Assert.Equal("reply", card!.Method);
-        Assert.False(card.CanRespond);
+        Assert.True(card.CanRespond); // the reader organizes the meeting and the one who answered is the sender: the answer can be applied (never automatically)
         Assert.Equal("accepted", Assert.Single(card.Attendees).Response);
     }
 

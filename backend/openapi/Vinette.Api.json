@@ -5048,6 +5048,46 @@
         }
       }
     },
+    "/api/v1/calendar/calendars": {
+      "get": {
+        "tags": [
+          "Calendar"
+        ],
+        "operationId": "ListCalendars",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarListResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/calendar/events": {
       "get": {
         "tags": [
@@ -5071,6 +5111,13 @@
           },
           {
             "name": "timeZone",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "calendars",
             "in": "query",
             "schema": {
               "type": "string"
@@ -5370,6 +5417,13 @@
             "in": "query",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "notify",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -6897,6 +6951,27 @@
               "null",
               "string"
             ]
+          },
+          "attendees": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "calendar": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "notify": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },
@@ -6985,6 +7060,79 @@
               "null",
               "string"
             ]
+          },
+          "calendar": {
+            "type": "string",
+            "default": ""
+          },
+          "guests": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/CalendarGuestDto"
+            }
+          },
+          "canInvite": {
+            "type": "boolean",
+            "default": true
+          },
+          "invitesSent": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "invitesFailed": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "CalendarGuestDto": {
+        "required": [
+          "address",
+          "name",
+          "response"
+        ],
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "response": {
+            "type": "string"
+          }
+        }
+      },
+      "CalendarInfoDto": {
+        "required": [
+          "id",
+          "name",
+          "color"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "color": {
+            "type": "string"
           }
         }
       },
@@ -7046,6 +7194,24 @@
               "string"
             ],
             "format": "int32"
+          },
+          "calendar": {
+            "type": "string",
+            "default": ""
+          }
+        }
+      },
+      "CalendarListResponse": {
+        "required": [
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CalendarInfoDto"
+            }
           }
         }
       },

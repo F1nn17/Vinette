@@ -172,6 +172,19 @@ test.describe('accessibility: writing, scheduled mail and settings', () => {
     await expectAccessible(page, 'the calendar');
   });
 
+  test('the month of the calendar, with the keyboard on a day', async ({ page }) => {
+    await page.goto('/calendar?view=month');
+    await expect(page.getByRole('heading', { level: 1, name: 'Календарь' })).toBeVisible();
+    const days = page.locator('[data-day]');
+    await expect(days.first()).toBeVisible();
+    // One day is in the tab order (the others are reached with the arrows)
+    await expect(page.locator('[data-day][tabindex="0"]')).toHaveCount(1);
+    await page.locator('[data-day][tabindex="0"]').focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('[data-day]:focus')).toHaveCount(1);
+    await expectAccessible(page, 'the month of the calendar');
+  });
+
   test('the form of a new event', async ({ page }) => {
     await page.goto('/calendar');
     await page.getByRole('button', { name: 'Создать событие' }).click();
