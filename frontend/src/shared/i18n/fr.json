@@ -452,6 +452,67 @@
         "badPassphrase": "Le mot de passe ne convenait pas.",
         "generic": "Cela n’a pas fonctionné. Réessayez."
       }
+    },
+    "transfer": {
+      "title": "Import et export",
+      "hint": "Téléchargez un dossier sous forme de fichier, ou importez dans un dossier les messages d’un fichier. Pratique quand vous changez de programme de messagerie.",
+      "folder": "Dossier",
+      "exportMbox": "Télécharger en un seul fichier",
+      "exportZip": "Télécharger en zip de messages",
+      "exportHint": "Un seul fichier s’ouvre dans la plupart des programmes de messagerie. Le zip contient un fichier par message.",
+      "import": "Importer des messages dans ce dossier",
+      "importing": "Import en cours…",
+      "progress": "Envoi du fichier",
+      "importHint": "Choisissez un fichier de messages, un seul message ou un zip de messages. Les messages présents deux fois dans le fichier sont ignorés.",
+      "result": "Ajoutés : {{imported}}, ignorés : {{skipped}}, illisibles : {{failed}}."
+    },
+    "apps": {
+      "title": "Scripts et programmes",
+      "hint": "Une clé d’accès permet à un script ou à un programme de lire vos messages, et si vous le voulez de les envoyer, sans votre mot de passe. Vous pouvez retirer une clé à tout moment.",
+      "name": "Nom (à quoi sert la clé)",
+      "scope": "Ce qu’elle permet",
+      "scopes": {
+        "read": "Lire les messages seulement",
+        "send": "Lire et envoyer des messages"
+      },
+      "lifetime": "Valable",
+      "days_one": "{{count}} jour",
+      "days_many": "{{count}} jours",
+      "days_other": "{{count}} jours",
+      "password": "Votre mot de passe (pour confirmer)",
+      "storedNote": "Pour fonctionner sans vous, la clé conserve le mot de passe de votre boîte sous forme chiffrée jusqu’à son expiration ou jusqu’à ce que vous la retiriez. Si vous changez votre mot de passe ailleurs, les clés cessent de fonctionner.",
+      "create": "Créer une clé d’accès",
+      "key": "Nouvelle clé d’accès",
+      "keyNote": "Copiez-la maintenant : elle n’est affichée qu’une seule fois et ne pourra plus être affichée.",
+      "copy": "Copier",
+      "copied": "Copié",
+      "none": "Il n’y a pas encore de clé.",
+      "list": "Clés",
+      "until": "valable jusqu’au {{date}}",
+      "used": "dernière utilisation le {{date}}",
+      "neverUsed": "pas encore utilisée",
+      "revoke": "Retirer la clé d’accès {{name}}",
+      "problems": {
+        "name": "Donnez un nom à la clé.",
+        "password": "Saisissez votre mot de passe."
+      },
+      "errors": {
+        "wrong_password": "Le mot de passe n’est pas correct.",
+        "too_many_tokens": "Il y a trop de clés. Retirez-en une d’abord.",
+        "token_rate_limited": "Trop de tentatives. Attendez une minute et réessayez."
+      },
+      "hook": {
+        "title": "Annoncer les nouveaux messages",
+        "hint": "Quand un nouveau message arrive dans la boîte de réception, une courte notification est envoyée à cette adresse web ; la vérification a lieu environ une fois par minute. Les messages arrivés pendant que Vinette est arrêté ne sont pas annoncés. Le texte du message n’est jamais envoyé.",
+        "address": "Adresse web (sécurisée, avec un cadenas)",
+        "sender": "Indiquer l’expéditeur",
+        "subject": "Indiquer l’objet",
+        "secret": "Mot de signature",
+        "secretNote": "Il sert à vérifier qu’une notification vient bien de Vinette. Copiez-le maintenant : il n’est affiché qu’une seule fois.",
+        "save": "Enregistrer",
+        "remove": "Désactiver",
+        "disabled": "La notification a été désactivée parce que l’adresse n’a pas répondu plusieurs fois de suite. Enregistrez l’adresse à nouveau pour la réactiver."
+      }
     }
   },
   "account": {
@@ -550,7 +611,15 @@
     "calendar_disabled": "Le calendrier n’est pas configuré ici.",
     "account_not_connected": "Cette boîte mail n’est plus connectée. Ouvrez la principale ou reconnectez-la.",
     "account_rejected": "Cette boîte mail n’a pas accepté son mot de passe et a été déconnectée. Reconnectez-la avec le nouveau mot de passe.",
-    "not_for_this_mailbox": "Ce n’est pas disponible dans une boîte mail connectée. Ouvrez la boîte principale."
+    "not_for_this_mailbox": "Ce n’est pas disponible dans une boîte mail connectée. Ouvrez la boîte principale.",
+    "transfer_disabled": "L’export et l’import de messages sont désactivés ici.",
+    "import_too_large": "Le fichier est trop volumineux ou contient trop de messages. Découpez-le en fichiers plus petits et réessayez.",
+    "import_invalid": "Ce fichier ne ressemble pas à des messages. Choisissez un fichier de messages (mbox, un seul message ou un zip de messages).",
+    "export_too_large": "Le dossier est trop volumineux pour être exporté d’un seul coup. Déplacez une partie des messages dans un autre dossier et réessayez.",
+    "transfer_busy": "Un autre import ou export de vos messages est encore en cours. Attendez qu’il se termine et réessayez.",
+    "app_tokens_disabled": "Les clés d’accès pour scripts et programmes sont désactivées ici.",
+    "webhooks_disabled": "L’annonce des nouveaux messages à une adresse web est désactivée ici.",
+    "webhook_address_refused": "Cette adresse web ne peut pas être utilisée. Elle doit être une adresse sécurisée d’un site public, et non une adresse d’un réseau privé."
   },
   "folders": {
     "inbox": "Boîte de réception",

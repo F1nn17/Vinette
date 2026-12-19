@@ -187,6 +187,8 @@ interface UploadOptions {
   /** Called with the share of the file sent so far, 0 to 1. */
   onProgress?: (fraction: number) => void;
   signal?: AbortSignal;
+  /** Sends the file itself as the body of the request (the import of mail does), not as a form field. */
+  raw?: boolean;
 }
 
 /** The headers of an XMLHttpRequest answer, as `Headers`. */
@@ -207,7 +209,7 @@ function headersOf(xhr: XMLHttpRequest): Headers {
 export async function apiUpload<T>(
   path: string,
   file: File,
-  { onProgress, signal }: UploadOptions = {},
+  { onProgress, signal, raw }: UploadOptions = {},
 ): Promise<T> {
   const send = async (): Promise<Response> => {
     const token = await getCsrfToken();
@@ -245,6 +247,10 @@ export async function apiUpload<T>(
         done();
         reject(new DOMException('Aborted', 'AbortError'));
       };
+      if (raw) {
+        xhr.send(file);
+        return;
+      }
       const form = new FormData();
       form.append('file', file, file.name);
       xhr.send(form);

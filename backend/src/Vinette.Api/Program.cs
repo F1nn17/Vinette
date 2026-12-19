@@ -16,6 +16,7 @@ using Vinette.Api.Security;
 using Vinette.Api.Sessions;
 using Vinette.Api.Settings;
 using Vinette.Api.Spa;
+using Vinette.Api.Tokens;
 using Vinette.Api.TwoFactor;
 
 // Container HEALTHCHECK: chiseled images ship no curl, so the app probes itself.
@@ -58,6 +59,7 @@ builder.Services.AddVinetteTracing(builder.Configuration);
 builder.Services.AddVinetteSessions();
 builder.Services.AddVinetteSettings();
 builder.Services.AddVinetteTwoFactor();
+builder.Services.AddVinetteAppTokens();
 builder.Services.AddVinetteAttachments();
 builder.Services.AddVinetteScheduling();
 builder.Services.AddVinetteAuthentication(builder.Configuration);
@@ -129,6 +131,7 @@ app.UseStaticFiles(new StaticFileOptions
 app.UseAuthentication();
 app.UseVinetteCsrf();
 app.UseAuthorization();
+app.UseMiddleware<Vinette.Api.Tokens.AppTokenScopeMiddleware>();
 app.UseMiddleware<Vinette.Api.Accounts.ActiveAccountMiddleware>();
 
 if (app.Environment.IsDevelopment())
@@ -157,6 +160,8 @@ api.MapSend();
 api.MapReceipts();
 api.MapUnsubscribe();
 api.MapMessageTools();
+api.MapTransfer();
+api.MapAppTokens();
 api.MapScheduled();
 api.MapQuote();
 api.MapRecipientSuggestions();

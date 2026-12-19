@@ -12,7 +12,12 @@ import {
   useUpdateSettings,
   type ListDensity,
 } from './api';
-import { useCanChangePassword, useCanUseTwoFactor } from '@/features/auth';
+import {
+  useCanChangePassword,
+  useCanTransfer,
+  useCanUseAppTokens,
+  useCanUseTwoFactor,
+} from '@/features/auth';
 import { FoldersEditor } from '@/features/mailbox/FoldersEditor';
 import { NotificationsCard } from '@/features/notifications/NotificationsCard';
 import { IdentitiesEditor } from './IdentitiesEditor';
@@ -24,6 +29,14 @@ import { TwoFactorCard } from './TwoFactorCard';
 
 // The keys of mail encryption bring their own code: loaded when the section is shown, not with the first page.
 const PgpCard = lazy(() => import('@/features/pgp/PgpCard').then((m) => ({ default: m.PgpCard })));
+
+// Taking a folder out and the keys for scripts are rarely used: loaded when the section is shown.
+const TransferCard = lazy(() =>
+  import('./TransferCard').then((m) => ({ default: m.TransferCard })),
+);
+const AppTokensCard = lazy(() =>
+  import('./AppTokensCard').then((m) => ({ default: m.AppTokensCard })),
+);
 
 const DENSITIES: ListDensity[] = ['comfortable', 'compact'];
 
@@ -66,6 +79,8 @@ export function SettingsScreen() {
   const untrust = useUntrustImageSender();
   const canChangePassword = useCanChangePassword();
   const canUseTwoFactor = useCanUseTwoFactor();
+  const canTransfer = useCanTransfer();
+  const canUseAppTokens = useCanUseAppTokens();
   const theme = useThemePreference();
 
   if (settings.isPending) {
@@ -259,6 +274,26 @@ export function SettingsScreen() {
           <PgpCard />
         </Suspense>
       </Section>
+
+      {canTransfer && (
+        <Section
+          id="settings-transfer"
+          title={t('settings.transfer.title')}
+          hint={t('settings.transfer.hint')}
+        >
+          <Suspense fallback={null}>
+            <TransferCard />
+          </Suspense>
+        </Section>
+      )}
+
+      {canUseAppTokens && (
+        <Section id="settings-apps" title={t('settings.apps.title')} hint={t('settings.apps.hint')}>
+          <Suspense fallback={null}>
+            <AppTokensCard />
+          </Suspense>
+        </Section>
+      )}
 
       {canChangePassword && (
         <Section

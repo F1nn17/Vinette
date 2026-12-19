@@ -114,6 +114,8 @@ public static partial class AuthEndpoints
                 await mail.ReleaseAsync(id, cancellationToken);
             }
 
+            // Tokens for scripts (VIN-234) hold the old password: they are given the new one, so that the scripts go on working.
+            await http.RequestServices.GetRequiredService<Vinette.Api.Tokens.AppTokenService>().RekeyAsync(address, body.NewPassword, cancellationToken);
             await sessions.EndAsync(current.Id, cancellationToken);
             var session = await sessions.CreateAsync(address, body.NewPassword, current.RememberMe, clientIp, cancellationToken);
             SessionCookie.Write(http.Response, session.Id, current.RememberMe, sessionOptions.Value, time);

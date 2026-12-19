@@ -40,6 +40,9 @@ public static class ConfigurationExtensions
         AddValidated<IdentityOptions>(services, configuration, IdentityOptions.SectionName);
         AddValidated<ContactsOptions>(services, configuration, ContactsOptions.SectionName);
         AddValidated<CalendarOptions>(services, configuration, CalendarOptions.SectionName);
+        AddValidated<TransferOptions>(services, configuration, TransferOptions.SectionName);
+        AddValidated<AppTokensOptions>(services, configuration, AppTokensOptions.SectionName);
+        AddValidated<WebhooksOptions>(services, configuration, WebhooksOptions.SectionName);
         AddValidated<SharedMailboxesOptions>(services, configuration, SharedMailboxesOptions.SectionName);
         AddValidated<AccountsOptions>(services, configuration, AccountsOptions.SectionName);
         services.AddSingleton<AccountServerCatalog>();

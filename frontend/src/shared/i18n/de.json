@@ -449,6 +449,66 @@
         "badPassphrase": "Das Passwort passte nicht.",
         "generic": "Das hat nicht funktioniert. Versuchen Sie es erneut."
       }
+    },
+    "transfer": {
+      "title": "Import und Export",
+      "hint": "Laden Sie einen Ordner als Datei herunter oder spielen Sie Nachrichten aus einer Datei in einen Ordner ein. Praktisch beim Wechsel von einem anderen Mailprogramm.",
+      "folder": "Ordner",
+      "exportMbox": "Als eine Datei herunterladen",
+      "exportZip": "Als Zip mit Nachrichten herunterladen",
+      "exportHint": "Eine Datei lässt sich in den meisten Mailprogrammen öffnen. Das Zip enthält für jede Nachricht eine eigene Datei.",
+      "import": "Nachrichten in diesen Ordner importieren",
+      "importing": "Import läuft …",
+      "progress": "Datei wird gesendet",
+      "importHint": "Wählen Sie eine Datei mit Nachrichten, eine einzelne Nachricht oder ein Zip mit Nachrichten. Nachrichten, die in der Datei doppelt vorkommen, werden übersprungen.",
+      "result": "Hinzugefügt: {{imported}}, übersprungen: {{skipped}}, nicht lesbar: {{failed}}."
+    },
+    "apps": {
+      "title": "Skripte und Programme",
+      "hint": "Mit einem Zugangsschlüssel kann ein Skript oder ein Programm Ihre Nachrichten lesen, auf Wunsch auch senden, ohne Ihr Passwort. Sie können einen Schlüssel jederzeit zurückziehen.",
+      "name": "Name (wofür der Schlüssel ist)",
+      "scope": "Was er darf",
+      "scopes": {
+        "read": "Nachrichten nur lesen",
+        "send": "Nachrichten lesen und senden"
+      },
+      "lifetime": "Gültig für",
+      "days_one": "{{count}} Tag",
+      "days_other": "{{count}} Tage",
+      "password": "Ihr Passwort (zur Bestätigung)",
+      "storedNote": "Damit der Schlüssel ohne Sie arbeiten kann, speichert er das Passwort Ihres Postfachs verschlüsselt, bis der Schlüssel abläuft oder Sie ihn zurückziehen. Wenn Sie Ihr Passwort an anderer Stelle ändern, funktionieren die Schlüssel nicht mehr.",
+      "create": "Zugangsschlüssel erstellen",
+      "key": "Neuer Zugangsschlüssel",
+      "keyNote": "Kopieren Sie ihn jetzt: Er wird nur einmal angezeigt und kann nicht erneut angezeigt werden.",
+      "copy": "Kopieren",
+      "copied": "Kopiert",
+      "none": "Es gibt noch keine Schlüssel.",
+      "list": "Schlüssel",
+      "until": "gültig bis {{date}}",
+      "used": "zuletzt verwendet {{date}}",
+      "neverUsed": "noch nicht verwendet",
+      "revoke": "Zugangsschlüssel {{name}} zurückziehen",
+      "problems": {
+        "name": "Geben Sie dem Schlüssel einen Namen.",
+        "password": "Geben Sie Ihr Passwort ein."
+      },
+      "errors": {
+        "wrong_password": "Das Passwort ist nicht richtig.",
+        "too_many_tokens": "Es gibt zu viele Schlüssel. Ziehen Sie zuerst einen zurück.",
+        "token_rate_limited": "Zu viele Versuche. Warten Sie eine Minute und versuchen Sie es erneut."
+      },
+      "hook": {
+        "title": "Über neue Nachrichten benachrichtigen",
+        "hint": "Wenn eine neue Nachricht im Posteingang ankommt, wird eine kurze Meldung an diese Webadresse gesendet; geprüft wird etwa einmal pro Minute. Nachrichten, die ankommen, während Vinette angehalten ist, werden nicht gemeldet. Der Text der Nachricht wird nie gesendet.",
+        "address": "Webadresse (eine gesicherte, mit Schloss)",
+        "sender": "Absender angeben",
+        "subject": "Betreff angeben",
+        "secret": "Signaturwort",
+        "secretNote": "Damit wird geprüft, dass eine Meldung wirklich von Vinette kommt. Kopieren Sie es jetzt: Es wird nur einmal angezeigt.",
+        "save": "Speichern",
+        "remove": "Ausschalten",
+        "disabled": "Die Benachrichtigung wurde ausgeschaltet, weil die Adresse mehrmals hintereinander nicht geantwortet hat. Speichern Sie die Adresse erneut, um sie wieder einzuschalten."
+      }
     }
   },
   "account": {
@@ -543,7 +603,15 @@
     "calendar_disabled": "Der Kalender ist hier nicht eingerichtet.",
     "account_not_connected": "Dieses Postfach ist nicht mehr verbunden. Öffnen Sie das Hauptpostfach oder verbinden Sie es erneut.",
     "account_rejected": "Dieses Postfach hat sein Passwort nicht akzeptiert und wurde getrennt. Verbinden Sie es erneut mit dem neuen Passwort.",
-    "not_for_this_mailbox": "Das ist in einem verbundenen Postfach nicht verfügbar. Öffnen Sie das Hauptpostfach."
+    "not_for_this_mailbox": "Das ist in einem verbundenen Postfach nicht verfügbar. Öffnen Sie das Hauptpostfach.",
+    "transfer_disabled": "Das Ausspielen und Einspielen von Nachrichten ist hier ausgeschaltet.",
+    "import_too_large": "Die Datei ist zu groß oder enthält zu viele Nachrichten. Teilen Sie sie in kleinere Dateien auf und versuchen Sie es erneut.",
+    "import_invalid": "Diese Datei sieht nicht nach Nachrichten aus. Wählen Sie eine Datei mit Nachrichten (mbox, eine einzelne Nachricht oder ein Zip mit Nachrichten).",
+    "export_too_large": "Der Ordner ist zu groß, um ihn auf einmal herunterzuladen. Verschieben Sie einen Teil der Nachrichten in einen anderen Ordner und versuchen Sie es erneut.",
+    "transfer_busy": "Ein anderer Import oder Export Ihrer Nachrichten läuft noch. Warten Sie, bis er beendet ist, und versuchen Sie es erneut.",
+    "app_tokens_disabled": "Zugangsschlüssel für Skripte und Programme sind hier ausgeschaltet.",
+    "webhooks_disabled": "Benachrichtigungen über neue Nachrichten an eine Webadresse sind hier ausgeschaltet.",
+    "webhook_address_refused": "Diese Webadresse kann nicht verwendet werden. Sie muss eine gesicherte Adresse einer öffentlichen Seite sein, keine Adresse in einem privaten Netz."
   },
   "folders": {
     "inbox": "Posteingang",

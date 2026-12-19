@@ -42,6 +42,20 @@ describe('apiUpload', () => {
     expect(progress).toEqual([0.5, 1]);
   });
 
+  it('sends the file itself as the body when asked to', async () => {
+    const result = apiUpload<{ imported: number }>('/api/v1/folders/INBOX/import', file(), {
+      raw: true,
+    });
+    await tick();
+    const xhr = FakeXhr.instances[0]!;
+
+    expect(xhr.body).toBeNull();
+    expect((xhr.rawBody as File).name).toBe('a.txt');
+    xhr.answer(200, { imported: 1 });
+
+    await expect(result).resolves.toEqual({ imported: 1 });
+  });
+
   it('turns an error answer into an ApiError with its code', async () => {
     const result = apiUpload('/api/v1/attachments', file());
     await tick();
