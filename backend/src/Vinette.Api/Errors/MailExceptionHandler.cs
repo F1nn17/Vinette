@@ -19,6 +19,15 @@ public sealed partial class MailExceptionHandler(
     {
         switch (exception)
         {
+            case MailAccessRevokedException when Vinette.Api.Accounts.ActiveAccount.Of(httpContext) is { } active:
+                // An extra account (VIN-247): its server no longer takes the saved password. Only that account goes; the person's own session is as it was.
+                await DisconnectAccountAsync(httpContext, active, cancellationToken);
+                return await WriteAsync(
+                    httpContext,
+                    StatusCodes.Status409Conflict,
+                    "The mail service no longer accepts the saved password of this mailbox. Connect it again.",
+                    ErrorCodes.AccountRejected);
+
             case MailAccessRevokedException:
                 await EndSessionAsync(httpContext, cancellationToken);
                 SessionCookie.Clear(httpContext.Response);
@@ -77,6 +86,18 @@ public sealed partial class MailExceptionHandler(
         }
     }
 
+    private async Task DisconnectAccountAsync(HttpContext httpContext, Vinette.Api.Accounts.ActiveAccount active, CancellationToken cancellationToken)
+    {
+        if (httpContext.GetSession() is not { } session)
+        {
+            return;
+        }
+
+        _ = await services.GetRequiredService<SessionService>().RemoveAccountAsync(session.Id, active.Account.Handle, cancellationToken);
+        await services.GetRequiredService<IMailGateway>().ReleaseAsync(SessionService.AccountConnectionId(session.Id, active.Account.Handle), cancellationToken);
+        LogAccountRevoked(active.Account.ServerId);
+    }
+
     private async Task EndSessionAsync(HttpContext httpContext, CancellationToken cancellationToken)
     {
         // Resolved only now: hosts without sessions (tests of the error pipeline) do not need them.
@@ -129,6 +150,9 @@ public sealed partial class MailExceptionHandler(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The mail server rejected the saved password of {Address}: session ended")]
     private partial void LogRevoked(string? address);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The mail server {ServerId} rejected the saved password of an extra account: the account was disconnected")]
+    private partial void LogAccountRevoked(string serverId);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "No free mail connection for {Address}: answered 503 with Retry-After")]
     private partial void LogBusy(string? address);

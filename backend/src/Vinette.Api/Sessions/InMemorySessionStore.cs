@@ -54,6 +54,45 @@ public sealed class InMemorySessionStore : ISessionStore
         return Task.FromResult(false);
     }
 
+    public Task<AddAccountResult> AddAccountAsync(string sessionId, SessionAccount account, int maxAccounts, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        while (sessions.TryGetValue(sessionId, out var current))
+        {
+            var accounts = current.Accounts ?? [];
+            if (accounts.Count >= maxAccounts)
+            {
+                return Task.FromResult(AddAccountResult.TooMany);
+            }
+
+            if (sessions.TryUpdate(sessionId, current with { Accounts = [.. accounts, account] }, current))
+            {
+                return Task.FromResult(AddAccountResult.Added);
+            }
+        }
+
+        return Task.FromResult(AddAccountResult.NoSession);
+    }
+
+    public Task<bool> RemoveAccountAsync(string sessionId, string handle, CancellationToken cancellationToken)
+    {
+        while (sessions.TryGetValue(sessionId, out var current))
+        {
+            var accounts = current.Accounts ?? [];
+            if (!accounts.Any(a => a.Handle == handle))
+            {
+                return Task.FromResult(false);
+            }
+
+            if (sessions.TryUpdate(sessionId, current with { Accounts = [.. accounts.Where(a => a.Handle != handle)] }, current))
+            {
+                return Task.FromResult(true);
+            }
+        }
+
+        return Task.FromResult(false);
+    }
+
     public Task<bool> RemoveAsync(string sessionId, CancellationToken cancellationToken) =>
         Task.FromResult(sessions.TryRemove(sessionId, out _));
 

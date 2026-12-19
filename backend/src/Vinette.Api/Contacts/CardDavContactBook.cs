@@ -348,7 +348,7 @@ public sealed partial class CardDavContactBook(IHttpClientFactory clients, IOpti
         string? ifNoneMatch = null,
         CancellationToken cancellationToken = default)
     {
-        if (!settings.Enabled || credentials.Kind != MailAuthKind.Password)
+        if (!settings.Enabled || credentials.Kind != MailAuthKind.Password || credentials.Route is not null)
         {
             throw new ContactsUnavailableException("The address book is not available in this sign-in mode.");
         }

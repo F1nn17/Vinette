@@ -102,7 +102,7 @@ public sealed class ManageSieveFilters(ManageSieveSettings? connection) : IMailF
         var s = connection ?? throw new FiltersUnavailableException("Filters are not set up.");
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(s.Timeout);
-        if (credentials.Kind != MailAuthKind.Password)
+        if (credentials.Kind != MailAuthKind.Password || credentials.Route is not null)
         {
             throw new FiltersUnavailableException("Filters need a mailbox password.");
         }

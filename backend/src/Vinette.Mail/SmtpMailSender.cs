@@ -25,7 +25,7 @@ public sealed record SmtpConnectionSettings(
 /// <see cref="IMailSender"/> over SMTP submission (RFC 6409) with MailKit: one short connection per message, signed in with the
 /// user's own address and password, closed afterwards. The connection is never reused and a failed send is never repeated.
 /// </summary>
-public sealed class SmtpMailSender(SmtpConnectionSettings settings) : IMailSender
+public sealed class SmtpMailSender(SmtpConnectionSettings configured) : IMailSender
 {
     public async Task SendAsync(MailCredentials credentials, OutgoingEnvelope envelope, ReadOnlyMemory<byte> message, CancellationToken cancellationToken)
     {
@@ -42,6 +42,11 @@ public sealed class SmtpMailSender(SmtpConnectionSettings settings) : IMailSende
         {
             parsed = await MimeMessage.LoadAsync(stream, cancellationToken).ConfigureAwait(false);
         }
+
+        // An extra account (VIN-247) sends through the submission server of its entry in the administrator's list.
+        var settings = credentials.Route is { } route
+            ? configured with { Host = route.SmtpHost, Port = route.SmtpPort, Security = route.SmtpSecurity }
+            : configured;
 
         var sender = MailboxAddress.Parse(envelope.From);
         var recipients = envelope.Recipients.Select(MailboxAddress.Parse).ToList();

@@ -76,7 +76,7 @@ public static partial class SendEndpoints
             return credentials.Address;
         }
 
-        return Vinette.Api.Settings.SenderIdentity.Resolve(requested, credentials.Address, await settings.GetAsync(credentials.Address, cancellationToken), options);
+        return Vinette.Api.Settings.SenderIdentity.Resolve(requested, credentials.Address, await settings.GetAsync(credentials.Key, cancellationToken), credentials.Route is null ? options : options.WithoutDelegations());
     }
 
     /// <summary>VIN-228: a send as a shared address says in the audit log whose identity it used (the address is one the administrator configured, not a recipient).</summary>
@@ -145,14 +145,14 @@ public static partial class SendEndpoints
 
         // One send of a mailbox at a time, and the limit is asked BEFORE the uploaded files (up to 25 MB, copied again to build the MIME) are read into
         // memory: a hundred parallel requests with a stolen session, however they end, must not hold gigabytes.
-        using var turn = await gate.EnterAsync(TurnKey(credentials.Address), cancellationToken);
-        if (await limiter.CheckAsync(credentials.Address, RequestRecipients(request.To, request.Cc, request.Bcc), cancellationToken) is { } early)
+        using var turn = await gate.EnterAsync(TurnKey(credentials.Key), cancellationToken);
+        if (await limiter.CheckAsync(credentials.Key, RequestRecipients(request.To, request.Cc, request.Bcc), cancellationToken) is { } early)
         {
             LogSendLimited(loggers.CreateLogger("Vinette.Api.Mail.Send"), credentials.Address, (int)Math.Ceiling(early.TotalSeconds));
             return SendRateLimiter.Refusal(early, http);
         }
 
-        var files = await OutgoingFiles.LoadAsync(store, credentials.Address, request.AttachmentIds, cancellationToken);
+        var files = await OutgoingFiles.LoadAsync(store, credentials.Key, request.AttachmentIds, cancellationToken);
         if (files is null)
         {
             return Problem(StatusCodes.Status400BadRequest, "An attached file is not there (any more).", ErrorCodes.BadRequest);
@@ -166,7 +166,7 @@ public static partial class SendEndpoints
         var message = ToMessage(request, credentials, files, html, from);
 
         // What one mailbox may send is limited (a stolen session must not become a spammer); a send that is refused here is not counted.
-        if (await limiter.TryAcquireAsync(credentials.Address, SendRecipients(message), cancellationToken) is { } wait)
+        if (await limiter.TryAcquireAsync(credentials.Key, SendRecipients(message), cancellationToken) is { } wait)
         {
             LogSendLimited(loggers.CreateLogger("Vinette.Api.Mail.Send"), credentials.Address, (int)Math.Ceiling(wait.TotalSeconds));
             audit.Record(new Vinette.Api.Audit.AuditEvent("message.send", "limited", credentials.Address, http.Connection.RemoteIpAddress?.ToString()));
@@ -192,8 +192,8 @@ public static partial class SendEndpoints
         }
 
         // The message is out: what follows must not fail the answer. Only counts are recorded, never the addresses or the subject.
-        audit.Record(new Vinette.Api.Audit.AuditEvent("message.send", "succeeded", credentials.Address, http.Connection.RemoteIpAddress?.ToString(), new Dictionary<string, string> { ["recipients"] = SendRecipients(message).ToString(System.Globalization.CultureInfo.InvariantCulture), ["attachments"] = files.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) }.WithDelegation(from, credentials.Address, identities.Value)));
-        suggestions.Remember(credentials.Address, [.. message.To, .. message.Cc, .. message.Bcc]);
+        audit.Record(new Vinette.Api.Audit.AuditEvent("message.send", "succeeded", credentials.Address, http.Connection.RemoteIpAddress?.ToString(), new Dictionary<string, string> { ["recipients"] = SendRecipients(message).ToString(System.Globalization.CultureInfo.InvariantCulture), ["attachments"] = files.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) }.WithDelegation(from, credentials.Address, credentials.Route is null ? identities.Value : identities.Value.WithoutDelegations())));
+        suggestions.Remember(credentials.Key, [.. message.To, .. message.Cc, .. message.Bcc]);
         var draftRemoved = await TidyAsync(request.AttachmentIds, draft, credentials, store, drafts, loggers);
 
         return Results.Ok(new SentDto(outcome.Message.MessageId, CopyName(outcome.Copy), outcome.CopyId?.ToString(), draftRemoved));
@@ -232,7 +232,7 @@ public static partial class SendEndpoints
         {
             try
             {
-                _ = await store.RemoveAsync(credentials.Address, id, timeout.Token);
+                _ = await store.RemoveAsync(credentials.Key, id, timeout.Token);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or OperationCanceledException)
             {

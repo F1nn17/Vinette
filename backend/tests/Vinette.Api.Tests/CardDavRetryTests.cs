@@ -41,6 +41,17 @@ public sealed class CardDavRetryTests
     private static MailCredentials Someone() => new("session", "someone@vinette.test", "pw");
 
     [Fact]
+    public async Task The_Password_Of_An_Extra_Account_Is_Never_Sent_To_The_Address_Book_Server()
+    {
+        var handler = new Flaky((_, _) => AddressBook());
+        var route = new MailRoute("work", "imap.example.org", 993, Vinette.Core.ConnectionSecurity.Tls, "smtp.example.org", 587, Vinette.Core.ConnectionSecurity.StartTls);
+
+        _ = await Assert.ThrowsAsync<ContactsUnavailableException>(() => Book(handler).ListAsync(new MailCredentials("s#a1", "me@work.example", "foreign-pw", Route: route), Token));
+
+        Assert.Empty(handler.Methods); // nothing was sent anywhere
+    }
+
+    [Fact]
     public async Task A_Read_That_Hits_A_Closed_Connection_Is_Tried_Again()
     {
         var handler = new Flaky((_, n) => n == 1 ? throw new HttpRequestException("The response ended prematurely.") : new HttpResponseMessage(HttpStatusCode.NotFound));

@@ -30,6 +30,7 @@ public sealed class RedisSessionStore(
     private const string Remember = "remember";
     private const string ClientIp = "ip";
     private const string Kind = "kind";
+    private const string AccountPrefix = "acct:";
 
     // Creates a session unless its id exists; KEYS: session, address set; ARGV: lifetime in seconds, session id, then field and value pairs.
     private const string AddScript = """
@@ -54,6 +55,24 @@ public sealed class RedisSessionStore(
         if redis.call('EXISTS', KEYS[1]) == 0 then return 0 end
         redis.call('HSET', KEYS[1], 'password', ARGV[1])
         return 1
+        """;
+
+    // Adds an extra account unless the session has ARGV[3] of them or does not exist; 1 added, 0 too many, -1 no session.
+    private const string AddAccountScript = """
+        if redis.call('EXISTS', KEYS[1]) == 0 then return -1 end
+        local count = 0
+        for _, field in ipairs(redis.call('HKEYS', KEYS[1])) do
+            if string.sub(field, 1, 5) == 'acct:' then count = count + 1 end
+        end
+        if count >= tonumber(ARGV[3]) then return 0 end
+        redis.call('HSET', KEYS[1], ARGV[1], ARGV[2])
+        return 1
+        """;
+
+    // Removes one extra account of a session that exists.
+    private const string RemoveAccountScript = """
+        if redis.call('EXISTS', KEYS[1]) == 0 then return 0 end
+        return redis.call('HDEL', KEYS[1], ARGV[1])
         """;
 
     private readonly string prefix = redisOptions.Value.KeyPrefix;
@@ -144,6 +163,46 @@ public sealed class RedisSessionStore(
             .ConfigureAwait(false);
         return (long)result == 1;
     }
+
+    public async Task<AddAccountResult> AddAccountAsync(string sessionId, SessionAccount account, int maxAccounts, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        cancellationToken.ThrowIfCancellationRequested();
+        var result = (long)await Database
+            .ScriptEvaluateAsync(AddAccountScript, [(RedisKey)SessionKey(sessionId)], [(RedisValue)(AccountPrefix + account.Handle), (RedisValue)SerializeAccount(account), (RedisValue)maxAccounts])
+            .WaitAsync(cancellationToken)
+            .ConfigureAwait(false);
+        return result switch { 1 => AddAccountResult.Added, 0 => AddAccountResult.TooMany, _ => AddAccountResult.NoSession };
+    }
+
+    public async Task<bool> RemoveAccountAsync(string sessionId, string handle, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var result = await Database
+            .ScriptEvaluateAsync(RemoveAccountScript, [(RedisKey)SessionKey(sessionId)], [(RedisValue)(AccountPrefix + handle)])
+            .WaitAsync(cancellationToken)
+            .ConfigureAwait(false);
+        return (long)result == 1;
+    }
+
+    // The password inside is already encrypted by the caller; the rest is the login and the ids, kept like the address of the session.
+    private static string SerializeAccount(SessionAccount account) => System.Text.Json.JsonSerializer.Serialize(new StoredAccount(
+        account.Handle, account.ServerId, account.Login, Convert.ToBase64String(account.ProtectedPassword.Span), account.ConnectedAt.ToUnixTimeMilliseconds()));
+
+    private static SessionAccount? DeserializeAccount(string text)
+    {
+        try
+        {
+            var stored = System.Text.Json.JsonSerializer.Deserialize<StoredAccount>(text);
+            return stored is null ? null : new SessionAccount(stored.Handle, stored.ServerId, stored.Login, Convert.FromBase64String(stored.Password), DateTimeOffset.FromUnixTimeMilliseconds(stored.Connected));
+        }
+        catch (Exception exception) when (exception is System.Text.Json.JsonException or FormatException or ArgumentOutOfRangeException)
+        {
+            return null; // damaged: the account is absent
+        }
+    }
+
+    private sealed record StoredAccount(string Handle, string ServerId, string Login, string Password, long Connected);
 
     public async Task<bool> RemoveAsync(string sessionId, CancellationToken cancellationToken)
     {
@@ -276,7 +335,8 @@ public sealed class RedisSessionStore(
                 DateTimeOffset.FromUnixTimeMilliseconds((long)seen),
                 fields.TryGetValue(Remember, out var remember) && (long)remember == 1,
                 fields.TryGetValue(ClientIp, out var ip) ? ip.ToString() : null,
-                fields.TryGetValue(Kind, out var kind) && Enum.IsDefined((SessionSecretKind)(int)kind) ? (SessionSecretKind)(int)kind : SessionSecretKind.Password);
+                fields.TryGetValue(Kind, out var kind) && Enum.IsDefined((SessionSecretKind)(int)kind) ? (SessionSecretKind)(int)kind : SessionSecretKind.Password,
+                [.. fields.Where(f => f.Key.StartsWith(AccountPrefix, StringComparison.Ordinal)).Select(f => DeserializeAccount(f.Value.ToString())).OfType<SessionAccount>()]);
         }
         catch (Exception exception) when (exception is InvalidCastException or OverflowException or ArgumentOutOfRangeException or NullReferenceException)
         {

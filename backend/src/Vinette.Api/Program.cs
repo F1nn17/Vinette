@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Options;
+using Vinette.Api.Accounts;
 using Vinette.Api.Attachments;
 using Vinette.Api.Auth;
 using Vinette.Api.Calendar;
@@ -117,6 +118,7 @@ app.UseStaticFiles();
 app.UseAuthentication();
 app.UseVinetteCsrf();
 app.UseAuthorization();
+app.UseMiddleware<Vinette.Api.Accounts.ActiveAccountMiddleware>();
 
 if (app.Environment.IsDevelopment())
 {
@@ -126,6 +128,7 @@ if (app.Environment.IsDevelopment())
 var api = app.MapGroup("/api/v1");
 api.MapHealth();
 api.MapAuth();
+api.MapAccounts();
 api.MapCsrf();
 api.MapFolders();
 api.MapMessageList();

@@ -21,6 +21,12 @@ public sealed class IdentityOptions : System.ComponentModel.DataAnnotations.IVal
     /// </summary>
     public List<DelegationRule> Delegations { get; set; } = [];
 
+    /// <summary>
+    /// What an extra account (VIN-247) gets: neither the delegations nor the extra domains. They are the organization's for its own mailboxes; an account on
+    /// another server may send as itself and as the addresses on its own domain, and nothing the administrator granted to somebody else's login.
+    /// </summary>
+    public IdentityOptions WithoutDelegations() => new();
+
     public IEnumerable<System.ComponentModel.DataAnnotations.ValidationResult> Validate(System.ComponentModel.DataAnnotations.ValidationContext validationContext)
     {
         foreach (var rule in Delegations)

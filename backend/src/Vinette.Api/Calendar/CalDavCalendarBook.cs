@@ -144,7 +144,7 @@ public sealed class CalDavCalendarBook : ICalendarBook
 
     public async Task<InvitationSaved> SaveInvitationAsync(MailCredentials credentials, CalendarEvent invitation, string myAddress, string partStat, CancellationToken cancellationToken)
     {
-        if (!Enabled || credentials.Kind != MailAuthKind.Password)
+        if (!Enabled || credentials.Kind != MailAuthKind.Password || credentials.Route is not null)
         {
             return InvitationSaved.NoCalendar;
         }
@@ -167,7 +167,7 @@ public sealed class CalDavCalendarBook : ICalendarBook
 
     public async Task<bool> RemoveByUidAsync(MailCredentials credentials, string uid, CancellationToken cancellationToken)
     {
-        if (!Enabled || credentials.Kind != MailAuthKind.Password)
+        if (!Enabled || credentials.Kind != MailAuthKind.Password || credentials.Route is not null)
         {
             return true;
         }
@@ -252,7 +252,7 @@ public sealed class CalDavCalendarBook : ICalendarBook
 
     private async Task<Uri> CalendarAsync(MailCredentials credentials, CancellationToken cancellationToken)
     {
-        if (!Enabled || credentials.Kind != MailAuthKind.Password)
+        if (!Enabled || credentials.Kind != MailAuthKind.Password || credentials.Route is not null)
         {
             throw new CalendarUnavailableException("The calendar is not available in this sign-in mode.");
         }

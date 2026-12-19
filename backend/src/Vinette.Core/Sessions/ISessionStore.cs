@@ -16,6 +16,12 @@ public interface ISessionStore
     /// <summary>Replaces what the session keeps (new tokens after a refresh). Returns false when the session does not exist.</summary>
     Task<bool> ReplaceSecretAsync(string sessionId, ReadOnlyMemory<byte> protectedSecret, CancellationToken cancellationToken);
 
+    /// <summary>Adds an extra account to a session unless it already has <paramref name="maxAccounts"/> (VIN-247). One step: two connects that arrive together cannot pass the limit.</summary>
+    Task<AddAccountResult> AddAccountAsync(string sessionId, SessionAccount account, int maxAccounts, CancellationToken cancellationToken);
+
+    /// <summary>Removes an extra account from a session. Returns false when the session or the account is not there.</summary>
+    Task<bool> RemoveAccountAsync(string sessionId, string handle, CancellationToken cancellationToken);
+
     /// <summary>Returns false when the session did not exist.</summary>
     Task<bool> RemoveAsync(string sessionId, CancellationToken cancellationToken);
 

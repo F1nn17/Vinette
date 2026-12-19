@@ -109,7 +109,7 @@ public static class UnsubscribeEndpoints
         }
 
         // The mail goes out in the reader's name, so it counts against the same limits as one the reader writes.
-        if (await limiter.TryAcquireAsync(credentials.Address, 1, cancellationToken) is { } wait)
+        if (await limiter.TryAcquireAsync(credentials.Key, 1, cancellationToken) is { } wait)
         {
             return SendRateLimiter.Refusal(wait, http);
         }

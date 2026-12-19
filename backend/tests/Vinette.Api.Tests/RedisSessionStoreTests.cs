@@ -46,6 +46,28 @@ public sealed class RedisSessionStoreTests : IAsyncLifetime
         new(id, address, Blob, Start, seen ?? Start, RememberMe: true, ClientIp: "203.0.113.5");
 
     [Fact]
+    public async Task Extra_Accounts_Are_Kept_In_The_Session_Up_To_The_Limit_Removed_Singly_And_Gone_With_It()
+    {
+        await store.AddAsync(NewSession("account-session-id"), Token);
+        SessionAccount Account(string handle) => new(handle, "work", handle + "@work.example", Blob, Start);
+
+        Assert.Equal(AddAccountResult.Added, await store.AddAccountAsync("account-session-id", Account("a1"), 2, Token));
+        Assert.Equal(AddAccountResult.Added, await store.AddAccountAsync("account-session-id", Account("a2"), 2, Token));
+        Assert.Equal(AddAccountResult.TooMany, await store.AddAccountAsync("account-session-id", Account("a3"), 2, Token));
+        var read = (await store.GetAsync("account-session-id", Token))!;
+        Assert.Equal(["a1", "a2"], read.Accounts!.Select(a => a.Handle).Order().ToArray());
+        Assert.Equal(Blob, read.Accounts!.First(a => a.Handle == "a1").ProtectedPassword.ToArray());
+        Assert.Equal(("work", "a1@work.example"), (read.Accounts!.First(a => a.Handle == "a1").ServerId, read.Accounts!.First(a => a.Handle == "a1").Login));
+
+        Assert.True(await store.RemoveAccountAsync("account-session-id", "a1", Token));
+        Assert.False(await store.RemoveAccountAsync("account-session-id", "a1", Token));
+        Assert.Equal(["a2"], (await store.GetAsync("account-session-id", Token))!.Accounts!.Select(a => a.Handle).ToArray());
+
+        _ = await store.RemoveAsync("account-session-id", Token);
+        Assert.Equal(AddAccountResult.NoSession, await store.AddAccountAsync("account-session-id", Account("a9"), 2, Token));
+    }
+
+    [Fact]
     public async Task The_Kind_Of_What_A_Session_Keeps_Is_Stored_And_A_Session_Without_One_Is_A_Password()
     {
         await store.AddAsync(NewSession("sso-session-id") with { Kind = SessionSecretKind.OAuth }, Token);

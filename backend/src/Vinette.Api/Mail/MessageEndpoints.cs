@@ -242,7 +242,7 @@ public static partial class MessageEndpoints
             parsed,
             credentials.Address,
             sender,
-            calendar.Enabled && credentials.Kind == MailAuthKind.Password);
+            calendar.Enabled && credentials.Kind == MailAuthKind.Password && credentials.Route is null);
 
         var pgp = await pgpReader.FindAsync(source.Content, cancellationToken);
         var signature = await signatureChecker.CheckAsync(source.Content, parsed.From?.Address, cancellationToken);

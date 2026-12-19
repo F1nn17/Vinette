@@ -88,7 +88,7 @@ public static class SnoozeEndpoints
         }
 
         var credentials = http.GetMailCredentials(sessions);
-        var schedule = new StoredSnoozeSchedule(snoozes, credentials.Address);
+        var schedule = new StoredSnoozeSchedule(snoozes, credentials.Key);
         try
         {
             var done = await gateway.ExecuteAsync(credentials, (session, token) => session.SnoozeMessagesAsync(ids, until, schedule, token), cancellationToken);
@@ -109,7 +109,7 @@ public static class SnoozeEndpoints
 
         var at = clock.GetUtcNow().AddDays(days);
         var credentials = http.GetMailCredentials(sessions);
-        var schedule = new StoredSnoozeSchedule(snoozes, credentials.Address);
+        var schedule = new StoredSnoozeSchedule(snoozes, credentials.Key);
         bool outcome;
         try
         {
@@ -141,7 +141,7 @@ public static class SnoozeEndpoints
     private static async Task<IResult> WakeAsync(HttpContext http, IMailGateway gateway, SessionService sessions, ISnoozeStore snoozes, TimeProvider clock, CancellationToken cancellationToken)
     {
         var credentials = http.GetMailCredentials(sessions);
-        var schedule = new StoredSnoozeSchedule(snoozes, credentials.Address);
+        var schedule = new StoredSnoozeSchedule(snoozes, credentials.Key);
         var result = await gateway.ExecuteAsync(
             credentials,
             async (session, token) =>

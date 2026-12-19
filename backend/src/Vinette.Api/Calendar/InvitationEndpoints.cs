@@ -236,7 +236,7 @@ public static class InvitationEndpoints
             case "accepted" or "declined" or "tentative" when method == "request" && e.Organizer is { Address.Length: > 0 } organizer
                 && senderVerifier.Check(parsed.AuthenticationResults, parsed.From?.Address).Verdict != SenderVerdict.Suspicious:
                 // The answer goes out in the reader's name, so it counts against the same limits as a mail the reader writes.
-                if (await limiter.TryAcquireAsync(credentials.Address, 1, cancellationToken) is { } wait)
+                if (await limiter.TryAcquireAsync(credentials.Key, 1, cancellationToken) is { } wait)
                 {
                     return SendRateLimiter.Refusal(wait, http);
                 }

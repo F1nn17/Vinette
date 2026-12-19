@@ -13,6 +13,9 @@ public static class MailRequestExtensions
     public static MailCredentials GetMailCredentials(this HttpContext context, SessionService sessions)
     {
         var session = context.GetSession() ?? throw new InvalidOperationException("The request has no session; the endpoint must require authentication.");
-        return sessions.ToMailCredentials(session);
+        // An extra account of the session (VIN-247): its own login, password and servers; the main password never goes with it.
+        return Vinette.Api.Accounts.ActiveAccount.Of(context) is { } active
+            ? sessions.ToAccountCredentials(session, active.Account, active.Route)
+            : sessions.ToMailCredentials(session);
     }
 }
