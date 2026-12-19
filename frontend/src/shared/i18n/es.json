@@ -1273,7 +1273,31 @@
       "problemTitle": "Introduce un título.",
       "problemStart": "Revisa la fecha y la hora de inicio.",
       "problemEnd": "Revisa la fecha y la hora de fin.",
-      "problemOrder": "Un evento no puede terminar antes de empezar."
+      "problemOrder": "Un evento no puede terminar antes de empezar.",
+      "scope": "Qué cambiar",
+      "scopeThis": "Solo este evento",
+      "scopeFollowing": "Este y los siguientes",
+      "scopeAll": "Todos los eventos de la serie",
+      "reminder": "Recordatorio",
+      "reminderNone": "Sin recordatorio",
+      "reminderKeep": "Recordatorio definido en otro sitio (no cambiar)",
+      "reminderOther": "{{minutes}} min antes del inicio",
+      "reminderHint": "El recordatorio llega como notificación del navegador mientras Vinette está abierto. Active las notificaciones en los ajustes.",
+      "reminderAt": {
+        "0": "Al comenzar",
+        "5": "5 minutos antes",
+        "10": "10 minutos antes",
+        "15": "15 minutos antes",
+        "30": "30 minutos antes",
+        "60": "1 hora antes",
+        "120": "2 horas antes",
+        "1440": "1 día antes",
+        "2880": "2 días antes",
+        "10080": "1 semana antes"
+      },
+      "confirmThis": "Este evento de la serie «{{title}}» se quitará del calendario; los demás se quedan.",
+      "confirmFollowing": "En la serie «{{title}}» se borrarán este evento y todos los siguientes. Los pasados se quedan.",
+      "confirmAll": "Toda la serie «{{title}}» se borrará del calendario. No se podrá recuperar."
     }
   },
   "accounts": {
@@ -1299,7 +1323,7 @@
   },
   "notifications": {
     "title": "Notificaciones",
-    "hint": "Avisar del correo nuevo con una notificación del sistema mientras la aplicación está abierta en segundo plano. Solo afecta a este navegador.",
+    "hint": "Avisar del correo nuevo y de los recordatorios del calendario con una notificación del sistema mientras la aplicación está abierta. El correo, solo cuando está en segundo plano. Solo afecta a este navegador.",
     "turnOn": "Activar notificaciones",
     "turnOff": "Desactivar notificaciones",
     "isOn": "Las notificaciones están activadas.",

@@ -1255,7 +1255,31 @@
       "problemTitle": "Enter a title.",
       "problemStart": "Check the start date and time.",
       "problemEnd": "Check the end date and time.",
-      "problemOrder": "An event cannot end before it starts."
+      "problemOrder": "An event cannot end before it starts.",
+      "scope": "What to change",
+      "scopeThis": "Only this event",
+      "scopeFollowing": "This and following",
+      "scopeAll": "All events in the series",
+      "reminder": "Remind me",
+      "reminderNone": "No reminder",
+      "reminderKeep": "Reminder set elsewhere (leave as is)",
+      "reminderOther": "{{minutes}} min before the start",
+      "reminderHint": "The reminder comes as a browser notification while Vinette is open. Turn notifications on in Settings.",
+      "reminderAt": {
+        "0": "At the start",
+        "5": "5 minutes before",
+        "10": "10 minutes before",
+        "15": "15 minutes before",
+        "30": "30 minutes before",
+        "60": "1 hour before",
+        "120": "2 hours before",
+        "1440": "1 day before",
+        "2880": "2 days before",
+        "10080": "1 week before"
+      },
+      "confirmThis": "This event of the series “{{title}}” will be removed from the calendar; the others stay.",
+      "confirmFollowing": "In the series “{{title}}”, this and all following events will be deleted. Past ones stay.",
+      "confirmAll": "The whole series “{{title}}” will be deleted from the calendar. It cannot be brought back."
     }
   },
   "accounts": {
@@ -1281,7 +1305,7 @@
   },
   "notifications": {
     "title": "Notifications",
-    "hint": "Announce new mail with a system notification while the app is open in the background. This applies to this browser only.",
+    "hint": "Announce new mail and calendar reminders with a system notification while the app is open. Mail is announced when it is in the background. This applies to this browser only.",
     "turnOn": "Turn on notifications",
     "turnOff": "Turn off notifications",
     "isOn": "Notifications are on.",

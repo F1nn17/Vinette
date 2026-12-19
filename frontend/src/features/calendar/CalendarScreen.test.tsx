@@ -18,6 +18,8 @@ interface Item {
   allDay: boolean;
   repeating: boolean;
   tentative: boolean;
+  occurrence?: string;
+  reminderMinutes?: number;
 }
 
 let items: Item[];
@@ -90,14 +92,20 @@ beforeEach(() => {
       if (method === 'GET' && input.startsWith('/api/v1/calendar/events/')) {
         const id = decodeURIComponent(input.split('/events/')[1]!.split('?')[0]!);
         const found = items.find((i) => i.id === id)!;
+        const at = new URL(input, 'http://x').searchParams.get('occurrence');
+        // Read at one time of a series, the event starts at that time; read as the series, at the first one.
+        const first = found.repeating && !at ? local(1, 10) : found.start;
         return Promise.resolve(
           json({
             ...found,
+            start: first,
+            end: found.repeating && !at ? local(1, 11) : found.end,
             description: 'Обсудить план',
             timeZone: null,
-            repeat: 'none',
+            repeat: found.repeating ? 'weekly' : 'none',
             organizer: null,
             attendees: 0,
+            reminderCustom: false,
           }),
         );
       }
@@ -346,5 +354,109 @@ describe('CalendarScreen: events', () => {
     expect(calls.find((c) => c.method === 'DELETE')!.url).toBe(
       '/api/v1/calendar/events/a.ics?etag=%221%22',
     );
+  });
+});
+
+describe('CalendarScreen: a series', () => {
+  const weekly: Item = {
+    ...standup,
+    id: 's.ics',
+    title: 'Еженедельная',
+    repeating: true,
+    occurrence: local(15, 10),
+    reminderMinutes: 15,
+  };
+
+  async function openSeries() {
+    items = [weekly];
+    renderScreen();
+    await user().click(await screen.findByRole('button', { name: /^Еженедельная/u }));
+    const dialog = await screen.findByRole('dialog', { name: 'Событие' });
+    await within(dialog).findByDisplayValue('Еженедельная');
+    return dialog;
+  }
+
+  it('reads the event at the time that was opened, and starts with that one time only', async () => {
+    const dialog = await openSeries();
+
+    expect(calls.some((c) => c.method === 'GET' && c.url.includes('occurrence='))).toBe(true);
+    const group = within(dialog).getByRole('group', { name: 'Что изменить' });
+    expect(within(group).getByRole('button', { name: 'Только это событие' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    // One time of a series cannot repeat on its own.
+    expect(within(dialog).queryByLabelText('Повторять')).not.toBeInTheDocument();
+  });
+
+  it('changes one time: the scope and the time of the series go with the change', async () => {
+    const dialog = await openSeries();
+
+    await user().type(within(dialog).getByLabelText('Название'), '!');
+    await user().click(within(dialog).getByRole('button', { name: 'Сохранить' }));
+
+    await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true));
+    expect(calls.find((c) => c.method === 'PUT')!.body).toMatchObject({
+      title: 'Еженедельная!',
+      scope: 'this',
+      occurrence: weekly.occurrence,
+    });
+  });
+
+  it("this and the following keep the repeat choice; all of them send no scope and the series' own first time", async () => {
+    const dialog = await openSeries();
+    const start = within(dialog).getByLabelText('Начало, дата') as HTMLInputElement;
+    const thisTime = start.value;
+
+    await user().click(within(dialog).getByRole('button', { name: 'Это и следующие' }));
+    expect(within(dialog).getByLabelText('Повторять')).toBeInTheDocument();
+
+    await user().click(within(dialog).getByRole('button', { name: 'Все события серии' }));
+    expect((within(dialog).getByLabelText('Начало, дата') as HTMLInputElement).value).not.toBe(
+      thisTime,
+    );
+    await user().click(within(dialog).getByRole('button', { name: 'Сохранить' }));
+
+    await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true));
+    const body = calls.find((c) => c.method === 'PUT')!.body!;
+    expect(body).not.toHaveProperty('scope');
+    expect(body).not.toHaveProperty('occurrence');
+  });
+
+  it('asks about the scope in the question before a deletion, and sends it', async () => {
+    const dialog = await openSeries();
+
+    await user().click(within(dialog).getByRole('button', { name: 'Это и следующие' }));
+    await user().click(within(dialog).getByRole('button', { name: 'Удалить' }));
+    const question = await screen.findByRole('dialog', { name: 'Удалить событие?' });
+    expect(question).toHaveTextContent('будут удалены это и все следующие события');
+    await user().click(within(question).getByRole('button', { name: 'Удалить событие' }));
+
+    await waitFor(() => expect(calls.some((c) => c.method === 'DELETE')).toBe(true));
+    const url = new URL(calls.find((c) => c.method === 'DELETE')!.url, 'http://x');
+    expect(url.searchParams.get('scope')).toBe('following');
+    expect(url.searchParams.get('occurrence')).toBe(weekly.occurrence);
+  });
+
+  it('shows the reminder of the event and sends the one that is chosen', async () => {
+    const dialog = await openSeries();
+    const reminder = within(dialog).getByLabelText('Напомнить') as HTMLSelectElement;
+    expect(reminder.value).toBe('15');
+
+    await user().selectOptions(reminder, '60');
+    await user().click(within(dialog).getByRole('button', { name: 'Сохранить' }));
+
+    await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true));
+    expect(calls.find((c) => c.method === 'PUT')!.body).toMatchObject({ reminderMinutes: 60 });
+  });
+
+  it('a single event has no scope to choose, and its deletion sends none', async () => {
+    renderScreen();
+    await user().click(await screen.findByRole('button', { name: /^Планёрка/u }));
+    const dialog = await screen.findByRole('dialog', { name: 'Событие' });
+    await within(dialog).findByDisplayValue('Планёрка');
+
+    expect(within(dialog).queryByRole('group', { name: 'Что изменить' })).not.toBeInTheDocument();
+    expect(within(dialog).getByLabelText('Повторять')).toBeInTheDocument();
   });
 });

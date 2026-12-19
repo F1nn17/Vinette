@@ -77,6 +77,12 @@ public sealed class InvitationApiTests(DovecotFixture dovecot) : IDisposable
 
         public Task<StoredEvent> UpdateAsync(MailCredentials credentials, string id, CalendarEventInput input, string? etag, TimeZoneInfo zone, CancellationToken cancellationToken) => throw new NotSupportedException();
 
+        public Task<StoredEvent> GetOccurrenceAsync(MailCredentials credentials, string id, DateTimeOffset occurrence, TimeZoneInfo zone, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<StoredEvent> UpdateOccurrenceAsync(MailCredentials credentials, string id, DateTimeOffset occurrence, OccurrenceScope scope, CalendarEventInput input, string? etag, TimeZoneInfo zone, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task DeleteOccurrenceAsync(MailCredentials credentials, string id, DateTimeOffset occurrence, OccurrenceScope scope, string? etag, TimeZoneInfo zone, CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public Task DeleteAsync(MailCredentials credentials, string id, string? etag, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task<InvitationSaved> SaveInvitationAsync(MailCredentials credentials, CalendarEvent invitation, string myAddress, string partStat, CancellationToken cancellationToken)

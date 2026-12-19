@@ -1273,7 +1273,31 @@
       "problemTitle": "Saisissez un titre.",
       "problemStart": "Vérifiez la date et l’heure de début.",
       "problemEnd": "Vérifiez la date et l’heure de fin.",
-      "problemOrder": "Un événement ne peut pas se terminer avant de commencer."
+      "problemOrder": "Un événement ne peut pas se terminer avant de commencer.",
+      "scope": "Quoi modifier",
+      "scopeThis": "Cet événement seulement",
+      "scopeFollowing": "Celui-ci et les suivants",
+      "scopeAll": "Tous les événements de la série",
+      "reminder": "Rappel",
+      "reminderNone": "Aucun rappel",
+      "reminderKeep": "Rappel défini ailleurs (ne pas changer)",
+      "reminderOther": "{{minutes}} min avant le début",
+      "reminderHint": "Le rappel arrive sous forme de notification du navigateur tant que Vinette est ouvert. Activez les notifications dans les réglages.",
+      "reminderAt": {
+        "0": "Au début",
+        "5": "5 minutes avant",
+        "10": "10 minutes avant",
+        "15": "15 minutes avant",
+        "30": "30 minutes avant",
+        "60": "1 heure avant",
+        "120": "2 heures avant",
+        "1440": "1 jour avant",
+        "2880": "2 jours avant",
+        "10080": "1 semaine avant"
+      },
+      "confirmThis": "Cet événement de la série « {{title}} » sera retiré du calendrier ; les autres restent.",
+      "confirmFollowing": "Dans la série « {{title}} », cet événement et tous les suivants seront supprimés. Les passés restent.",
+      "confirmAll": "Toute la série « {{title}} » sera supprimée du calendrier. Impossible de la récupérer."
     }
   },
   "accounts": {
@@ -1299,7 +1323,7 @@
   },
   "notifications": {
     "title": "Notifications",
-    "hint": "Signaler les nouveaux messages par une notification du système tant que l’application est ouverte en arrière-plan. Ne concerne que ce navigateur.",
+    "hint": "Signaler les nouveaux messages et les rappels du calendrier par une notification du système tant que l’application est ouverte. Les messages seulement quand elle est en arrière-plan. Ne concerne que ce navigateur.",
     "turnOn": "Activer les notifications",
     "turnOff": "Désactiver les notifications",
     "isOn": "Les notifications sont activées.",

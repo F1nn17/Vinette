@@ -26,15 +26,21 @@ export function useCalendarRange(from: Date, to: Date) {
   });
 }
 
-/** One event with everything the form needs (`GET /calendar/events/{id}`); not asked for while `id` is null. */
-export function useCalendarEvent(id: string | null) {
+/**
+ * One event with everything the form needs (`GET /calendar/events/{id}`); not asked for while `id` is null. With `occurrence` (the time of a series, as
+ * the item of the range names it) the event as it is at that time: its start and end are those of that time, or the changed occurrence's.
+ */
+export function useCalendarEvent(id: string | null, occurrence: string | null = null) {
   return useQuery({
-    queryKey: [...CALENDAR_KEY, 'event', id],
-    queryFn: ({ signal }) =>
-      apiGet<CalendarEvent>(
-        `/api/v1/calendar/events/${encodeURIComponent(id!)}?timeZone=${encodeURIComponent(deviceTimeZone())}`,
+    queryKey: [...CALENDAR_KEY, 'event', id, occurrence],
+    queryFn: ({ signal }) => {
+      const params = new URLSearchParams({ timeZone: deviceTimeZone() });
+      if (occurrence) params.set('occurrence', occurrence);
+      return apiGet<CalendarEvent>(
+        `/api/v1/calendar/events/${encodeURIComponent(id!)}?${params.toString()}`,
         signal,
-      ),
+      );
+    },
     enabled: id !== null,
     retry: false,
     gcTime: 0,
@@ -55,15 +61,40 @@ export function useSaveEvent() {
   });
 }
 
-/** Deletes an event; the version it started from is sent so that one changed meanwhile is not deleted unseen. */
+/** How far a change of an event that repeats reaches: one time, that time and the later ones, or the whole series. */
+export type Scope = 'this' | 'following' | 'all';
+
+/**
+ * Deletes an event; the version it started from is sent so that one changed meanwhile is not deleted unseen. For a series, `scope` and the `occurrence` it
+ * starts at (a time the range named) leave out one time or end the series there.
+ */
 export function useDeleteEvent() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, etag }: { id: string; etag: string | null }) =>
-      apiRequest<void>(
+    mutationFn: ({
+      id,
+      etag,
+      scope = 'all',
+      occurrence = null,
+    }: {
+      id: string;
+      etag: string | null;
+      scope?: Scope;
+      occurrence?: string | null;
+    }) => {
+      const params = new URLSearchParams();
+      if (etag) params.set('etag', etag);
+      if (scope !== 'all' && occurrence) {
+        params.set('scope', scope);
+        params.set('occurrence', occurrence);
+        params.set('timeZone', deviceTimeZone());
+      }
+      const query = params.toString();
+      return apiRequest<void>(
         'DELETE',
-        `/api/v1/calendar/events/${encodeURIComponent(id)}${etag ? `?etag=${encodeURIComponent(etag)}` : ''}`,
-      ),
+        `/api/v1/calendar/events/${encodeURIComponent(id)}${query ? `?${query}` : ''}`,
+      );
+    },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: CALENDAR_KEY }),
   });
 }

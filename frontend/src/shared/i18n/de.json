@@ -1255,7 +1255,31 @@
       "problemTitle": "Geben Sie einen Titel ein.",
       "problemStart": "Prüfen Sie Datum und Uhrzeit des Beginns.",
       "problemEnd": "Prüfen Sie Datum und Uhrzeit des Endes.",
-      "problemOrder": "Ein Termin kann nicht enden, bevor er beginnt."
+      "problemOrder": "Ein Termin kann nicht enden, bevor er beginnt.",
+      "scope": "Was ändern",
+      "scopeThis": "Nur dieser Termin",
+      "scopeFollowing": "Dieser und folgende",
+      "scopeAll": "Alle Termine der Serie",
+      "reminder": "Erinnern",
+      "reminderNone": "Keine Erinnerung",
+      "reminderKeep": "Erinnerung anderswo festgelegt (nicht ändern)",
+      "reminderOther": "{{minutes}} Min. vor dem Beginn",
+      "reminderHint": "Die Erinnerung kommt als Browser-Benachrichtigung, solange Vinette geöffnet ist. Schalten Sie Benachrichtigungen in den Einstellungen ein.",
+      "reminderAt": {
+        "0": "Zum Beginn",
+        "5": "5 Minuten vorher",
+        "10": "10 Minuten vorher",
+        "15": "15 Minuten vorher",
+        "30": "30 Minuten vorher",
+        "60": "1 Stunde vorher",
+        "120": "2 Stunden vorher",
+        "1440": "1 Tag vorher",
+        "2880": "2 Tage vorher",
+        "10080": "1 Woche vorher"
+      },
+      "confirmThis": "Dieser Termin der Serie „{{title}}“ wird aus dem Kalender entfernt, die übrigen bleiben.",
+      "confirmFollowing": "In der Serie „{{title}}“ werden dieser und alle folgenden Termine gelöscht. Vergangene bleiben.",
+      "confirmAll": "Die ganze Serie „{{title}}“ wird aus dem Kalender gelöscht. Das lässt sich nicht rückgängig machen."
     }
   },
   "accounts": {
@@ -1281,7 +1305,7 @@
   },
   "notifications": {
     "title": "Benachrichtigungen",
-    "hint": "Neue E-Mails per Systembenachrichtigung melden, solange die App im Hintergrund geöffnet ist. Gilt nur für diesen Browser.",
+    "hint": "Neue E-Mails und Kalendererinnerungen per Systembenachrichtigung melden, solange die App geöffnet ist. E-Mails nur, wenn sie im Hintergrund ist. Gilt nur für diesen Browser.",
     "turnOn": "Benachrichtigungen aktivieren",
     "turnOff": "Benachrichtigungen deaktivieren",
     "isOn": "Benachrichtigungen sind aktiviert.",

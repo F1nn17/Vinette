@@ -7,10 +7,10 @@ namespace Vinette.Core.Calendar;
 /// <summary>
 /// Reads and writes the part of iCalendar (RFC 5545) and iTIP (RFC 5546) that Vinette shows and answers: events with times, time zones, simple repeats, an
 /// organizer and attendees, and the answer to an invitation. An event that comes from outside (a mail, a calendar server) is untrusted: its size, the number of
-/// lines and of events are bounded, and nothing in it is ever executed or fetched (no <c>ATTACH</c>, no alarms, no links). What else a stored event holds
+/// lines and of events are bounded, and nothing in it is ever executed or fetched (no <c>ATTACH</c>, no links; an alarm is read only for the time before the start it fires at). What else a stored event holds
 /// (alarms, categories, properties of other programs) is kept as it was when an event is changed.
 /// </summary>
-public static class ICalCodec
+public static partial class ICalCodec
 {
     /// <summary>The largest text read, in characters.</summary>
     public const int MaxTextLength = 1_000_000;
@@ -23,6 +23,7 @@ public static class ICalCodec
 
     private const int MaxLines = 20_000;
     private const int MaxExceptionDates = 1000;
+    private const int MaxAlarms = 20;
 
     private static readonly ConcurrentDictionary<string, TimeZoneInfo> Zones = new(StringComparer.Ordinal);
 
@@ -116,6 +117,8 @@ public static class ICalCodec
         var events = new List<CalendarEvent>();
         var depth = 0;
         List<Line>? current = null;
+        List<List<Line>> alarms = [];
+        List<Line>? alarm = null;
         foreach (var line in lines)
         {
             if (line.Name == "BEGIN")
@@ -124,6 +127,11 @@ public static class ICalCodec
                 if (depth == 2 && line.Value.Equals("VEVENT", StringComparison.OrdinalIgnoreCase))
                 {
                     current = [];
+                    alarms = [];
+                }
+                else if (depth == 3 && current is not null && line.Value.Equals("VALARM", StringComparison.OrdinalIgnoreCase))
+                {
+                    alarm = [];
                 }
 
                 continue;
@@ -131,9 +139,19 @@ public static class ICalCodec
 
             if (line.Name == "END")
             {
+                if (depth == 3 && alarm is not null && line.Value.Equals("VALARM", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (alarms.Count < MaxAlarms)
+                    {
+                        alarms.Add(alarm);
+                    }
+
+                    alarm = null;
+                }
+
                 if (depth == 2 && current is not null && line.Value.Equals("VEVENT", StringComparison.OrdinalIgnoreCase))
                 {
-                    if (events.Count < MaxEvents && BuildEvent(current, zone) is { } built)
+                    if (events.Count < MaxEvents && BuildEvent(current, zone, alarms) is { } built)
                     {
                         events.Add(built);
                     }
@@ -158,12 +176,16 @@ public static class ICalCodec
             {
                 current.Add(line);
             }
+            else if (depth == 3 && alarm is not null && alarm.Count < 20)
+            {
+                alarm.Add(line);
+            }
         }
 
         return events.Count == 0 ? null : new CalendarFile(method is { Length: <= 20 } ? method : null, events);
     }
 
-    private static CalendarEvent? BuildEvent(List<Line> lines, TimeZoneInfo fallback)
+    private static CalendarEvent? BuildEvent(List<Line> lines, TimeZoneInfo fallback, List<List<Line>> alarms)
     {
         string? uid = null;
         Line? start = null, end = null, duration = null, rule = null, recurrenceId = null, organizer = null;
@@ -259,6 +281,7 @@ public static class ICalCodec
             unsupported = recurrence is null;
         }
 
+        int? reminder = alarms.Select(PlainReminder).FirstOrDefault(m => m is not null);
         var skipped = new List<DateTimeOffset>();
         foreach (var line in exdates)
         {
@@ -289,7 +312,40 @@ public static class ICalCodec
             recurrenceInstant,
             status,
             organizer is null ? null : Person(organizer, attendee: false),
-            [.. attendees.Select(a => Person(a, attendee: true))]);
+            [.. attendees.Select(a => Person(a, attendee: true))],
+            reminder,
+            alarms.Count > (reminder is null ? 0 : 1));
+    }
+
+    /// <summary>
+    /// The lead of an alarm that Vinette manages: one that shows or sounds (<c>DISPLAY</c> or <c>AUDIO</c>) a set time before the start (a negative or zero
+    /// <c>TRIGGER</c> duration related to the start), in whole minutes (rounded up); null for any other alarm (e-mail, after the start, relative to the end, at a fixed time).
+    /// </summary>
+    private static int? PlainReminder(List<Line> alarm)
+    {
+        var action = alarm.FirstOrDefault(l => l.Name == "ACTION")?.Value.Trim();
+        if (action is null || !(action.Equals("DISPLAY", StringComparison.OrdinalIgnoreCase) || action.Equals("AUDIO", StringComparison.OrdinalIgnoreCase)))
+        {
+            return null;
+        }
+
+        if (alarm.Count(l => l.Name == "TRIGGER") != 1 || alarm.First(l => l.Name == "TRIGGER") is not { } trigger)
+        {
+            return null;
+        }
+
+        if ((trigger.Params.TryGetValue("VALUE", out var kind) && !kind.Equals("DURATION", StringComparison.OrdinalIgnoreCase))
+            || (trigger.Params.TryGetValue("RELATED", out var related) && !related.Equals("START", StringComparison.OrdinalIgnoreCase)))
+        {
+            return null;
+        }
+
+        if (ReadDuration(trigger.Value) is not { } span || span > TimeSpan.Zero || -span > TimeSpan.FromMinutes(CalendarEventInput.MaxReminderMinutes))
+        {
+            return null;
+        }
+
+        return (int)Math.Ceiling(-span.TotalMinutes);
     }
 
     private static CalendarPerson Person(Line line, bool attendee)
@@ -830,7 +886,57 @@ public static class ICalCodec
             lines.Add("RRULE:FREQ=" + input.Repeat.ToUpperInvariant());
         }
 
+        if (input.ReminderMinutes is >= 0 and var lead)
+        {
+            lines.AddRange(AlarmLines(lead));
+        }
+
         return lines;
+    }
+
+    /// <summary>The <c>VALARM</c> of a reminder <paramref name="minutes"/> before the start. Its text says nothing of the event (it is the same for every one).</summary>
+    internal static List<string> AlarmLines(int minutes) =>
+        ["BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:Reminder", "TRIGGER:" + Trigger(minutes), "END:VALARM"];
+
+    /// <summary>A lead as an iCalendar duration before the start: whole weeks, days, hours or minutes, whichever is exact.</summary>
+    internal static string Trigger(int minutes) =>
+        minutes == 0 ? "-PT0S"
+        : minutes % 10_080 == 0 ? $"-P{minutes / 10_080}W"
+        : minutes % 1440 == 0 ? $"-P{minutes / 1440}D"
+        : minutes % 60 == 0 ? $"-PT{minutes / 60}H"
+        : $"-PT{minutes}M";
+
+    /// <summary>Takes the first plain reminder (see <see cref="PlainReminder"/>) out of the lines of an event; the other alarms stay. True if there was one.</summary>
+    private static bool RemovePlainAlarm(List<string> lines)
+    {
+        for (var i = 0; i < lines.Count; i++)
+        {
+            if (!lines[i].Equals("BEGIN:VALARM", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var stop = i + 1;
+            while (stop < lines.Count && !lines[stop].Equals("END:VALARM", StringComparison.OrdinalIgnoreCase))
+            {
+                stop++;
+            }
+
+            if (stop >= lines.Count)
+            {
+                return false;
+            }
+
+            if (PlainReminder(Lines(string.Join('\n', lines.Skip(i + 1).Take(stop - i - 1)))) is not null)
+            {
+                lines.RemoveRange(i, stop - i + 1);
+                return true;
+            }
+
+            i = stop;
+        }
+
+        return false;
     }
 
     private static string Utc(DateTime utc) => utc.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture);
@@ -928,6 +1034,12 @@ public static class ICalCodec
             }
 
             kept.Add(lines[i]);
+        }
+
+        // A reminder that was asked for replaces the first plain one; alarms of other kinds are not touched.
+        if (input.ReminderMinutes is not null)
+        {
+            _ = RemovePlainAlarm(kept);
         }
 
         // The sequence number goes up with every change, so that other programs take the change for newer.

@@ -1,9 +1,15 @@
 import { addDays, dateKey, parseDateKey, parseDateTime, timeKey, deviceTimeZone } from './dates';
-import type { CalendarEvent, CalendarEventBody } from './api';
+import type { CalendarEvent, CalendarEventBody, Scope } from './api';
 
 export type RepeatChoice = 'none' | 'daily' | 'weekly' | 'monthly' | 'yearly' | 'custom';
 
 export const REPEATS: RepeatChoice[] = ['none', 'daily', 'weekly', 'monthly', 'yearly'];
+
+/** The reminders the form offers, in minutes before the start (0 is the start itself). */
+export const REMINDER_PRESETS = [0, 5, 10, 15, 30, 60, 120, 1440, 2880, 10080] as const;
+
+/** `none`: no reminder; `keep`: the event has alarms of another kind, left as they are; otherwise the minutes before the start. */
+export type ReminderChoice = string;
 
 /** What the form holds: the fields as the user sees them (a day is the last day included, a time is the local time). */
 export interface EventForm {
@@ -16,6 +22,7 @@ export interface EventForm {
   location: string;
   description: string;
   repeat: RepeatChoice;
+  reminder: ReminderChoice;
 }
 
 /** A new event starting at `start`, one hour long (or one day, if `allDay`). */
@@ -31,6 +38,7 @@ export function emptyForm(start: Date, allDay = false): EventForm {
     location: '',
     description: '',
     repeat: 'none',
+    reminder: 'none',
   };
 }
 
@@ -42,6 +50,12 @@ export function formOf(event: CalendarEvent): EventForm {
     location: event.location,
     description: event.description,
     repeat: repeat ?? 'custom',
+    reminder:
+      event.reminderMinutes != null
+        ? String(event.reminderMinutes)
+        : event.reminderCustom
+          ? 'keep'
+          : 'none',
   };
   if (event.allDay) {
     const start = parseDateKey(event.start) ?? new Date();
@@ -92,7 +106,11 @@ export function problemOf(form: EventForm): FormProblem | null {
  * The body for the server: an all-day event goes as dates with the end the day after the last one; a timed one as moments with an offset (the form's
  * local time made into UTC). Null if the form is not valid.
  */
-export function bodyOf(form: EventForm, etag: string | null): CalendarEventBody | null {
+export function bodyOf(
+  form: EventForm,
+  etag: string | null,
+  occurrence?: { scope: Scope; occurrence: string },
+): CalendarEventBody | null {
   if (problemOf(form) !== null) return null;
   let start: string;
   let end: string;
@@ -112,6 +130,12 @@ export function bodyOf(form: EventForm, etag: string | null): CalendarEventBody 
     allDay: form.allDay,
     timeZone: deviceTimeZone(),
     repeat: form.repeat,
+    ...(form.reminder === 'keep'
+      ? {}
+      : { reminderMinutes: form.reminder === 'none' ? -1 : Number(form.reminder) }),
     ...(etag ? { eTag: etag } : {}),
+    ...(occurrence && occurrence.scope !== 'all'
+      ? { scope: occurrence.scope, occurrence: occurrence.occurrence }
+      : {}),
   };
 }

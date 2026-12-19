@@ -164,6 +164,109 @@ public sealed class CalDavCalendarBookIntegrationTests(RadicaleFixture radicale)
         Assert.Empty(await Month(book, who));
     }
 
+    // ----- one occurrence of a series and reminders (VIN-262, VIN-263) -----
+
+    private static readonly TimeZoneInfo Berlin = TimeZoneInfo.FindSystemTimeZoneById("Europe/Berlin");
+
+    /// <summary>Monday 10:00 in Berlin, six times from 2026-11-02, with a reminder 30 minutes before.</summary>
+    private static CalendarEventInput Weekly(string title = "Планёрка", int? reminder = 30) =>
+        new(title, string.Empty, string.Empty, At("2026-11-02T09:00:00"), At("2026-11-02T09:30:00"), false, "Europe/Berlin", "weekly", reminder);
+
+    private static string Hours(CalendarEntry e) => e.Occurrence.Start.UtcDateTime.ToString("MM-dd'T'HH:mm", CultureInfo.InvariantCulture);
+
+    [Fact]
+    public async Task A_Reminder_Is_Stored_And_Read_Back_In_The_Range_And_The_Event()
+    {
+        var book = Book();
+        var who = Someone();
+
+        var made = await book.CreateAsync(who, Weekly(), Berlin, Token);
+        var entry = (await Month(book, who))[0];
+
+        Assert.Equal(30, made.Master.ReminderMinutes);
+        Assert.Equal(30, (await book.GetAsync(who, made.Id, Berlin, Token)).Master.ReminderMinutes);
+        Assert.Equal(30, entry.Occurrence.Event.ReminderMinutes);
+    }
+
+    [Fact]
+    public async Task One_Occurrence_Is_Changed_Then_Left_Out_While_The_Rest_Of_The_Series_Stays()
+    {
+        var book = Book();
+        var who = Someone();
+        var made = await book.CreateAsync(who, Weekly(), Berlin, Token);
+        var second = At("2026-11-09T09:00:00");
+
+        var view = await book.GetOccurrenceAsync(who, made.Id, second, Berlin, Token);
+        var changed = await book.UpdateOccurrenceAsync(who, made.Id, second, OccurrenceScope.This, Weekly("Перенесено") with { Start = At("2026-11-09T14:00:00"), End = At("2026-11-09T14:30:00"), Repeat = "keep" }, made.ETag, Berlin, Token);
+        var afterChange = (await Month(book, who)).Select(Hours).Take(3).ToList();
+        _ = await book.GetOccurrenceAsync(who, made.Id, second, Berlin, Token);
+        await book.DeleteOccurrenceAsync(who, made.Id, second, OccurrenceScope.This, changed.ETag, Berlin, Token);
+        var afterLeaving = (await Month(book, who)).Select(Hours).ToList();
+
+        Assert.Equal(second, view.Master.Start);
+        Assert.Equal(["11-02T09:00", "11-09T14:00", "11-16T09:00"], afterChange);
+        Assert.Equal(["11-02T09:00", "11-16T09:00", "11-23T09:00", "11-30T09:00"], afterLeaving);
+        _ = await Assert.ThrowsAsync<CalendarOccurrenceNotFoundException>(() => book.GetOccurrenceAsync(who, made.Id, second, Berlin, Token));
+    }
+
+    [Fact]
+    public async Task A_Change_Of_One_Occurrence_Started_From_An_Old_Version_Is_Refused()
+    {
+        var book = Book();
+        var who = Someone();
+        var made = await book.CreateAsync(who, Weekly(), Berlin, Token);
+        _ = await book.UpdateAsync(who, made.Id, Weekly("Другое") with { Repeat = "keep" }, made.ETag, Berlin, Token);
+
+        _ = await Assert.ThrowsAsync<CalendarEventChangedException>(() => book.UpdateOccurrenceAsync(who, made.Id, At("2026-11-09T09:00:00"), OccurrenceScope.This, Weekly() with { Repeat = "keep" }, made.ETag, Berlin, Token));
+        _ = await Assert.ThrowsAsync<CalendarEventChangedException>(() => book.DeleteOccurrenceAsync(who, made.Id, At("2026-11-09T09:00:00"), OccurrenceScope.Following, made.ETag, Berlin, Token));
+    }
+
+    [Fact]
+    public async Task This_And_The_Following_Make_A_New_Event_And_End_The_Old_One_Before_It()
+    {
+        var book = Book();
+        var who = Someone();
+        var made = await book.CreateAsync(who, Weekly(), Berlin, Token);
+
+        var later = await book.UpdateOccurrenceAsync(who, made.Id, At("2026-11-16T09:00:00"), OccurrenceScope.Following, Weekly("Новая планёрка") with { Start = At("2026-11-16T11:00:00"), End = At("2026-11-16T11:30:00"), Repeat = "keep" }, made.ETag, Berlin, Token);
+        var entries = await Month(book, who);
+
+        Assert.NotEqual(made.Id, later.Id);
+        Assert.Equal(["11-02T09:00", "11-09T09:00", "11-16T11:00", "11-23T11:00", "11-30T11:00"], entries.Select(Hours));
+        Assert.Equal(["Планёрка", "Планёрка", "Новая планёрка", "Новая планёрка", "Новая планёрка"], entries.Select(e => e.Occurrence.Event.Summary));
+        Assert.Equal(2, entries.Select(e => e.Id).Distinct().Count());
+    }
+
+    [Fact]
+    public async Task This_And_The_Following_From_The_First_Time_Delete_The_Whole_Event_Otherwise_End_It()
+    {
+        var book = Book();
+        var who = Someone();
+        var ended = await book.CreateAsync(who, Weekly(), Berlin, Token);
+        var whole = await book.CreateAsync(who, Weekly("Целиком"), Berlin, Token);
+
+        await book.DeleteOccurrenceAsync(who, ended.Id, At("2026-11-16T09:00:00"), OccurrenceScope.Following, ended.ETag, Berlin, Token);
+        await book.DeleteOccurrenceAsync(who, whole.Id, At("2026-11-02T09:00:00"), OccurrenceScope.Following, null, Berlin, Token);
+
+        Assert.Equal(["11-02T09:00", "11-09T09:00"], (await Month(book, who)).Select(Hours));
+        _ = await Assert.ThrowsAsync<CalendarEventNotFoundException>(() => book.GetAsync(who, whole.Id, Berlin, Token));
+    }
+
+    [Fact]
+    public async Task A_Time_The_Series_Does_Not_Have_Changes_Nothing_On_The_Server()
+    {
+        var book = Book();
+        var who = Someone();
+        var made = await book.CreateAsync(who, Weekly(), Berlin, Token);
+        var notATime = At("2026-11-10T09:00:00");
+
+        _ = await Assert.ThrowsAsync<CalendarOccurrenceNotFoundException>(() => book.UpdateOccurrenceAsync(who, made.Id, notATime, OccurrenceScope.This, Weekly() with { Repeat = "keep" }, null, Berlin, Token));
+        _ = await Assert.ThrowsAsync<CalendarOccurrenceNotFoundException>(() => book.UpdateOccurrenceAsync(who, made.Id, notATime, OccurrenceScope.Following, Weekly() with { Repeat = "keep" }, null, Berlin, Token));
+        _ = await Assert.ThrowsAsync<CalendarOccurrenceNotFoundException>(() => book.DeleteOccurrenceAsync(who, made.Id, notATime, OccurrenceScope.This, null, Berlin, Token));
+
+        Assert.Equal(made.ETag, (await book.GetAsync(who, made.Id, Berlin, Token)).ETag);
+    }
+
     private static CalendarEvent Invitation(int sequence = 0, string summary = "Kick-off") =>
         ICalCodec.Parse(
             "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:meet-1\r\n" + $"SEQUENCE:{sequence}\r\nSUMMARY:{summary}\r\n"

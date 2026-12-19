@@ -24,6 +24,9 @@ public sealed record StoredEvent(string Id, string? ETag, CalendarEvent Master, 
 /// <param name="Occurrence">The time and the event as it is then.</param>
 public sealed record CalendarEntry(string Id, string? ETag, CalendarOccurrence Occurrence);
 
+/// <summary>The occurrence asked for is not one of the times of the event (it is single, or the series has no such time, or leaves it out).</summary>
+public sealed class CalendarOccurrenceNotFoundException() : Exception("The event has no such occurrence.");
+
 /// <summary>What became of an invitation that was put into the calendar.</summary>
 public enum InvitationSaved
 {
@@ -60,6 +63,25 @@ public interface ICalendarBook
     /// <param name="etag">The version the change started from; null changes whatever version is there.</param>
     /// <exception cref="CalendarEventChangedException">The event is no longer at <paramref name="etag"/>.</exception>
     Task<StoredEvent> UpdateAsync(MailCredentials credentials, string id, CalendarEventInput input, string? etag, TimeZoneInfo zone, CancellationToken cancellationToken);
+
+    /// <summary>The event of a series at one of its times: the changed occurrence if there is one, otherwise the series at that time (VIN-262).</summary>
+    /// <exception cref="CalendarEventNotFoundException">There is no event with this id.</exception>
+    /// <exception cref="CalendarOccurrenceNotFoundException">The event has no occurrence at this time.</exception>
+    Task<StoredEvent> GetOccurrenceAsync(MailCredentials credentials, string id, DateTimeOffset occurrence, TimeZoneInfo zone, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Changes the occurrence of a series at <paramref name="occurrence"/> (<see cref="OccurrenceScope.This"/>) or this and the later ones (<see cref="OccurrenceScope.Following"/>, which
+    /// ends the series before it and starts a new event with the input; the returned event is that new one). <see cref="OccurrenceScope.All"/> is <see cref="UpdateAsync"/>.
+    /// </summary>
+    /// <exception cref="CalendarOccurrenceNotFoundException">The event has no occurrence at this time, or the input does not fit it (whole-day against timed).</exception>
+    Task<StoredEvent> UpdateOccurrenceAsync(MailCredentials credentials, string id, DateTimeOffset occurrence, OccurrenceScope scope, CalendarEventInput input, string? etag, TimeZoneInfo zone, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Deletes the occurrence at <paramref name="occurrence"/> (<see cref="OccurrenceScope.This"/>) or this and the later ones (<see cref="OccurrenceScope.Following"/>; from the first time on,
+    /// the whole event goes).
+    /// </summary>
+    /// <exception cref="CalendarOccurrenceNotFoundException">The event has no occurrence at this time.</exception>
+    Task DeleteOccurrenceAsync(MailCredentials credentials, string id, DateTimeOffset occurrence, OccurrenceScope scope, string? etag, TimeZoneInfo zone, CancellationToken cancellationToken);
 
     /// <summary>Deletes an event.</summary>
     Task DeleteAsync(MailCredentials credentials, string id, string? etag, CancellationToken cancellationToken);
