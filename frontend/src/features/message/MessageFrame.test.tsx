@@ -166,6 +166,24 @@ describe('MessageFrame in the dark theme', () => {
     expect(frame().style.filter).toBe('');
   });
 
+  it('chooses the mode from the mail: an already dark mail stays as written, an ordinary one is turned dark', () => {
+    document.documentElement.setAttribute('data-theme', 'dark');
+    const text = 'A letter with enough words in it to be a letter and not a picture. '.repeat(3);
+    const { unmount } = render(
+      <MessageFrame
+        title="Subject"
+        body={`<body style="background-color:#111111"><p style="color:#eee">${text}</p></body>`}
+        format="html"
+      />,
+    );
+    expect(frame().style.filter).toBe('');
+    expect(frame().getAttribute('srcdoc')).toContain('background:#ffffff');
+    unmount();
+
+    render(<MessageFrame title="Subject" body={`<p>${text}</p>`} format="html" />);
+    expect(frame().style.filter).toBe('invert(1) hue-rotate(180deg)');
+  });
+
   it('keeps the page transparent on the light theme', () => {
     render(<MessageFrame title="Subject" body="<p>hello</p>" format="html" />);
 
