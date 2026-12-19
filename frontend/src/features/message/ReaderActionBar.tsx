@@ -40,6 +40,11 @@ export interface ReaderActionBarProps {
   onBack?: () => void;
   /** The kind of folder the message is in: the action that would leave it where it is is not offered. */
   folderRole?: string;
+  /**
+   * The folder does not let this mailbox change messages (a shared folder with read-only rights, VIN-256): the buttons that move, mark or label the
+   * message are not shown at all; answering, forwarding, printing and reading the headers stay.
+   */
+  readOnly?: boolean;
   /** Archives, marks as spam, deletes (moves to the trash) or marks as unread; without it those buttons cannot be used. */
   onAction?: (action: ReaderAction) => void;
   /** Starts an answer or a forward of the open message in the editor (VIN-102); without it those buttons cannot be used. */
@@ -66,6 +71,7 @@ export function ReaderActionBar({
   onToggleFlag,
   onBack,
   folderRole,
+  readOnly = false,
   onAction,
   onCompose,
   onEdit,
@@ -122,72 +128,74 @@ export function ReaderActionBar({
           </Button>
         </>
       )}
-      <span aria-hidden="true" className="mx-1 h-5 w-px bg-line max-md:hidden" />
-      <div className="flex items-center max-md:hidden">
-        {folderRole !== 'archive' && (
+      {!readOnly && <span aria-hidden="true" className="mx-1 h-5 w-px bg-line max-md:hidden" />}
+      {!readOnly && (
+        <div className="flex items-center max-md:hidden">
+          {folderRole !== 'archive' && (
+            <IconButton
+              aria-label={t('reader.archive')}
+              disabled={!onAction}
+              onClick={() => onAction?.('archive')}
+            >
+              <Archive {...icon} />
+            </IconButton>
+          )}
+          {folderRole !== 'junk' && (
+            <IconButton
+              aria-label={t('reader.spam')}
+              disabled={!onAction}
+              onClick={() => onAction?.('spam')}
+            >
+              <AlertCircle {...icon} />
+            </IconButton>
+          )}
+          {folderRole === 'junk' && (
+            <IconButton
+              aria-label={t('reader.notSpam')}
+              disabled={!onAction}
+              onClick={() => onAction?.('notspam')}
+            >
+              <ShieldCheck {...icon} />
+            </IconButton>
+          )}
+          {folderRole !== 'trash' && (
+            <IconButton
+              aria-label={t('reader.delete')}
+              disabled={!onAction}
+              onClick={() => onAction?.('trash')}
+            >
+              <Trash2 {...icon} />
+            </IconButton>
+          )}
+          {folderRole === 'trash' && (
+            <IconButton
+              aria-label={t('reader.purge')}
+              disabled={!onAction}
+              onClick={() => onAction?.('delete')}
+            >
+              <Eraser {...icon} />
+            </IconButton>
+          )}
           <IconButton
-            aria-label={t('reader.archive')}
-            disabled={!onAction}
-            onClick={() => onAction?.('archive')}
+            aria-label={t('reader.flag')}
+            pressed={flagged}
+            disabled={onToggleFlag === undefined}
+            onClick={onToggleFlag}
           >
-            <Archive {...icon} />
+            <Flag {...icon} className={flagged ? 'fill-flag' : undefined} />
           </IconButton>
-        )}
-        {folderRole !== 'junk' && (
-          <IconButton
-            aria-label={t('reader.spam')}
-            disabled={!onAction}
-            onClick={() => onAction?.('spam')}
-          >
-            <AlertCircle {...icon} />
-          </IconButton>
-        )}
-        {folderRole === 'junk' && (
-          <IconButton
-            aria-label={t('reader.notSpam')}
-            disabled={!onAction}
-            onClick={() => onAction?.('notspam')}
-          >
-            <ShieldCheck {...icon} />
-          </IconButton>
-        )}
-        {folderRole !== 'trash' && (
-          <IconButton
-            aria-label={t('reader.delete')}
-            disabled={!onAction}
-            onClick={() => onAction?.('trash')}
-          >
-            <Trash2 {...icon} />
-          </IconButton>
-        )}
-        {folderRole === 'trash' && (
-          <IconButton
-            aria-label={t('reader.purge')}
-            disabled={!onAction}
-            onClick={() => onAction?.('delete')}
-          >
-            <Eraser {...icon} />
-          </IconButton>
-        )}
-        <IconButton
-          aria-label={t('reader.flag')}
-          pressed={flagged}
-          disabled={onToggleFlag === undefined}
-          onClick={onToggleFlag}
-        >
-          <Flag {...icon} className={flagged ? 'fill-flag' : undefined} />
-        </IconButton>
-        {labels && (
-          <IconButton
-            aria-label={t('reader.labels')}
-            aria-expanded={labels.open}
-            data-labels-trigger
-            onClick={labels.onToggle}
-          >
-            <Tag {...icon} />
-          </IconButton>
-        )}
-      </div>
+          {labels && (
+            <IconButton
+              aria-label={t('reader.labels')}
+              aria-expanded={labels.open}
+              data-labels-trigger
+              onClick={labels.onToggle}
+            >
+              <Tag {...icon} />
+            </IconButton>
+          )}
+        </div>
+      )}
       <div className="ml-auto">
         <MoreMenu
           items={[
@@ -202,7 +210,7 @@ export function ReaderActionBar({
                     disabled: !onCompose,
                   },
                 ]),
-            ...(folderRole !== 'archive'
+            ...(folderRole !== 'archive' && !readOnly
               ? [
                   {
                     key: 'archive',
@@ -214,7 +222,7 @@ export function ReaderActionBar({
                   },
                 ]
               : []),
-            ...(folderRole !== 'junk'
+            ...(folderRole !== 'junk' && !readOnly
               ? [
                   {
                     key: 'spam',
@@ -226,7 +234,7 @@ export function ReaderActionBar({
                   },
                 ]
               : []),
-            ...(folderRole === 'junk'
+            ...(folderRole === 'junk' && !readOnly
               ? [
                   {
                     key: 'notspam',
@@ -238,7 +246,7 @@ export function ReaderActionBar({
                   },
                 ]
               : []),
-            ...(folderRole !== 'trash'
+            ...(folderRole !== 'trash' && !readOnly
               ? [
                   {
                     key: 'trash',
@@ -250,7 +258,7 @@ export function ReaderActionBar({
                   },
                 ]
               : []),
-            ...(folderRole === 'trash'
+            ...(folderRole === 'trash' && !readOnly
               ? [
                   {
                     key: 'purge',
@@ -262,15 +270,19 @@ export function ReaderActionBar({
                   },
                 ]
               : []),
-            {
-              key: 'flag',
-              label: t('reader.flag'),
-              icon: <Flag {...icon} className={flagged ? 'fill-flag' : undefined} />,
-              onSelect: () => onToggleFlag?.(),
-              disabled: onToggleFlag === undefined,
-              phoneOnly: true,
-            },
-            ...(labels
+            ...(readOnly
+              ? []
+              : [
+                  {
+                    key: 'flag',
+                    label: t('reader.flag'),
+                    icon: <Flag {...icon} className={flagged ? 'fill-flag' : undefined} />,
+                    onSelect: () => onToggleFlag?.(),
+                    disabled: onToggleFlag === undefined,
+                    phoneOnly: true,
+                  },
+                ]),
+            ...(labels && !readOnly
               ? [
                   {
                     key: 'labels',
@@ -281,14 +293,18 @@ export function ReaderActionBar({
                   },
                 ]
               : []),
-            {
-              key: 'unread',
-              label: t('reader.markUnread'),
-              icon: <MailPlus {...icon} />,
-              onSelect: () => onAction?.('unread'),
-              disabled: !onAction,
-            },
-            ...(postpone && folderRole !== 'drafts'
+            ...(readOnly
+              ? []
+              : [
+                  {
+                    key: 'unread',
+                    label: t('reader.markUnread'),
+                    icon: <MailPlus {...icon} />,
+                    onSelect: () => onAction?.('unread'),
+                    disabled: !onAction,
+                  },
+                ]),
+            ...(postpone && !readOnly && folderRole !== 'drafts'
               ? [
                   {
                     key: 'snooze',
@@ -298,7 +314,7 @@ export function ReaderActionBar({
                   },
                 ]
               : []),
-            ...(postpone?.onRemind
+            ...(postpone?.onRemind && !readOnly
               ? [
                   {
                     key: 'remind',
@@ -350,7 +366,7 @@ export function ReaderActionBar({
           ]}
         />
       </div>
-      {labels?.open && labels.menu}
+      {!readOnly && labels?.open && labels.menu}
     </div>
   );
 }

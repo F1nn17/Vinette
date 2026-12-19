@@ -22,6 +22,8 @@ export interface SelectionBarProps {
   allSelected: boolean;
   /** The role of the folder the list shows: the action that would leave the messages where they are is not offered. */
   folderRole?: string;
+  /** The folder does not let this mailbox change messages (VIN-256): no action is offered, only the count, "select all" and "clear". */
+  readOnly?: boolean;
   /** A selection went over the limit: say so. */
   capped: boolean;
   onSelectAll: () => void;
@@ -41,6 +43,7 @@ export function SelectionBar({
   count,
   allSelected,
   folderRole,
+  readOnly = false,
   capped,
   onSelectAll,
   onClear,
@@ -77,32 +80,32 @@ export function SelectionBar({
               {t('selection.selectAll')}
             </button>
           ))}
-        {folderRole !== 'archive' && (
+        {!readOnly && folderRole !== 'archive' && (
           <IconButton aria-label={t('selection.archive')} onClick={() => onAction('archive')}>
             <Archive size={18} strokeWidth={1.8} aria-hidden />
           </IconButton>
         )}
-        {folderRole !== 'junk' && (
+        {!readOnly && folderRole !== 'junk' && (
           <IconButton aria-label={t('selection.spam')} onClick={() => onAction('spam')}>
             <AlertCircle size={18} strokeWidth={1.8} aria-hidden />
           </IconButton>
         )}
-        {folderRole === 'junk' && (
+        {!readOnly && folderRole === 'junk' && (
           <IconButton aria-label={t('selection.notSpam')} onClick={() => onAction('notspam')}>
             <ShieldCheck size={18} strokeWidth={1.8} aria-hidden />
           </IconButton>
         )}
-        {folderRole !== 'trash' && (
+        {!readOnly && folderRole !== 'trash' && (
           <IconButton aria-label={t('selection.trash')} onClick={() => onAction('trash')}>
             <Trash2 size={18} strokeWidth={1.8} aria-hidden />
           </IconButton>
         )}
-        {folderRole === 'trash' && (
+        {!readOnly && folderRole === 'trash' && (
           <IconButton aria-label={t('selection.purge')} onClick={() => onAction('delete')}>
             <Eraser size={18} strokeWidth={1.8} aria-hidden />
           </IconButton>
         )}
-        {labels && (
+        {!readOnly && labels && (
           <IconButton
             aria-label={t('selection.labels')}
             aria-expanded={labels.open}
@@ -112,10 +115,12 @@ export function SelectionBar({
             <Tag size={18} strokeWidth={1.8} aria-hidden />
           </IconButton>
         )}
-        <IconButton aria-label={t('selection.read')} onClick={() => onAction('read')}>
-          <MailOpen size={18} strokeWidth={1.8} aria-hidden />
-        </IconButton>
-        {labels?.open && labels.menu}
+        {!readOnly && (
+          <IconButton aria-label={t('selection.read')} onClick={() => onAction('read')}>
+            <MailOpen size={18} strokeWidth={1.8} aria-hidden />
+          </IconButton>
+        )}
+        {!readOnly && labels?.open && labels.menu}
       </div>
       {capped && (
         <p role="status" className="text-secondary text-muted">
