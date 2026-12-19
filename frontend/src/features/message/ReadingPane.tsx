@@ -398,8 +398,9 @@ export function ReadingPane({
           {t('reader.flagFailed')}
         </p>
       )}
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="flex min-h-full w-full flex-col gap-5 px-6 py-5 max-md:px-4">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-5 max-md:px-4">
+        {/* Everything above and below the text stays put; only the text (the frame) scrolls. A very tall head (many attachments) gets its own scrollbar instead of squeezing the text out. Only a window too small for the head, a readable strip of text and the reply together scrolls as a whole. */}
+        <div className="flex max-h-[45%] shrink-0 flex-col gap-5 overflow-y-auto">
           <Header
             message={message}
             address={address}
@@ -424,42 +425,42 @@ export function ReadingPane({
             </div>
           )}
           <AttachmentList messageId={message.id} attachments={message.attachments} />
-          <div className="flex min-h-[max(24rem,70vh)] flex-1 flex-col gap-2">
-            {dark && message.bodyFormat !== 'empty' && (
-              <div className="flex justify-end">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="max-md:h-11"
-                  aria-pressed={original}
-                  onClick={() => setOriginalFor(original ? null : messageId)}
-                >
-                  {t(original ? 'reader.showDark' : 'reader.showAsIs')}
-                </Button>
-              </div>
-            )}
-            {message.bodyFormat === 'empty' ? (
-              <p className="text-muted">{t('reader.emptyBody')}</p>
-            ) : (
-              <MessageFrame
-                title={message.subject || t('list.noSubject')}
-                body={message.body}
-                format={message.bodyFormat === 'text' ? 'text' : 'html'}
-                original={original}
-              />
-            )}
-          </div>
-          {folderRole !== 'drafts' && (
-            <div className="w-full max-w-[640px]">
-              {quickReply?.({
-                id: message.id,
-                senderName: message.from?.name || message.from?.address || '',
-                from: message.from,
-                answerGoesTo: replyTargets(message, address ?? ''),
-              })}
+        </div>
+        <div className="flex min-h-60 min-w-0 flex-1 flex-col gap-2">
+          {dark && message.bodyFormat !== 'empty' && (
+            <div className="flex shrink-0 justify-end">
+              <Button
+                variant="ghost"
+                size="sm"
+                className="max-md:h-11"
+                aria-pressed={original}
+                onClick={() => setOriginalFor(original ? null : messageId)}
+              >
+                {t(original ? 'reader.showDark' : 'reader.showAsIs')}
+              </Button>
             </div>
           )}
+          {message.bodyFormat === 'empty' ? (
+            <p className="text-muted">{t('reader.emptyBody')}</p>
+          ) : (
+            <MessageFrame
+              title={message.subject || t('list.noSubject')}
+              body={message.body}
+              format={message.bodyFormat === 'text' ? 'text' : 'html'}
+              original={original}
+            />
+          )}
         </div>
+        {folderRole !== 'drafts' && (
+          <div className="w-full max-w-[640px] shrink-0">
+            {quickReply?.({
+              id: message.id,
+              senderName: message.from?.name || message.from?.address || '',
+              from: message.from,
+              answerGoesTo: replyTargets(message, address ?? ''),
+            })}
+          </div>
+        )}
       </div>
     </article>
   );
