@@ -23,6 +23,9 @@ public sealed record SnoozeEntry(SnoozeKind Kind, string Folder, string MessageI
 /// <summary>There are too many times kept (see <see cref="Settings.UserSettings.MaxSnoozes"/>): nothing more can be postponed until some come back.</summary>
 public sealed class TooManySnoozesException() : Exception("Too many messages are postponed or awaited.");
 
+/// <summary>The times cannot be kept: the settings document would be too large (VNT-23), though the number of times is within its limit.</summary>
+public sealed class SnoozeScheduleTooLargeException() : Exception("The settings are too large to keep one more time.");
+
 /// <summary>The times of one mailbox's postponed messages and reminders (VNT-22). Changes of one mailbox are applied one after another.</summary>
 public interface ISnoozeSchedule
 {
@@ -30,7 +33,8 @@ public interface ISnoozeSchedule
     Task<IReadOnlyList<SnoozeEntry>> ListAsync(CancellationToken cancellationToken);
 
     /// <summary>Keeps these times; one that exists for the same kind, folder and message is replaced.</summary>
-    /// <exception cref="TooManySnoozesException">There would be too many; nothing is kept.</exception>
+    /// <exception cref="TooManySnoozesException">There would be more than <see cref="Settings.UserSettings.MaxSnoozes"/>; nothing is kept.</exception>
+    /// <exception cref="SnoozeScheduleTooLargeException">The settings document would be too large; nothing is kept.</exception>
     Task AddAsync(IReadOnlyList<SnoozeEntry> entries, CancellationToken cancellationToken);
 
     /// <summary>Forgets these times (found by kind, folder and message); one that is not there is ignored.</summary>
@@ -62,6 +66,16 @@ public static class SnoozeNames
 
     /// <summary>How far ahead a message can be postponed or an answer awaited.</summary>
     public static readonly TimeSpan MaxAhead = TimeSpan.FromDays(366);
+
+    /// <summary>The longest Message-ID a time can be kept under.</summary>
+    public const int MaxMessageIdLength = 400;
+
+    /// <summary>
+    /// Whether a time can be kept under this Message-ID in the user's settings (VNT-23): it is there, not too long and has no control characters. A message
+    /// for which this is false gets the older keyword with the time in its name instead, so that it can still be postponed.
+    /// </summary>
+    public static bool CanKeepUnder([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? messageId) =>
+        !string.IsNullOrEmpty(messageId) && messageId.Length <= MaxMessageIdLength && !messageId.Any(char.IsControl);
 
     public static string WakeKeyword(DateTimeOffset at) => WakePrefix + at.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture);
 

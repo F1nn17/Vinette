@@ -23,13 +23,17 @@ public sealed class SettingsSnoozeSchedule(IUserSettingsStore store, string mail
         {
             await store.UpdateAsync(
                 mailbox,
-                current => current with { Snoozes = [.. current.Snoozes.Where(e => !entries.Any(n => Same(e, n))), .. entries] },
+                current =>
+                {
+                    var next = new List<SnoozeEntry>([.. current.Snoozes.Where(e => !entries.Any(n => Same(e, n))), .. entries]);
+                    return next.Count > UserSettings.MaxSnoozes ? throw new TooManySnoozesException() : current with { Snoozes = next };
+                },
                 cancellationToken).ConfigureAwait(false);
         }
-        catch (InvalidSettingsException) when (entries.Count > 0)
+        catch (SettingsTooLargeException)
         {
-            // The only limit a change of the times can break is their number.
-            throw new TooManySnoozesException();
+            // The number is within its limit, but the document (shared with the signatures and the templates) is full.
+            throw new SnoozeScheduleTooLargeException();
         }
     }
 

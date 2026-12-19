@@ -222,6 +222,43 @@ public sealed class SnoozeIntegrationTests(DovecotFixture dovecot)
     }
 
     [Fact]
+    public async Task A_Message_With_A_Very_Long_Message_Id_Can_Be_Postponed_And_Comes_Back_On_Time()
+    {
+        var account = await AccountAsync("sx");
+        var longId = new string('x', 480) + "@vinette.test"; // 493 characters: more than the settings keep a time under
+        await dovecot.SaveRawMessageAsync(account, "INBOX", Mail("a@vinette.test", account.Address, longId, "Long id", "Mon, 01 Jun 2026 10:00:00 +0000"), Token);
+        await dovecot.SaveRawMessageAsync(account, "INBOX", Mail("a@vinette.test", account.Address, "short@vinette.test", "Short id", "Mon, 01 Jun 2026 10:00:00 +0000"), Token);
+        await using var session = await OpenAsync(account);
+        var both = (await ListAsync(session, "INBOX")).Select(i => i.Id).ToList();
+
+        var snoozed = await session.SnoozeMessagesAsync(both, Now.AddHours(3), schedule, Token); // one batch: the long one must not drop the other
+
+        Assert.Equal(2, snoozed.Count);
+        Assert.Equal(["short@vinette.test"], schedule.Entries.Select(e => e.MessageId)); // the long one keeps its time in the keyword
+        Assert.Equal(0, (await session.WakeDueAsync(account.Address, null, Now.AddHours(1), schedule, Token)).Woken);
+        Assert.Equal(2, (await session.WakeDueAsync(account.Address, null, Now.AddHours(4), schedule, Token)).Woken);
+        Assert.Equal(["Long id", "Short id"], (await ListAsync(session, "INBOX")).Select(i => i.Subject).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_Sent_Message_With_A_Very_Long_Message_Id_Can_Be_Awaited()
+    {
+        var account = await AccountAsync("sy");
+        await dovecot.CreateFolderAsync(account, "Sent3", Token);
+        var longId = new string('y', 480) + "@vinette.test";
+        await dovecot.SaveRawMessageAsync(account, "Sent3", Mail(account.Address, "bob@vinette.test", longId, "Long question", "Mon, 01 Jun 2026 10:00:00 +0000"), Token);
+        await using var session = await OpenAsync(account);
+        var sent = (await ListAsync(session, "Sent3")).Single();
+
+        await session.SetReminderAsync(sent.Id, Now.AddDays(3), schedule, Token);
+
+        Assert.Empty(schedule.Entries);
+        Assert.Equal(0, (await session.WakeDueAsync(account.Address, "Sent3", Now.AddDays(1), schedule, Token)).Reminded);
+        Assert.Equal(1, (await session.WakeDueAsync(account.Address, "Sent3", Now.AddDays(4), schedule, Token)).Reminded);
+        Assert.Equal("Long question", (await ListAsync(session, "INBOX")).Single().Subject);
+    }
+
+    [Fact]
     public async Task A_Message_That_Waits_Without_Any_Time_Is_Brought_Back_At_The_Next_Call_And_Not_Kept_Forever()
     {
         var account = await AccountAsync("so");
@@ -328,6 +365,20 @@ public sealed class SnoozeNamesTests
 
         Assert.Equal(at, SnoozeNames.TimeOf(SnoozeNames.WakeKeyword(at), SnoozeNames.WakePrefix));
         Assert.Equal(at, SnoozeNames.TimeOf(SnoozeNames.RemindKeyword(at), SnoozeNames.RemindPrefix));
+    }
+
+    [Theory]
+    [InlineData("a@b")]
+    public void A_Normal_Message_Id_Can_Have_Its_Time_Kept(string id) => Assert.True(SnoozeNames.CanKeepUnder(id));
+
+    [Fact]
+    public void A_Message_Id_That_Is_Missing_Too_Long_Or_Has_Control_Characters_Cannot()
+    {
+        Assert.False(SnoozeNames.CanKeepUnder(null));
+        Assert.False(SnoozeNames.CanKeepUnder(string.Empty));
+        Assert.True(SnoozeNames.CanKeepUnder(new string('a', SnoozeNames.MaxMessageIdLength)));
+        Assert.False(SnoozeNames.CanKeepUnder(new string('a', SnoozeNames.MaxMessageIdLength + 1)));
+        Assert.False(SnoozeNames.CanKeepUnder("a\r\nb@x"));
     }
 
     [Theory]

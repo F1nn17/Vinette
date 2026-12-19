@@ -292,7 +292,7 @@ public sealed record UserSettings
         {
             problem = $"At most {MaxSnoozes} postponed messages and reminders can be kept.";
         }
-        else if (Snoozes.Any(e => !Enum.IsDefined(e.Kind) || e.MessageId.Length is 0 or > 400 || e.Folder.Length is 0 or > 255 || e.MessageId.Any(char.IsControl) || e.Folder.Any(char.IsControl)))
+        else if (Snoozes.Any(e => !Enum.IsDefined(e.Kind) || !Mail.SnoozeNames.CanKeepUnder(e.MessageId) || e.Folder.Length is 0 or > 255 || e.Folder.Any(char.IsControl)))
         {
             problem = "A postponed message needs a folder and a Message-ID of 1 to 400 characters without control characters.";
         }
@@ -316,7 +316,10 @@ public sealed record UserSettings
 }
 
 /// <summary>The settings were rejected: they are outside the limits (see <see cref="UserSettings.IsValid"/>).</summary>
-public sealed class InvalidSettingsException(string message) : Exception(message);
+public class InvalidSettingsException(string message) : Exception(message);
+
+/// <summary>The settings are within their limits one by one but together too large for the store's document (VNT-23); nothing is saved.</summary>
+public sealed class SettingsTooLargeException() : InvalidSettingsException("The settings are too large to be kept.");
 
 /// <summary>Keeps the settings of the users: one <see cref="UserSettings"/> document per mailbox.</summary>
 public interface IUserSettingsStore

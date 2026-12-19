@@ -99,6 +99,10 @@ public static class SnoozeEndpoints
         {
             return Problem(StatusCodes.Status409Conflict, "Too many messages are postponed or awaited. Wait until some come back.", ErrorCodes.TooManySnoozed);
         }
+        catch (SnoozeScheduleTooLargeException)
+        {
+            return Problem(StatusCodes.Status409Conflict, "The settings are full, so one more time cannot be kept. Delete unused signatures or templates.", ErrorCodes.SettingsTooLarge);
+        }
     }
 
     private static async Task<IResult> RemindAsync(MessageId id, RemindRequest? request, HttpContext http, IMailGateway gateway, SessionService sessions, IUserSettingsStore settings, TimeProvider clock, CancellationToken cancellationToken)
@@ -132,6 +136,10 @@ public static class SnoozeEndpoints
         catch (TooManySnoozesException)
         {
             return Problem(StatusCodes.Status409Conflict, "Too many messages are postponed or awaited. Wait until some come back.", ErrorCodes.TooManySnoozed);
+        }
+        catch (SnoozeScheduleTooLargeException)
+        {
+            return Problem(StatusCodes.Status409Conflict, "The settings are full, so one more time cannot be kept. Delete unused signatures or templates.", ErrorCodes.SettingsTooLarge);
         }
 
         return outcome

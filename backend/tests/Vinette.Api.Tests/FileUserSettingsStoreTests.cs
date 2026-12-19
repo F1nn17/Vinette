@@ -208,7 +208,7 @@ public sealed class FileUserSettingsStoreTests : IDisposable
         created.Add(store);
         await store.UpdateAsync(Alice, s => s with { Density = ListDensity.Compact }, Token);
 
-        await Assert.ThrowsAsync<InvalidSettingsException>(() =>
+        await Assert.ThrowsAsync<SettingsTooLargeException>(() =>
             store.UpdateAsync(Alice, s => s with { Signatures = [new Signature("a", "A", new string('я', 1500))] }, Token));
 
         Assert.Equal(ListDensity.Compact, (await store.GetAsync(Alice, Token)).Density);

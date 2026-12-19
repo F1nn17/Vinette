@@ -77,6 +77,46 @@ public sealed class SettingsSnoozeScheduleTests : IDisposable
     }
 
     [Fact]
+    public async Task A_Document_That_Is_Full_Is_Told_Apart_From_Too_Many_Times()
+    {
+        using var small = new FileUserSettingsStore(Options.Create(new SettingsOptions { Path = directory + "-small" }), NullLogger<FileUserSettingsStore>.Instance, TimeProvider.System) { MaxDocumentBytes = 2500 };
+        try
+        {
+            var schedule = new SettingsSnoozeSchedule(small, "alice@vinette.test");
+            var added = 0;
+
+            // Far fewer than MaxSnoozes fit: the refusal is about the size, and it says so.
+            await Assert.ThrowsAsync<SnoozeScheduleTooLargeException>(async () =>
+            {
+                for (; added < UserSettings.MaxSnoozes; added++)
+                {
+                    await schedule.AddAsync([Wake(new string('m', 100) + added.ToString(System.Globalization.CultureInfo.InvariantCulture))], Token);
+                }
+            });
+
+            Assert.InRange(added, 1, 40);
+            Assert.Equal(added, (await schedule.ListAsync(Token)).Count); // what was kept before is still there
+        }
+        finally
+        {
+            if (Directory.Exists(directory + "-small"))
+            {
+                Directory.Delete(directory + "-small", recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task The_501st_Time_Is_Too_Many_And_Not_A_Question_Of_Size()
+    {
+        var schedule = new SettingsSnoozeSchedule(store, "carol@vinette.test");
+        await schedule.AddAsync([.. Enumerable.Range(0, UserSettings.MaxSnoozes).Select(i => Wake($"m{i}@x"))], Token);
+
+        await Assert.ThrowsAsync<TooManySnoozesException>(() => schedule.AddAsync([Wake("m501@x")], Token));
+        Assert.Equal(UserSettings.MaxSnoozes, (await schedule.ListAsync(Token)).Count);
+    }
+
+    [Fact]
     public void A_Time_Without_A_Message_Is_Not_Valid_Settings()
     {
         var settings = UserSettings.Default with { Snoozes = [new SnoozeEntry(SnoozeKind.Wake, SnoozeNames.Folder, string.Empty, At)] };
