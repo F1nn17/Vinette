@@ -170,7 +170,7 @@ export function RecipientField({ id, label, value, onChange, autoFocus }: Recipi
         onBlur={() => {
           if (text.trim() !== '') commit(text);
         }}
-        className="min-w-32 flex-1 bg-transparent py-1 text-base text-ink placeholder:text-muted focus:outline-none"
+        className="min-w-32 flex-1 bg-transparent py-1 text-base text-ink placeholder:text-muted focus:outline-none focus-visible:outline-none!"
       />
       <ul
         id={listId}

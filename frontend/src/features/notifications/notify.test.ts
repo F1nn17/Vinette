@@ -69,6 +69,15 @@ describe('notifyNewMail', () => {
     expect(shown[0]!.options.tag).toBe(NOTIFICATION_TAG);
   });
 
+  it('stays silent when this browser has a push subscription, because the server already notifies it', () => {
+    localStorage.setItem('vinette.push.device', 'device-1');
+
+    notifyNewMail(arrived());
+    vi.advanceTimersByTime(GATHER_MS);
+
+    expect(shown).toHaveLength(0);
+  });
+
   it('names the sender and the subject when the user chose to see them', () => {
     setNotificationPreferences({ details: true });
 

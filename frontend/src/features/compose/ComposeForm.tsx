@@ -20,7 +20,7 @@ const rowClass =
   'flex min-h-[52px] items-center gap-3 border-b border-subtle px-5 focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-accent';
 const labelClass = 'w-14 shrink-0 text-secondary text-muted';
 const inputClass =
-  'min-w-0 flex-1 bg-transparent py-3 text-base text-ink placeholder:text-muted focus:outline-none';
+  'min-w-0 flex-1 bg-transparent py-3 text-base text-ink placeholder:text-muted focus:outline-none focus-visible:outline-none!';
 const toggleClass =
   'relative inline-flex h-9 items-center rounded-xs px-2 text-secondary text-text-2 transition-colors hover:bg-bg max-md:h-11';
 

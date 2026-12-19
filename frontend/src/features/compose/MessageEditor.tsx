@@ -92,7 +92,7 @@ export function MessageEditor({ value, onChange, autoFocus, templates }: Message
         role: 'textbox',
         'aria-multiline': 'true',
         'aria-label': t('compose.body'),
-        class: 'min-h-full px-6 py-5 outline-none',
+        class: 'min-h-full px-6 py-5 outline-none focus-visible:outline-none!',
       },
     },
     onUpdate: ({ editor: e }) => onChange(bodyOf(e, false)),
@@ -376,7 +376,7 @@ export function MessageEditor({ value, onChange, autoFocus, templates }: Message
           aria-label={t('compose.body')}
           value={value.text}
           onChange={(e) => onChange({ plain: true, html: '', text: e.target.value })}
-          className="min-h-[320px] w-full flex-1 resize-none bg-transparent px-6 py-5 text-message leading-[1.65] text-body outline-none"
+          className="min-h-[320px] w-full flex-1 resize-none bg-transparent px-6 py-5 text-message leading-[1.65] text-body outline-none focus-visible:outline-none!"
         />
       ) : (
         <div

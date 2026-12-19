@@ -47,6 +47,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the dark theme a message is shown dark too (the page of the message is inverted, pictures stay as they are). Where a message becomes hard to read, "Show as it is" above it returns the light page for that message.
 
 ### Fixed
+- A browser that gets push notifications no longer shows a second, identical notification for the same new message.
+- Writing a message: no extra frame around the subject, recipients and text while typing; only the highlighted row stays.
 - The folder of postponed messages is shown as "Отложено на потом" in Russian (it was "Snoozed"); the quick reply box is as wide as the message and lower.
 - Reading a message no longer shows a second scrollbar: the head, the attachments and the quick reply stay in place and only the text of the message scrolls (in a window too small for all of them together the whole pane scrolls).
 - Postponing a message whose Message-ID is very long (over 400 characters) works again, and a reminder as well: such a message keeps its time in the older way. The times of postponed messages and reminders now have a document of their own (`<Settings:Path>/snooze`), so their size is no longer shared with the signatures and the reply templates; times kept in the settings by the previous build are moved there automatically.
