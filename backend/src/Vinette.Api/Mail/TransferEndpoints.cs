@@ -43,7 +43,6 @@ public static class TransferEndpoints
         api.MapPost("/folders/{folder}/import", ImportAsync)
             .WithName("ImportToFolder")
             .WithTags("Mail")
-            .Accepts<IFormFile>("application/octet-stream")
             .Produces<ImportResult>()
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound)

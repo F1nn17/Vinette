@@ -63,6 +63,22 @@ public sealed class TransferApiTests(DovecotFixture dovecot) : IDisposable
         response.EnsureSuccessStatusCode();
     }
 
+    [Theory]
+    [InlineData("text/plain")]
+    [InlineData("message/rfc822")]
+    [InlineData("application/x-www-form-urlencoded")]
+    public async Task An_Import_Is_Accepted_Whatever_Type_The_Sender_Names(string contentType)
+    {
+        var (client, session) = await SignInAsync();
+        await CreateFolderAsync(client, session, "Typed");
+        var eml = Encoding.ASCII.GetBytes("From: a@example.org\r\nSubject: typed\r\nMessage-ID: <typed@example.org>\r\n\r\nhi\r\n");
+
+        using var response = await CsrfClient.SendAsync(client, HttpMethod.Post, "/api/v1/folders/Typed/import", Token, new ByteArrayContent(eml) { Headers = { ContentType = new(contentType) } }, session);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Single(await ListAsync(client, session, "Typed"));
+    }
+
     [Fact]
     public async Task A_Folder_Exported_As_Mbox_Is_Imported_Into_Another_Folder_With_Its_Text_Intact()
     {

@@ -68,9 +68,9 @@ describe('AppTokensCard', () => {
     await userEvent.type(screen.getByLabelText('Название (для чего он)'), 'Скрипт');
     await userEvent.selectOptions(screen.getByLabelText('Что можно'), 'send');
     await userEvent.type(screen.getByLabelText('Ваш пароль (для подтверждения)'), 'my-pass');
-    await userEvent.click(screen.getByRole('button', { name: 'Создать ключ' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Создать ключ доступа' }));
 
-    expect(await screen.findByLabelText('Ваш ключ')).toHaveValue('vnt_secret_value');
+    expect(await screen.findByLabelText('Новый ключ доступа')).toHaveValue('vnt_secret_value');
     expect(screen.getByText(/показывается только один раз/)).toBeInTheDocument();
     expect(calls[0]).toEqual({
       method: 'POST',
@@ -82,7 +82,7 @@ describe('AppTokensCard', () => {
   it('does not ask the server without a name and a password', async () => {
     open();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Создать ключ' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Создать ключ доступа' }));
 
     expect(await screen.findByText('Назовите ключ.')).toBeInTheDocument();
     expect(screen.getByText('Введите пароль.')).toBeInTheDocument();
@@ -99,7 +99,7 @@ describe('AppTokensCard', () => {
 
     await userEvent.type(screen.getByLabelText('Название (для чего он)'), 'Скрипт');
     await userEvent.type(screen.getByLabelText('Ваш пароль (для подтверждения)'), 'bad');
-    await userEvent.click(screen.getByRole('button', { name: 'Создать ключ' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Создать ключ доступа' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Пароль неверный.');
   });
@@ -110,7 +110,9 @@ describe('AppTokensCard', () => {
 
     expect(await screen.findByText('Резервная копия')).toBeInTheDocument();
     expect(screen.getByText(/ещё не использовался/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Отозвать ключ Резервная копия' }));
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Отозвать ключ доступа Резервная копия' }),
+    );
 
     expect(calls).toContainEqual({ method: 'DELETE', url: '/api/v1/tokens/a1b2c3d4', body: null });
   });

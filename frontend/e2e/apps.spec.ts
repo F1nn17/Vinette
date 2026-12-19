@@ -1,4 +1,4 @@
-import { expect, request as playwrightRequest, test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { accounts, signIn, signOutViaApi } from './helpers';
 
 // Taking a folder out and putting mail in (VIN-232), and keys for scripts (VIN-234), end to end: the real backend and a real Dovecot.
@@ -45,6 +45,16 @@ test.describe('import, export and keys for scripts', () => {
 
   test.afterEach(async ({ page }) => {
     await api(page, 'DELETE', `/api/v1/folders/${encodeURIComponent(FOLDER)}`);
+    // keys left by a scenario that failed half way
+    await page.evaluate(async () => {
+      const { token } = (await (await fetch('/api/v1/csrf')).json()) as { token: string };
+      const list = (await (await fetch('/api/v1/tokens')).json()) as { items: { id: string }[] };
+      for (const { id } of list.items)
+        await fetch(`/api/v1/tokens/${id}`, {
+          method: 'DELETE',
+          headers: { 'X-CSRF-Token': token },
+        });
+    });
     await signOutViaApi(page);
   });
 
@@ -55,7 +65,7 @@ test.describe('import, export and keys for scripts', () => {
     await page.goto('/settings');
     await expect(page.getByRole('heading', { level: 2, name: 'Импорт и экспорт' })).toBeVisible();
 
-    await page.getByLabel('Папка').selectOption({ label: FOLDER });
+    await page.getByLabel('Папка', { exact: true }).selectOption({ label: FOLDER });
     await page.locator('input[type=file]').setInputFiles({
       name: 'mail.eml',
       mimeType: 'message/rfc822',
@@ -71,7 +81,6 @@ test.describe('import, export and keys for scripts', () => {
 
   test('a key reads the mailbox but cannot send, and stops when it is taken back', async ({
     page,
-    baseURL,
   }) => {
     await page.goto('/settings');
     await expect(
@@ -80,31 +89,40 @@ test.describe('import, export and keys for scripts', () => {
 
     await page.getByLabel('Название (для чего он)').fill('Проверка e2e');
     await page.getByLabel('Ваш пароль (для подтверждения)').fill(accounts.alice.password);
-    await page.getByRole('button', { name: 'Создать ключ' }).click();
-    const key = await page.getByLabel('Ваш ключ').inputValue();
+    await page.getByRole('button', { name: 'Создать ключ доступа' }).click();
+    const key = await page.getByLabel('Новый ключ доступа').inputValue();
     expect(key).toMatch(/^vnt_/);
 
-    const script = await playwrightRequest.newContext({
-      baseURL,
-      extraHTTPHeaders: { Authorization: `Bearer ${key}` },
-    });
-    try {
-      expect((await script.get('/api/v1/folders')).status()).toBe(200);
-      const send = await script.post('/api/v1/messages', {
-        data: {
-          fromName: 'A',
-          to: [{ name: '', address: 'x@example.org' }],
-          subject: 's',
-          text: 't',
+    // What a script does: no cookie (`credentials: 'omit'`), no anti-forgery token, only the key.
+    const asScript = (method: string, url: string, body?: unknown) =>
+      page.evaluate(
+        async ({ method, url, body, key }) => {
+          const response = await fetch(url, {
+            method,
+            credentials: 'omit',
+            headers: {
+              Authorization: `Bearer ${key}`,
+              ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+            },
+            body: body === undefined ? undefined : JSON.stringify(body),
+          });
+          return response.status;
         },
-      });
-      expect(send.status()).toBe(403);
+        { method, url, body, key },
+      );
 
-      await page.getByRole('button', { name: 'Отозвать ключ Проверка e2e' }).click();
-      await expect(page.getByText('Ключей пока нет.')).toBeVisible();
-      expect((await script.get('/api/v1/folders')).status()).toBe(401);
-    } finally {
-      await script.dispose();
-    }
+    expect(await asScript('GET', '/api/v1/folders')).toBe(200);
+    expect(
+      await asScript('POST', '/api/v1/messages', {
+        fromName: 'A',
+        to: [{ name: '', address: 'x@example.org' }],
+        subject: 's',
+        text: 't',
+      }),
+    ).toBe(403);
+
+    await page.getByRole('button', { name: 'Отозвать ключ доступа Проверка e2e' }).click();
+    await expect(page.getByText('Ключей пока нет.')).toBeVisible();
+    expect(await asScript('GET', '/api/v1/folders')).toBe(401);
   });
 });

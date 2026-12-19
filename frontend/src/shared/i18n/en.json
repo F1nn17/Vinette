@@ -473,8 +473,8 @@
       "days_other": "{{count}} days",
       "password": "Your password (to confirm)",
       "storedNote": "To work without you, the key keeps your mailbox password in encrypted form until the key expires or you take it back. If you change your password elsewhere, the keys stop working.",
-      "create": "Make a key",
-      "key": "Your key",
+      "create": "Make an access key",
+      "key": "New access key",
       "keyNote": "Copy it now: it is shown only once and cannot be shown again.",
       "copy": "Copy",
       "copied": "Copied",
@@ -483,7 +483,7 @@
       "until": "works until {{date}}",
       "used": "last used {{date}}",
       "neverUsed": "not used yet",
-      "revoke": "Take back the key {{name}}",
+      "revoke": "Take back the access key {{name}}",
       "problems": {
         "name": "Give the key a name.",
         "password": "Enter your password."
