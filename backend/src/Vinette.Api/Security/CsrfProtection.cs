@@ -70,6 +70,13 @@ public sealed class CsrfProtectionMiddleware(
 {
     public async Task InvokeAsync(HttpContext context)
     {
+        // A request made with a token for scripts (VIN-234) carries its credential in a header that no page can make a browser add, and no cookie: there is nothing to forge.
+        if (Vinette.Api.Tokens.AppTokenAuth.Of(context) is not null && !context.Request.Cookies.ContainsKey(Vinette.Api.Auth.SessionCookie.Name))
+        {
+            await next(context);
+            return;
+        }
+
         var request = context.Request;
         var isHub = request.Path.StartsWithSegments("/hubs");
         var changesState = !(HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method)

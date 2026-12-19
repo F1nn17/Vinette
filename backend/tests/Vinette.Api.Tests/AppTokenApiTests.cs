@@ -1,0 +1,385 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Vinette.Api.Auth;
+using Vinette.Api.Tokens;
+using Vinette.Core.Mail;
+using Vinette.Core.Tokens;
+using Vinette.TestSupport;
+
+namespace Vinette.Api.Tests;
+
+/// <summary>App tokens and webhooks (VIN-234), through the real application against a real Dovecot: what a token may do, what it may not, and how it ends.</summary>
+[Integration]
+[Collection(DovecotFixture.CollectionName)]
+public sealed class AppTokenApiTests(DovecotFixture dovecot) : IDisposable
+{
+    private sealed class FakeOutgoing : IOutgoingMail
+    {
+        public List<OutgoingMessage> Sent { get; } = [];
+
+        public Task<SendOutcome> SendComposedAsync(MailCredentials credentials, ComposedMessage message, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<SendOutcome> SendAsync(MailCredentials credentials, OutgoingMessage message, CancellationToken cancellationToken)
+        {
+            Sent.Add(message);
+            var envelope = new OutgoingEnvelope(message.From.Address, [.. message.To.Select(a => a.Address)]);
+            return Task.FromResult(new SendOutcome(new ComposedMessage(new byte[] { 1 }, envelope, "sent-1@vinette.test"), SentCopyOutcome.NoSentFolder, null));
+        }
+    }
+
+    private sealed class FakeSender : IWebhookSender
+    {
+        public bool Succeed { get; set; } = true;
+
+        public List<(Uri Address, string Body, IReadOnlyDictionary<string, string> Headers)> Calls { get; } = [];
+
+        public Task<bool> SendAsync(Uri address, string body, IReadOnlyDictionary<string, string> headers, CancellationToken cancellationToken)
+        {
+            Calls.Add((address, body, headers));
+            return Task.FromResult(Succeed);
+        }
+    }
+
+    private readonly string directory = Path.Combine(Path.GetTempPath(), "vinette-tokens-api-" + Guid.NewGuid().ToString("N"));
+    private readonly FakeOutgoing outgoing = new();
+    private readonly FakeSender sender = new();
+
+    private WebApplicationFactory<Program> Factory => field ??= new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
+    {
+        b.UseSetting("Imap:Host", dovecot.Host);
+        b.UseSetting("Imap:Port", dovecot.ImapPort.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        b.UseSetting("Imap:Security", "None");
+        b.UseSetting("Settings:Path", directory);
+        b.UseSetting("AppTokens:Enabled", "true");
+        b.UseSetting("AppTokens:MaxPerMailbox", "3");
+        b.UseSetting("AppTokens:MaxFailuresPerMinutePerIp", "6");
+        b.UseSetting("Webhooks:Enabled", "true");
+        b.UseSetting("Webhooks:MaxAttempts", "1");
+        b.UseSetting("Webhooks:DisableAfterFailures", "2");
+        b.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<IOutgoingMail>();
+            services.AddSingleton<IOutgoingMail>(outgoing);
+            services.RemoveAll<IWebhookSender>();
+            services.AddSingleton<IWebhookSender>(sender);
+        });
+    });
+
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    public void Dispose()
+    {
+        Factory.Dispose();
+        if (Directory.Exists(directory))
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    private sealed record User(HttpClient Http, string Session, string Address, string Password);
+
+    private async Task<User> SignInAsync(params string[] fixtures)
+    {
+        var account = await dovecot.CreateAccountAsync("tok" + Guid.NewGuid().ToString("N")[..10], Token);
+        foreach (var fixture in fixtures)
+        {
+            await dovecot.SaveFixtureAsync(account, "INBOX", fixture, Token);
+        }
+
+        var http = Factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
+        var login = await CsrfClient.PostJsonAsync(http, "/api/v1/auth/login", new { address = account.Address, password = account.Password, rememberMe = false }, Token);
+        var cookie = login.Headers.GetValues("Set-Cookie").Single(v => v.StartsWith(SessionCookie.Name + "=", StringComparison.Ordinal)).Split(';')[0];
+        return new User(http, cookie[(SessionCookie.Name.Length + 1)..], account.Address, account.Password);
+    }
+
+    private static async Task<(HttpStatusCode Status, JsonElement Body)> ReadAsync(HttpResponseMessage response)
+    {
+        var text = await response.Content.ReadAsStringAsync(Token);
+        return (response.StatusCode, text.Length == 0 ? default : JsonElement.Parse(text));
+    }
+
+    private static async Task<(HttpStatusCode Status, JsonElement Body)> AsUserAsync(User user, HttpMethod method, string url, object? body = null)
+    {
+        using var response = await CsrfClient.SendAsync(user.Http, method, url, Token, body is null ? null : JsonContent.Create(body), user.Session);
+        return await ReadAsync(response);
+    }
+
+    private static async Task<string> CreateTokenAsync(User user, string scope = "read", string? password = null, int days = 30)
+    {
+        var (status, body) = await AsUserAsync(user, HttpMethod.Post, "/api/v1/tokens", new { name = "script", scope, expiresInDays = days, password = password ?? user.Password });
+        Assert.Equal(HttpStatusCode.Created, status);
+        return body.GetProperty("token").GetString()!;
+    }
+
+    private static async Task<(HttpStatusCode Status, JsonElement Body)> AsTokenAsync(User user, string token, HttpMethod method, string url, object? body = null)
+    {
+        using var request = new HttpRequestMessage(method, url) { Content = body is null ? null : JsonContent.Create(body) };
+        request.Headers.Add("Authorization", "Bearer " + token);
+        using var response = await user.Http.SendAsync(request, Token);
+        return await ReadAsync(response);
+    }
+
+    private static string Code(JsonElement body) => body.TryGetProperty("code", out var code) ? code.GetString()! : string.Empty;
+
+    [Fact]
+    public async Task A_Token_Is_Shown_Once_And_The_List_Never_Has_The_Secret()
+    {
+        var user = await SignInAsync();
+
+        var token = await CreateTokenAsync(user);
+        var (status, list) = await AsUserAsync(user, HttpMethod.Get, "/api/v1/tokens");
+
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.StartsWith("vnt_", token, StringComparison.Ordinal);
+        var item = Assert.Single(list.GetProperty("items").EnumerateArray());
+        Assert.DoesNotContain(token[^32..], list.GetRawText(), StringComparison.Ordinal);
+        Assert.Equal("read", item.GetProperty("scope").GetString());
+    }
+
+    [Fact]
+    public async Task A_Token_Is_Not_Made_Without_The_Right_Password()
+    {
+        var user = await SignInAsync();
+
+        var (status, body) = await AsUserAsync(user, HttpMethod.Post, "/api/v1/tokens", new { name = "script", scope = "read", expiresInDays = 30, password = "wrong" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, status);
+        Assert.Equal("wrong_password", Code(body));
+    }
+
+    [Fact]
+    public async Task A_Read_Token_Reads_The_Mailbox_Without_A_Cookie_Or_A_Csrf_Token()
+    {
+        var user = await SignInAsync("01-plain-ascii.eml");
+        var token = await CreateTokenAsync(user);
+
+        var (folders, _) = await AsTokenAsync(user, token, HttpMethod.Get, "/api/v1/folders");
+        var (status, list) = await AsTokenAsync(user, token, HttpMethod.Get, "/api/v1/folders/INBOX/messages?limit=10&preview=false");
+
+        Assert.Equal(HttpStatusCode.OK, folders);
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Single(list.GetProperty("items").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task A_Read_Token_Cannot_Send_Change_Settings_Or_Reach_Accounts_Or_Tokens()
+    {
+        var user = await SignInAsync();
+        var token = await CreateTokenAsync(user);
+
+        var send = await AsTokenAsync(user, token, HttpMethod.Post, "/api/v1/messages", new { fromName = "A", to = new[] { new { name = "", address = "x@example.org" } }, subject = "s", text = "t" });
+        var settings = await AsTokenAsync(user, token, HttpMethod.Get, "/api/v1/settings");
+        var tokens = await AsTokenAsync(user, token, HttpMethod.Get, "/api/v1/tokens");
+        var create = await AsTokenAsync(user, token, HttpMethod.Post, "/api/v1/tokens", new { name = "x", scope = "read", expiresInDays = 1, password = user.Password });
+        var password = await AsTokenAsync(user, token, HttpMethod.Post, "/api/v1/auth/password", new { currentPassword = user.Password, newPassword = "another-pass-123" });
+        var delete = await AsTokenAsync(user, token, HttpMethod.Post, "/api/v1/folders", new { name = "Nope" });
+
+        Assert.Equal(HttpStatusCode.Forbidden, send.Status);
+        Assert.Equal("token_scope", Code(send.Body));
+        Assert.Equal(HttpStatusCode.Forbidden, settings.Status);
+        Assert.Equal(HttpStatusCode.Forbidden, tokens.Status);
+        Assert.Equal(HttpStatusCode.Forbidden, create.Status);
+        Assert.Equal(HttpStatusCode.Forbidden, password.Status);
+        Assert.Equal(HttpStatusCode.Forbidden, delete.Status);
+        Assert.Empty(outgoing.Sent);
+    }
+
+    [Fact]
+    public async Task A_Send_Token_Sends_But_Still_Cannot_Change_The_Mailbox()
+    {
+        var user = await SignInAsync();
+        var token = await CreateTokenAsync(user, "send");
+
+        var send = await AsTokenAsync(user, token, HttpMethod.Post, "/api/v1/messages", new { fromName = "A", to = new[] { new { name = "", address = "x@example.org" } }, subject = "s", text = "t" });
+        var folder = await AsTokenAsync(user, token, HttpMethod.Post, "/api/v1/folders", new { name = "Nope" });
+
+        Assert.True(send.Status is HttpStatusCode.OK or HttpStatusCode.Accepted or HttpStatusCode.Created, send.Body.GetRawText());
+        Assert.Single(outgoing.Sent);
+        Assert.Equal(HttpStatusCode.Forbidden, folder.Status);
+    }
+
+    [Fact]
+    public async Task A_Revoked_Token_Stops_At_Once()
+    {
+        var user = await SignInAsync();
+        var token = await CreateTokenAsync(user);
+        var (_, list) = await AsUserAsync(user, HttpMethod.Get, "/api/v1/tokens");
+        var id = list.GetProperty("items")[0].GetProperty("id").GetString();
+
+        var (revoked, _) = await AsUserAsync(user, HttpMethod.Delete, $"/api/v1/tokens/{id}");
+        var (status, _) = await AsTokenAsync(user, token, HttpMethod.Get, "/api/v1/folders");
+
+        Assert.Equal(HttpStatusCode.NoContent, revoked);
+        Assert.Equal(HttpStatusCode.Unauthorized, status);
+    }
+
+    [Fact]
+    public async Task An_Expired_Token_Is_Refused()
+    {
+        var user = await SignInAsync();
+        var token = await CreateTokenAsync(user);
+        var store = Factory.Services.GetRequiredService<IAppTokenStore>();
+        var record = Assert.Single(await store.ListAsync(user.Address, Token));
+        _ = await store.UpdateAsync(user.Address, record.Id, t => t with { ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(-1) }, Token);
+
+        var (status, _) = await AsTokenAsync(user, token, HttpMethod.Get, "/api/v1/folders");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, status);
+    }
+
+    [Fact]
+    public async Task A_Wrong_Or_Broken_Token_Is_Refused_And_Many_Guesses_Are_Slowed()
+    {
+        var user = await SignInAsync();
+        var token = await CreateTokenAsync(user);
+        var wrong = token[..^4] + (token.EndsWith("0000", StringComparison.Ordinal) ? "1111" : "0000");
+
+        var first = await AsTokenAsync(user, wrong, HttpMethod.Get, "/api/v1/folders");
+        var broken = await AsTokenAsync(user, "vnt_nonsense", HttpMethod.Get, "/api/v1/folders");
+        HttpStatusCode last = default;
+        for (var i = 0; i < 10; i++)
+        {
+            last = (await AsTokenAsync(user, wrong, HttpMethod.Get, "/api/v1/folders")).Status;
+        }
+
+        Assert.Equal(HttpStatusCode.Unauthorized, first.Status);
+        Assert.Equal(HttpStatusCode.Unauthorized, broken.Status);
+        Assert.Equal(HttpStatusCode.TooManyRequests, last);
+    }
+
+    [Fact]
+    public async Task With_A_Cookie_The_Cookie_Wins_And_The_Csrf_Check_Stays()
+    {
+        var user = await SignInAsync();
+        var token = await CreateTokenAsync(user);
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/folders") { Content = JsonContent.Create(new { name = "Sneaky" }) };
+        request.Headers.Add("Cookie", SessionCookie.Name + "=" + user.Session);
+        request.Headers.Add("Authorization", "Bearer " + token);
+        using var response = await user.Http.SendAsync(request, Token);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_Token_Does_Not_Open_Another_Mailbox()
+    {
+        var alice = await SignInAsync("01-plain-ascii.eml");
+        var bob = await SignInAsync();
+        var token = await CreateTokenAsync(bob);
+
+        var (status, list) = await AsTokenAsync(bob, token, HttpMethod.Get, "/api/v1/folders/INBOX/messages?limit=10&preview=false");
+
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Empty(list.GetProperty("items").EnumerateArray());
+        Assert.NotEqual(alice.Address, bob.Address);
+    }
+
+    [Fact]
+    public async Task Tokens_Are_Limited_Per_Mailbox()
+    {
+        var user = await SignInAsync();
+        for (var i = 0; i < 3; i++)
+        {
+            _ = await CreateTokenAsync(user);
+        }
+
+        var (status, body) = await AsUserAsync(user, HttpMethod.Post, "/api/v1/tokens", new { name = "more", scope = "read", expiresInDays = 1, password = user.Password });
+
+        Assert.Equal(HttpStatusCode.Conflict, status);
+        Assert.Equal("too_many_tokens", Code(body));
+    }
+
+    [Fact]
+    public async Task Tokens_Do_Not_Survive_A_Password_Changed_Elsewhere()
+    {
+        var user = await SignInAsync();
+        var token = await CreateTokenAsync(user);
+        var account = new MailAccount(user.Address, user.Password);
+
+        await dovecot.ChangePasswordAsync(account, "changed-elsewhere-1", Token);
+        using var login = await CsrfClient.PostJsonAsync(user.Http, "/api/v1/auth/login", new { address = user.Address, password = "changed-elsewhere-1", rememberMe = false }, Token);
+        var (status, _) = await AsTokenAsync(user, token, HttpMethod.Get, "/api/v1/folders");
+
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, status);
+    }
+
+    [Fact]
+    public async Task A_Webhook_Announces_New_Mail_With_A_Signature_And_Without_Text()
+    {
+        var user = await SignInAsync("01-plain-ascii.eml");
+        _ = await CreateTokenAsync(user);
+        var id = (await Factory.Services.GetRequiredService<IAppTokenStore>().ListAsync(user.Address, Token)).Single().Id;
+        var (put, set) = await AsUserAsync(user, HttpMethod.Put, $"/api/v1/tokens/{id}/webhook", new { url = "https://hooks.example.org/in", includeSender = false, includeSubject = false });
+        var secret = set.GetProperty("secret").GetString()!;
+        var runner = Factory.Services.GetRequiredService<WebhookRunner>();
+        var account = new MailAccount(user.Address, user.Password);
+
+        await runner.RunOnceAsync(Token);
+        Assert.Empty(sender.Calls);
+        await dovecot.SaveFixtureAsync(account, "INBOX", "03-koi8r-8bit.eml", Token);
+        await runner.RunOnceAsync(Token);
+        await runner.RunOnceAsync(Token);
+
+        Assert.Equal(HttpStatusCode.OK, put);
+        var call = Assert.Single(sender.Calls);
+        Assert.Equal("https://hooks.example.org/in", call.Address.ToString());
+        using var payload = JsonDocument.Parse(call.Body);
+        Assert.Equal("message.new", payload.RootElement.GetProperty("event").GetString());
+        Assert.False(payload.RootElement.TryGetProperty("subject", out _));
+        Assert.False(payload.RootElement.TryGetProperty("from", out _));
+        var signature = call.Headers[WebhookPayload.SignatureHeader];
+        var timestamp = signature.Split(',')[0][2..];
+        var expected = Convert.ToHexStringLower(HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), Encoding.UTF8.GetBytes(timestamp + "." + call.Body)));
+        Assert.Equal("v1=" + expected, signature.Split(',')[1]);
+    }
+
+    [Fact]
+    public async Task A_Webhook_That_Keeps_Failing_Is_Switched_Off()
+    {
+        var user = await SignInAsync("01-plain-ascii.eml");
+        _ = await CreateTokenAsync(user);
+        var store = Factory.Services.GetRequiredService<IAppTokenStore>();
+        var id = (await store.ListAsync(user.Address, Token)).Single().Id;
+        _ = await AsUserAsync(user, HttpMethod.Put, $"/api/v1/tokens/{id}/webhook", new { url = "https://hooks.example.org/in", includeSender = true, includeSubject = true });
+        var runner = Factory.Services.GetRequiredService<WebhookRunner>();
+        var account = new MailAccount(user.Address, user.Password);
+        sender.Succeed = false;
+
+        await runner.RunOnceAsync(Token);
+        await dovecot.SaveFixtureAsync(account, "INBOX", "03-koi8r-8bit.eml", Token);
+        await dovecot.SaveFixtureAsync(account, "INBOX", "05-utf8-base64.eml", Token);
+        await runner.RunOnceAsync(Token);
+        var calls = sender.Calls.Count;
+        await runner.RunOnceAsync(Token);
+
+        var record = (await store.ListAsync(user.Address, Token)).Single();
+        Assert.NotNull(record.Webhook!.DisabledAt);
+        Assert.Equal(calls, sender.Calls.Count);
+    }
+
+    [Fact]
+    public async Task A_Webhook_Address_That_Is_Not_Public_Https_Is_Refused()
+    {
+        var user = await SignInAsync();
+        _ = await CreateTokenAsync(user);
+        var id = (await Factory.Services.GetRequiredService<IAppTokenStore>().ListAsync(user.Address, Token)).Single().Id;
+
+        foreach (var url in new[] { "http://hooks.example.org/in", "https://localhost/in", "https://127.0.0.1/in", "https://10.0.0.5/in", "https://user:pw@hooks.example.org/in", "https://hooks.example.org:8443/in", "https://intranet/in" })
+        {
+            var (status, body) = await AsUserAsync(user, HttpMethod.Put, $"/api/v1/tokens/{id}/webhook", new { url, includeSender = false, includeSubject = false });
+
+            Assert.True(status == HttpStatusCode.BadRequest, url);
+            Assert.Equal("webhook_address_refused", Code(body));
+        }
+    }
+}

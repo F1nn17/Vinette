@@ -7,6 +7,7 @@ using Vinette.Api.Configuration;
 using Vinette.Api.Errors;
 using Vinette.Api.Oidc;
 using Vinette.Api.Sessions;
+using Vinette.Api.Tokens;
 using Vinette.Core.Sessions;
 
 namespace Vinette.Api.Auth;
@@ -51,6 +52,7 @@ public sealed class SessionAuthenticationHandler(
     UrlEncoder encoder,
     SessionService sessions,
     IProblemDetailsService problemDetails,
+    AppTokenService tokens,
     OidcSessionRefresher? refresher = null)
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
@@ -65,7 +67,7 @@ public sealed class SessionAuthenticationHandler(
 
         if (session is null)
         {
-            return AuthenticateResult.NoResult();
+            return await TryTokenAsync();
         }
 
         SessionAuth.SetSession(Context, session);
@@ -75,8 +77,51 @@ public sealed class SessionAuthenticationHandler(
         return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), SessionAuth.Scheme));
     }
 
+    /// <summary>
+    /// A token for scripts (VIN-234): only when the request carries no live session cookie, and only as <c>Authorization: Bearer vnt_…</c>. It authenticates as the mailbox, with a stand-in
+    /// session that opens the mailbox, and marks the request (<see cref="AppTokenAuth"/>) so that the CSRF check (no cookie, nothing to forge) and the scope check apply to it.
+    /// </summary>
+    private async Task<AuthenticateResult> TryTokenAsync()
+    {
+        var header = Request.Headers.Authorization.ToString();
+        if (!tokens.Enabled || !header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+        {
+            return AuthenticateResult.NoResult();
+        }
+
+        var ip = Context.Connection.RemoteIpAddress?.ToString();
+        if (tokens.IsBlocked(ip))
+        {
+            AppTokenAuth.MarkRateLimited(Context);
+            return AuthenticateResult.NoResult();
+        }
+
+        var presented = await tokens.AuthenticateAsync(header["Bearer ".Length..].Trim(), ip, Context.RequestAborted);
+        if (presented is null)
+        {
+            if (!tokens.AllowFailure(ip))
+            {
+                AppTokenAuth.MarkRateLimited(Context);
+            }
+
+            return AuthenticateResult.NoResult();
+        }
+
+        AppTokenAuth.Set(Context, presented);
+        SessionAuth.SetSession(Context, presented.Session);
+        var identity = new ClaimsIdentity([new Claim(ClaimTypes.Name, presented.Record.Address)], SessionAuth.Scheme);
+        return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), SessionAuth.Scheme));
+    }
+
     protected override async Task HandleChallengeAsync(AuthenticationProperties properties)
     {
+        if (AppTokenAuth.IsRateLimited(Context))
+        {
+            Response.Headers.RetryAfter = "60";
+            await WriteProblemAsync(StatusCodes.Status429TooManyRequests, "Too many wrong tokens. Try again in a minute.", ErrorCodes.TokenRateLimited);
+            return;
+        }
+
         // A cookie that no longer maps to a live session is useless: tell the browser to drop it.
         if (SessionCookie.Read(Request) is not null)
         {

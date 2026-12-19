@@ -66,6 +66,9 @@ export default defineConfig({
             VINETTE_Accounts__Servers__0__SmtpHost: 'localhost',
             VINETTE_Accounts__Servers__0__SmtpPort: '3587',
             VINETTE_Accounts__Servers__0__SmtpSecurity: 'StartTls',
+            // Taking mail out and in, keys for scripts and notices of new mail (VIN-232, VIN-234).
+            VINETTE_AppTokens__Enabled: 'true',
+            VINETTE_Webhooks__Enabled: 'true',
             // Passkeys: the page is opened at the Vite address (the proxy changes the Host) or at the backend's own.
             VINETTE_TwoFactor__Origins__0: frontendUrl,
             VINETTE_TwoFactor__Origins__1: backendUrl,
