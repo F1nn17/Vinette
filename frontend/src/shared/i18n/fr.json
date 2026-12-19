@@ -199,7 +199,18 @@
       "draftNote": "Tant que le chiffrement est activé, le brouillon n’est pas enregistré dans la boîte mail, afin que le texte n’y soit jamais lisible.",
       "inline": "Forme intégrée (pour les anciens programmes)",
       "mimeNote": "L’objet et les adresses ne sont pas chiffrés. Le texte et les pièces jointes le sont ; un message signé est signé en entier, pièces jointes comprises.",
-      "reattach": "Les fichiers ajoutés avant l’ouverture de cette page ne peuvent pas être chiffrés ici : joignez-les de nouveau."
+      "reattach": "Les fichiers ajoutés avant l’ouverture de cette page ne peuvent pas être chiffrés ici : joignez-les de nouveau.",
+      "wkdFind": "Chercher une clé pour {{address}}",
+      "wkdFinding": "Recherche de la clé…",
+      "wkdFound": "Clé trouvée pour {{address}}. Empreinte : {{fingerprint}}. Comparez-la avec l’empreinte que le destinataire vous a donnée par un autre moyen, pour vous assurer que la clé est authentique.",
+      "wkdAdd": "Ajouter la clé",
+      "wkdDiscard": "Ne pas ajouter",
+      "wkdAdded": "La clé de {{address}} a été ajoutée.",
+      "wkdNotFound": "Aucune clé publique trouvée pour {{address}}. Demandez-lui de l’envoyer, puis ajoutez-la dans les Paramètres.",
+      "wkdMismatch": "La clé trouvée n’appartient pas à {{address}} ; elle n’a donc pas été retenue.",
+      "wkdOff": "La recherche de clés est désactivée ici. Ajoutez la clé dans les Paramètres.",
+      "wkdTooMany": "Trop de recherches d’affilée. Attendez une minute.",
+      "wkdFailed": "Impossible de trouver une clé. Réessayez plus tard ou ajoutez-la dans les Paramètres."
     }
   },
   "quickReply": {
