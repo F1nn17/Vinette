@@ -203,7 +203,6 @@
     "title": "Respuesta rápida",
     "placeholder": "Responder a {{name}}",
     "openEditor": "Abrir en el editor",
-    "goesTo": "Tu respuesta irá a: {{address}}",
     "goesElsewhere": "Tu respuesta irá a {{address}}, que no es la dirección del remitente. Compruébalo antes de enviar.",
     "noRecipient": "No se pudo saber a quién responder. Abre el mensaje en el editor y añade un destinatario."
   },
@@ -326,7 +325,7 @@
       "system": "Como el sistema",
       "light": "Claro",
       "dark": "Oscuro",
-      "hint": "La elección se guarda solo en este navegador. En el tema oscuro los mensajes también se muestran oscuros; si los colores propios de un mensaje se vuelven difíciles de leer, debajo hay «Mostrar tal cual»."
+      "hint": "La elección se guarda solo en este navegador. En el tema oscuro los mensajes también se muestran oscuros."
     },
     "twoFactor": {
       "title": "Segundo paso del inicio de sesión",
@@ -572,7 +571,9 @@
     "labels": "Etiquetas",
     "noLabels": "Aún no hay etiquetas.",
     "storage": "{{used}} de {{limit}} usados",
-    "storageBar": "Espacio usado del buzón"
+    "storageBar": "Espacio usado del buzón",
+    "collapse": "Contraer el panel",
+    "expand": "Expandir el panel"
   },
   "selection": {
     "select": "Seleccionar el mensaje «{{subject}}»",
@@ -674,8 +675,6 @@
     "showFull": "Mostrar todo",
     "labels": "Etiquetas",
     "purge": "Eliminar definitivamente",
-    "showAsIs": "Mostrar tal cual",
-    "showDark": "Volver al oscuro",
     "headers": {
       "title": "Todos los encabezados",
       "menu": "Mostrar todos los encabezados",

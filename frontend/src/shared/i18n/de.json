@@ -203,7 +203,6 @@
     "title": "Schnellantwort",
     "placeholder": "Antwort an {{name}}",
     "openEditor": "Im Editor öffnen",
-    "goesTo": "Ihre Antwort geht an: {{address}}",
     "goesElsewhere": "Ihre Antwort geht an {{address}}, das ist nicht die Adresse des Absenders. Prüfen Sie das vor dem Senden.",
     "noRecipient": "Es war nicht erkennbar, wem geantwortet werden soll. Öffnen Sie die Nachricht im Editor und fügen Sie einen Empfänger hinzu."
   },
@@ -324,7 +323,7 @@
       "system": "Wie im System",
       "light": "Hell",
       "dark": "Dunkel",
-      "hint": "Die Auswahl wird nur in diesem Browser gespeichert. Im dunklen Design werden auch Nachrichten dunkel dargestellt; wenn die eigenen Farben einer Nachricht schwer lesbar werden, gibt es darunter „Unverändert anzeigen“."
+      "hint": "Die Auswahl wird nur in diesem Browser gespeichert. Im dunklen Design werden auch Nachrichten dunkel dargestellt."
     },
     "twoFactor": {
       "title": "Zweiter Anmeldeschritt",
@@ -565,7 +564,9 @@
     "labels": "Labels",
     "noLabels": "Noch keine Labels.",
     "storage": "{{used}} von {{limit}} belegt",
-    "storageBar": "Belegter Speicher des Postfachs"
+    "storageBar": "Belegter Speicher des Postfachs",
+    "collapse": "Seitenleiste einklappen",
+    "expand": "Seitenleiste ausklappen"
   },
   "selection": {
     "select": "Nachricht „{{subject}}“ auswählen",
@@ -665,8 +666,6 @@
     "showFull": "Alles anzeigen",
     "labels": "Labels",
     "purge": "Endgültig löschen",
-    "showAsIs": "Unverändert anzeigen",
-    "showDark": "Zurück zu Dunkel",
     "headers": {
       "title": "Alle Kopfzeilen",
       "menu": "Alle Kopfzeilen anzeigen",

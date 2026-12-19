@@ -203,7 +203,6 @@
     "title": "Réponse rapide",
     "placeholder": "Répondre à {{name}}",
     "openEditor": "Ouvrir dans l’éditeur",
-    "goesTo": "Votre réponse ira à : {{address}}",
     "goesElsewhere": "Votre réponse ira à {{address}}, qui n’est pas l’adresse de l’expéditeur. Vérifiez avant d’envoyer.",
     "noRecipient": "Impossible de savoir à qui répondre. Ouvrez le message dans l’éditeur et ajoutez un destinataire."
   },
@@ -326,7 +325,7 @@
       "system": "Comme le système",
       "light": "Clair",
       "dark": "Sombre",
-      "hint": "Le choix n’est conservé que dans ce navigateur. Avec le thème sombre, les messages s’affichent aussi en sombre ; si les couleurs propres d’un message deviennent difficiles à lire, un bouton « Afficher tel quel » se trouve en dessous."
+      "hint": "Le choix n’est conservé que dans ce navigateur. Avec le thème sombre, les messages s’affichent aussi en sombre."
     },
     "twoFactor": {
       "title": "Seconde étape de connexion",
@@ -572,7 +571,9 @@
     "labels": "Libellés",
     "noLabels": "Aucun libellé pour l’instant.",
     "storage": "{{used}} utilisés sur {{limit}}",
-    "storageBar": "Espace utilisé de la boîte mail"
+    "storageBar": "Espace utilisé de la boîte mail",
+    "collapse": "Réduire le panneau",
+    "expand": "Développer le panneau"
   },
   "selection": {
     "select": "Sélectionner le message « {{subject}} »",
@@ -674,8 +675,6 @@
     "showFull": "Tout afficher",
     "labels": "Libellés",
     "purge": "Supprimer définitivement",
-    "showAsIs": "Afficher tel quel",
-    "showDark": "Revenir au sombre",
     "headers": {
       "title": "Tous les en-têtes",
       "menu": "Afficher tous les en-têtes",
