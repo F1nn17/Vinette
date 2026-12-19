@@ -238,8 +238,11 @@ export function MessageListPane({
   const targets = () => (selecting ? selectedIds : currentId === null ? [] : [currentId]);
   const roleOfId = (id: string) =>
     labelMode ? folders.data?.find((f) => f.path === folderOfId(id))?.role : folder?.role;
+  // A folder whose rights do not allow changes (a shared one, VIN-256): its messages are not moved or marked from the keyboard either.
+  const writableId = (id: string) =>
+    (labelMode ? folders.data?.find((f) => f.path === folderOfId(id)) : folder)?.canWrite !== false;
   const keyAction = (action: BatchAction, skipIn: string) => {
-    const ids = targets().filter((id) => roleOfId(id) !== skipIn);
+    const ids = targets().filter((id) => roleOfId(id) !== skipIn && writableId(id));
     if (ids.length > 0) runBatch(action, ids);
   };
   useShortcuts({
@@ -260,6 +263,8 @@ export function MessageListPane({
     delete: () => keyAction('trash', 'trash'),
     // Labels of the selected messages, else of the open one.
     labels: () => {
+      if (!targets().some(writableId) && !(messageId !== undefined && writableId(messageId)))
+        return;
       if (selecting) setLabelsOpen(true);
       else if (messageId !== undefined) onOpenLabels?.(messageId);
     },
@@ -316,6 +321,7 @@ export function MessageListPane({
               count={selectedIds.length}
               allSelected={selectedIds.length === Math.min(order.length, MAX_SELECTED)}
               folderRole={folder?.role}
+              readOnly={!labelMode && folder?.canWrite === false}
               capped={capped}
               onSelectAll={() => apply(selectAll(order))}
               onClear={clearSelection}

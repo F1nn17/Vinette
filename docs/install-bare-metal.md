@@ -8,6 +8,7 @@
 - **ASP.NET Core Runtime 11** (`aspnetcore-runtime-11.0`; пакеты Microsoft или скрипт `dotnet-install`), команда `dotnet` в `/usr/bin` (в unit-файле путь `/usr/bin/dotnet`). SDK не нужен. Проверка: `dotnet --list-runtimes` показывает `Microsoft.AspNetCore.App 11.…`.
 - Почтовый сервер ([mail-server.md](mail-server.md)) и reverse proxy с HTTPS ([reverse-proxy.md](reverse-proxy.md)): приложение слушает только `127.0.0.1:8080`.
 - Библиотеки, которые .NET берёт из системы: `libicu` и `libssl` (на свежих дистрибутивах уже есть).
+- Данные часовых поясов **`tzdata`** (каталог `/usr/share/zoneinfo`): по ним календарь читает события в поясах вроде `Europe/Moscow`. Без них такие события читались бы как UTC; при включённом календаре Vinette предупредит об этом в журнале при старте. В официальном образе данные уже есть.
 
 ## Установка
 

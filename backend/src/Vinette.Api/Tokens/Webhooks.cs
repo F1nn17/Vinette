@@ -8,6 +8,7 @@ using Microsoft.Extensions.Options;
 using Vinette.Api.Audit;
 using Vinette.Api.Configuration;
 using Vinette.Api.Mail.Images;
+using Vinette.Api.SharedState;
 using Vinette.Core.Mail;
 using Vinette.Core.Sessions;
 using Vinette.Core.Tokens;
@@ -145,9 +146,11 @@ public static class WebhookPayload
 }
 
 /// <summary>
-/// One round of the webhooks (VIN-234): for every token that has a live webhook, looks at its inbox, and announces the messages that arrived since the last round. The state (the last
-/// message seen) is kept in memory: after a restart the round starts from what is in the inbox then, so mail that arrived while the server was down is not announced. A message whose
-/// announcement fails after the allowed attempts is given up, and after <see cref="WebhooksOptions.DisableAfterFailures"/> such messages in a row the webhook is switched off.
+/// One round of the webhooks (VIN-234, VIN-255): for every token that has a live webhook, looks at its inbox, and announces the messages that arrived since the last round. The position
+/// (the last message announced) is kept in <see cref="INotificationCursors"/>: in Redis it is shared by every instance, so a message is announced by one of them, and it outlives a restart,
+/// so mail that arrived while the server was down is announced afterwards (without Redis it is in memory and a restart starts from what is in the inbox then). A message is claimed by moving
+/// the position past it before it is announced; one whose announcement fails after the allowed attempts is given up, and after <see cref="WebhooksOptions.DisableAfterFailures"/> such
+/// messages in a row (counted by the instance that tried) the webhook is switched off.
 /// </summary>
 public sealed partial class WebhookRunner(
     IAppTokenStore store,
@@ -155,25 +158,33 @@ public sealed partial class WebhookRunner(
     IMailGateway gateway,
     ICredentialProtector protector,
     IWebhookSender sender,
+    INotificationCursors cursors,
     IOptions<WebhooksOptions> options,
     IOptions<AppTokensOptions> tokenOptions,
     IAuditLog audit,
     TimeProvider time,
     ILogger<WebhookRunner> logger)
 {
-    private readonly Dictionary<string, (uint Validity, uint Uid)> seen = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> failures = new(StringComparer.Ordinal);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "A webhook round failed ({Reason})")]
     private partial void RoundFailed(string reason);
 
-    /// <summary>Forgets what is known of a token (its webhook was changed or removed).</summary>
-    public void Forget(string connectionId)
+    /// <summary>Forgets what is known of a token (its webhook was changed or removed). If the shared state cannot be reached the position is left to expire: a changed webhook never uses it (it belongs to the webhook it was made for).</summary>
+    public async Task ForgetAsync(string connectionId, CancellationToken cancellationToken)
     {
-        lock (seen)
+        lock (failures)
         {
-            _ = seen.Remove(connectionId);
             _ = failures.Remove(connectionId);
+        }
+
+        try
+        {
+            await cursors.ForgetAsync(connectionId, cancellationToken).ConfigureAwait(false);
+        }
+        catch (SharedStateUnavailableException)
+        {
+            RoundFailed("SharedStateUnavailable");
         }
     }
 
@@ -197,7 +208,7 @@ public sealed partial class WebhookRunner(
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
-                // The mailbox could not be read now (server down, password changed): tried again in the next round. Nothing about the mailbox goes into the log.
+                // The mailbox or the shared state could not be read now (server down, password changed): tried again in the next round. Nothing about the mailbox goes into the log.
                 RoundFailed(exception.GetType().Name);
             }
         }
@@ -213,15 +224,12 @@ public sealed partial class WebhookRunner(
             (session, ct) => session.ListMessagesAsync(new MessageListQuery("INBOX", null, MessageListQuery.MaxLimit, NewestFirst: true, IncludePreview: false), ct),
             cancellationToken).ConfigureAwait(false);
         var newest = page.Items.Count == 0 ? 0 : page.Items.Max(i => i.Id.Uid);
-        (uint Validity, uint Uid) last;
-        lock (seen)
+        var stamp = webhook.CreatedAt.UtcTicks;
+        if (await cursors.GetAsync(connection, cancellationToken).ConfigureAwait(false) is not { } last || last.Stamp != stamp || last.Validity != page.UidValidity)
         {
-            if (!seen.TryGetValue(connection, out last) || last.Validity != page.UidValidity)
-            {
-                // The first look (or the numbering of the folder changed): what is there now is the starting point, not news.
-                seen[connection] = (page.UidValidity, newest);
-                return;
-            }
+            // The first look (or the webhook was set again, or the numbering of the folder changed): what is there now is the starting point, not news.
+            await cursors.StartAsync(connection, new NotificationCursor(stamp, page.UidValidity, newest), cancellationToken).ConfigureAwait(false);
+            return;
         }
 
         var fresh = page.Items.Where(i => i.Id.Uid > last.Uid).OrderBy(i => i.Id.Uid).Take(options.Value.MaxPerRound).ToList();
@@ -234,14 +242,16 @@ public sealed partial class WebhookRunner(
         var secret = protector.Unprotect(webhook.ProtectedSecret);
         foreach (var item in fresh)
         {
-            var delivered = address is not null && await DeliverAsync(token, webhook, address, secret, item, cancellationToken).ConfigureAwait(false);
-            lock (seen)
+            // Claim the message before announcing it: of two instances that see it, only the one that moves the position announces.
+            if (!await cursors.AdvanceAsync(connection, last, item.Id.Uid, cancellationToken).ConfigureAwait(false))
             {
-                seen[connection] = (page.UidValidity, item.Id.Uid);
+                return;
             }
 
-            var count = 0;
-            lock (seen)
+            last = last with { Uid = item.Id.Uid };
+            var delivered = address is not null && await DeliverAsync(token, webhook, address, secret, item, cancellationToken).ConfigureAwait(false);
+            int count;
+            lock (failures)
             {
                 failures[connection] = count = delivered ? 0 : failures.GetValueOrDefault(connection) + 1;
             }
@@ -250,7 +260,7 @@ public sealed partial class WebhookRunner(
             {
                 _ = await store.UpdateAsync(token.Address, token.Id, t => t.Webhook is null ? t : t with { Webhook = t.Webhook with { DisabledAt = time.GetUtcNow() } }, cancellationToken).ConfigureAwait(false);
                 audit.Record(new AuditEvent("webhook.disabled", "succeeded", token.Address, null, new Dictionary<string, string> { ["token"] = token.Id }));
-                Forget(connection);
+                await ForgetAsync(connection, cancellationToken).ConfigureAwait(false);
                 return;
             }
         }

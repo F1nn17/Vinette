@@ -55,6 +55,7 @@ function renderPane(
   quickReply?: (m: { id: string; senderName: string }) => ReactNode,
   folderRole?: string,
   onEdit?: () => void,
+  readOnly = false,
 ) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -68,6 +69,7 @@ function renderPane(
           quickReply={quickReply}
           folderRole={folderRole}
           onEdit={onEdit}
+          readOnly={readOnly}
         />
       </ToastProvider>
     </QueryClientProvider>,
@@ -190,6 +192,40 @@ describe('ReadingPane', () => {
 
     expect(screen.queryByRole('button', { name: 'Редактировать' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Ответить' })).toBeInTheDocument();
+  });
+
+  it('offers no button that changes the message in a folder that cannot be changed, and still lets it be answered', async () => {
+    mockApi(() => message());
+    renderPane(
+      'SU5CT1g.1.7',
+      'user@example.com',
+      undefined,
+      vi.fn(),
+      undefined,
+      'none',
+      undefined,
+      true,
+    );
+    await screen.findByRole('heading', { name: 'Layouts, second iteration' });
+
+    for (const name of ['В архив', 'В спам', 'Удалить', 'Флажок', 'Метки']) {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    }
+    expect(screen.getByRole('button', { name: 'Ответить' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Ещё' }));
+    expect(
+      screen.queryByRole('button', { name: 'Отметить непрочитанным' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ответить всем' })).toBeInTheDocument();
+  });
+
+  it('offers those buttons in a folder that can be changed', async () => {
+    mockApi(() => message());
+    renderPane('SU5CT1g.1.7', 'user@example.com', undefined, vi.fn(), undefined, 'inbox');
+    await screen.findByRole('heading', { name: 'Layouts, second iteration' });
+
+    expect(screen.getByRole('button', { name: 'В архив' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Флажок' })).toBeInTheDocument();
   });
 
   it('offers no quick reply for a draft', async () => {

@@ -50,6 +50,8 @@ export interface ReadingPaneProps {
   onBack?: () => void;
   /** The kind of folder the message is in (inbox, archive, ...): the action that would leave it there is not offered. */
   folderRole?: string;
+  /** The folder does not let this mailbox change messages (VIN-256): no button moves, flags, labels or puts the message off. */
+  readOnly?: boolean;
   /** Archives, marks as spam, deletes or marks as unread the open message; the screen decides where to go afterwards. */
   onAction?: (action: ReaderAction) => void;
   /** The open message was put off or is awaited an answer to (VIN-221); the screen goes back to the list for a put-off one. */
@@ -249,6 +251,7 @@ export function ReadingPane({
   address,
   onBack,
   folderRole,
+  readOnly = false,
   onAction,
   onPostponed,
   onCompose,
@@ -348,6 +351,7 @@ export function ReadingPane({
       <ReaderActionBar
         onBack={onBack}
         folderRole={folderRole}
+        readOnly={readOnly}
         onAction={onAction}
         onCompose={onCompose}
         onEdit={onEdit}

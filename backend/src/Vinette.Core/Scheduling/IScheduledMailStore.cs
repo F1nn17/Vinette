@@ -63,7 +63,8 @@ public sealed record ScheduledMail(
     bool OAuth = false,
     string? ChainId = null,
     int Revision = 0,
-    long Size = 0)
+    long Size = 0,
+    string? OnBehalfOf = null)
 {
     /// <summary>When the message is next due: the next try, or the time it was scheduled for.</summary>
     public DateTimeOffset DueAt => NextAttempt ?? SendAt;

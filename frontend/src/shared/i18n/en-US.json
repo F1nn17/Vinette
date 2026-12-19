@@ -463,6 +463,13 @@
       "importHint": "Choose a file of messages, one message, or a zip of messages. Messages already in the file twice are skipped.",
       "result": "Added {{imported}}, skipped {{skipped}}, could not be read {{failed}}."
     },
+    "userData": {
+      "title": "My settings and data",
+      "hint": "Everything Vinette keeps about you, in one file: to keep or to carry over.",
+      "heading": "Your settings",
+      "download": "Download my settings",
+      "note": "The file has your settings, labels, signatures, ready answers, searches and the list of access keys. It never has your password, the keys themselves or your mail."
+    },
     "apps": {
       "title": "Scripts and programs",
       "hint": "A key lets a script or a program read your mail, or also send it, without your password. You can take a key back at any time.",

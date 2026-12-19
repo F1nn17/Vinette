@@ -152,6 +152,9 @@ public static class ScheduleEndpoints
             return SendEndpoints.NotAllowedSender();
         }
 
+        // VIN-257: a message put off as a shared address says so in the audit log, when it is put off and when it goes (the address is one the administrator configured).
+        var delegated = Vinette.Api.Settings.SenderIdentity.DelegatedAddress(from, credentials.Address, identities.Value);
+
         // The same order as when sending now: one at a time per mailbox, the limit before the files are read.
         using var turn = await gate.EnterAsync(SendEndpoints.TurnKey(credentials.Key), cancellationToken);
         if (await limiter.CheckAsync(credentials.Address, SendEndpoints.RequestRecipients(request.To, request.Cc, request.Bcc), cancellationToken) is { } early)
@@ -186,7 +189,7 @@ public static class ScheduleEndpoints
         ScheduledMail item;
         try
         {
-            item = await scheduled.ScheduleAsync(credentials, message, sendAt, cancellationToken);
+            item = await scheduled.ScheduleAsync(credentials, message, sendAt, cancellationToken, delegated);
         }
         catch (ScheduleRefusedException refused)
         {
@@ -203,7 +206,7 @@ public static class ScheduleEndpoints
         }
 
         // The message is safe in the queue: what follows must not fail the answer.
-        audit.Record(new Vinette.Api.Audit.AuditEvent("message.schedule", "succeeded", credentials.Address, http.Connection.RemoteIpAddress?.ToString(), new Dictionary<string, string> { ["id"] = item.Id, ["sendAt"] = item.SendAt.ToString("O", System.Globalization.CultureInfo.InvariantCulture), ["recipients"] = SendEndpoints.SendRecipients(message).ToString(System.Globalization.CultureInfo.InvariantCulture) }));
+        audit.Record(new Vinette.Api.Audit.AuditEvent("message.schedule", "succeeded", credentials.Address, http.Connection.RemoteIpAddress?.ToString(), new Dictionary<string, string> { ["id"] = item.Id, ["sendAt"] = item.SendAt.ToString("O", System.Globalization.CultureInfo.InvariantCulture), ["recipients"] = SendEndpoints.SendRecipients(message).ToString(System.Globalization.CultureInfo.InvariantCulture) }.WithOnBehalfOf(delegated)));
         var draftRemoved = await SendEndpoints.TidyAsync(request.AttachmentIds, draft, credentials, store, drafts, loggers);
         return Results.Created($"/api/v1/scheduled/{item.Id}", new ScheduleResponse(ToDto(item), draftRemoved));
     }
