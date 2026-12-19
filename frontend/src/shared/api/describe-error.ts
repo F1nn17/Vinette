@@ -38,6 +38,9 @@ export function describeApiError(error: unknown, t: Translate): string {
       case 'contacts_unavailable':
       case 'contact_changed':
       case 'contacts_disabled':
+      case 'calendar_unavailable':
+      case 'calendar_event_changed':
+      case 'calendar_disabled':
       case 'sender_rejected':
       case 'send_refused':
       case 'send_too_large':

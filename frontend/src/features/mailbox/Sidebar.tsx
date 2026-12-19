@@ -2,6 +2,7 @@ import {
   AlertCircle,
   Archive,
   BookUser,
+  CalendarDays,
   Clock,
   FileText,
   Flag,
@@ -22,7 +23,7 @@ import { cn, formatBytes } from '@/shared/lib';
 import { Button, Logo, ProgressBar } from '@/shared/ui';
 import { SidebarLabels } from '@/features/labels';
 import { SidebarSavedSearches } from '@/features/search';
-import { useCanUseContacts, useCanUseFilters } from '@/features/auth';
+import { useCanUseCalendar, useCanUseContacts, useCanUseFilters } from '@/features/auth';
 import { summaryOf, useScheduled } from '@/features/scheduled/api';
 import { useFolders, useQuota, type Folder } from './api';
 import { folderLabel, folderSlug } from './folder-label';
@@ -129,6 +130,8 @@ export interface SidebarProps {
   scheduledActive?: boolean;
   /** The address book is open (`/contacts`): then no folder is the current one. */
   contactsActive?: boolean;
+  /** The calendar is open (`/calendar`): then no folder is the current one. */
+  calendarActive?: boolean;
   /** The filters are open (`/filters`): then no folder is the current one. */
   filtersActive?: boolean;
   /** Ends the session ("Sign out" in the account menu); without it the menu has none. */
@@ -146,6 +149,7 @@ export function Sidebar({
   searchId,
   scheduledActive = false,
   contactsActive = false,
+  calendarActive = false,
   filtersActive = false,
   onSignOut,
 }: SidebarProps) {
@@ -157,6 +161,7 @@ export function Sidebar({
   const quota = useQuota();
   const { waiting, failed } = summaryOf(useScheduled().data);
   const canUseContacts = useCanUseContacts();
+  const canUseCalendar = useCanUseCalendar();
   const canUseFilters = useCanUseFilters();
   const rail = layout === 'tablet';
   const flaggedView = new URLSearchParams(search).get('filter') === 'flagged';
@@ -172,6 +177,7 @@ export function Sidebar({
           !flaggedView &&
           !scheduledActive &&
           !contactsActive &&
+          !calendarActive &&
           !filtersActive
         }
         icon={ICONS[f.role] ?? FolderIcon}
@@ -228,6 +234,23 @@ export function Sidebar({
           active={contactsActive}
           icon={BookUser}
           label={t('folders.contacts')}
+          rail={rail}
+          onNavigate={closeNav}
+        />
+      ),
+    });
+  }
+
+  // "Calendar" (VIN-225) is the calendar on the administrator's server: a row after the contacts, only where it is set up.
+  if (canUseCalendar) {
+    rows.push({
+      key: '\u0000calendar',
+      node: (
+        <NavRow
+          to="/calendar"
+          active={calendarActive}
+          icon={CalendarDays}
+          label={t('folders.calendar')}
           rail={rail}
           onNavigate={closeNav}
         />
