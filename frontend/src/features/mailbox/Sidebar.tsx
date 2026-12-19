@@ -11,6 +11,7 @@ import {
   Inbox,
   Pencil,
   Send,
+  Users,
   Trash2,
   type LucideIcon,
 } from 'lucide-react';
@@ -180,7 +181,7 @@ export function Sidebar({
           !calendarActive &&
           !filtersActive
         }
-        icon={ICONS[f.role] ?? FolderIcon}
+        icon={f.scope !== 'personal' ? Users : (ICONS[f.role] ?? FolderIcon)}
         label={folderLabel(f, t)}
         count={counterOf(f)}
         rail={rail}

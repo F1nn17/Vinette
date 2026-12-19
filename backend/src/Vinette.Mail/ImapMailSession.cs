@@ -17,11 +17,20 @@ internal sealed class ImapMailSession(ImapClient client, bool previewExtension =
     /// <summary>Tests only: false moves messages by COPY, mark and expunge even if the server has MOVE.</summary>
     internal bool MoveExtension { get; init; } = true;
 
+    /// <summary>VIN-228: list the folders of the "other users" and "shared" namespaces too (with the rights the user has on them).</summary>
+    internal bool IncludeSharedNamespaces { get; init; }
+
+    /// <summary>The most folders taken from the other namespaces: a server with thousands of shared folders must not slow the sidebar down.</summary>
+    internal const int MaxSharedFolders = 200;
+
     public bool IsConnected => client.IsConnected && client.IsAuthenticated;
 
     public Task PingAsync(CancellationToken cancellationToken) => client.NoOpAsync(cancellationToken);
 
-    public async Task<IReadOnlyList<MailFolderInfo>> GetFoldersAsync(CancellationToken cancellationToken)
+    public Task<IReadOnlyList<MailFolderInfo>> GetFoldersAsync(CancellationToken cancellationToken) => ListFoldersAsync(IncludeSharedNamespaces, cancellationToken);
+
+    /// <summary>The folders; the other namespaces only where the sidebar wants them (the searches, snooze and the like work on the user's own mailbox).</summary>
+    private async Task<IReadOnlyList<MailFolderInfo>> ListFoldersAsync(bool includeShared, CancellationToken cancellationToken)
     {
         // One LIST-STATUS round trip where the server has it; MailKit falls back to a STATUS per folder otherwise.
         var root = client.PersonalNamespaces.Count > 0
@@ -55,7 +64,66 @@ internal sealed class ImapMailSession(ImapClient client, bool previewExtension =
             folders.Add(Map(folder, subscribed));
         }
 
+        if (includeShared)
+        {
+            await AddSharedFoldersAsync(folders, cancellationToken).ConfigureAwait(false);
+        }
+
         return folders;
+    }
+
+    /// <summary>
+    /// The folders of the namespaces other than the user's own (RFC 2342), each with MYRIGHTS (RFC 4314) when the server has ACL. A namespace the server
+    /// will not list is skipped: nothing is shared with the user then.
+    /// </summary>
+    private async Task AddSharedFoldersAsync(List<MailFolderInfo> folders, CancellationToken cancellationToken)
+    {
+        var scopes = new List<(FolderScope Scope, FolderNamespace Namespace)>();
+        scopes.AddRange(client.OtherNamespaces.Select(n => (FolderScope.OtherUser, n)));
+        scopes.AddRange(client.SharedNamespaces.Select(n => (FolderScope.Shared, n)));
+        var hasAcl = client.Capabilities.Contains(ImapCapability.Acl);
+        var added = 0;
+        foreach (var (scope, ns) in scopes)
+        {
+            IList<IMailFolder> listed;
+            HashSet<string> subscribed;
+            try
+            {
+                listed = await client.GetFoldersAsync(ns, StatusItems.Count | StatusItems.Unread, subscribedOnly: false, cancellationToken).ConfigureAwait(false);
+                subscribed = (await client.GetFoldersAsync(ns, StatusItems.None, subscribedOnly: true, cancellationToken).ConfigureAwait(false))
+                    .Select(f => f.FullName)
+                    .ToHashSet(StringComparer.Ordinal);
+            }
+            catch (CommandException)
+            {
+                continue;
+            }
+
+            foreach (var folder in listed)
+            {
+                if (folder.Attributes.HasFlag(FolderAttributes.NonExistent) || added >= MaxSharedFolders)
+                {
+                    continue;
+                }
+
+                string? rights = null;
+                if (hasAcl)
+                {
+                    try
+                    {
+                        rights = (await folder.GetMyAccessRightsAsync(cancellationToken).ConfigureAwait(false)).ToString();
+                    }
+                    catch (CommandException)
+                    {
+                        rights = null; // not told: the server will decide on every command
+                    }
+                }
+
+                var info = Map(folder, subscribed);
+                folders.Add(info with { Scope = scope, Rights = rights, Role = FolderRole.Other }); // another user's "Sent" is not the user's own
+                added++;
+            }
+        }
     }
 
     public async Task<MessagePage> ListMessagesAsync(MessageListQuery query, CancellationToken cancellationToken)
@@ -246,10 +314,10 @@ internal sealed class ImapMailSession(ImapClient client, bool previewExtension =
     {
         ArgumentNullException.ThrowIfNull(request);
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        var known = (await GetFoldersAsync(cancellationToken).ConfigureAwait(false)).Where(f => f.CanContainMessages).ToList();
+        var known = (await ListFoldersAsync(includeShared: false, cancellationToken).ConfigureAwait(false)).Where(f => f.CanContainMessages).ToList();
         var chosen = request.Folders is { Count: > 0 } wanted
             ? known.Where(f => wanted.Contains(f.Path, StringComparer.Ordinal)).ToList()
-            : known.Where(f => f.Role is not (FolderRole.Trash or FolderRole.Junk)).ToList();
+            : known.Where(f => f.Scope == FolderScope.Personal && f.Role is not (FolderRole.Trash or FolderRole.Junk)).ToList();
         var truncated = chosen.Count > MessageSearchRequest.MaxFolders;
         var search = SearchFor(request, client.Capabilities.Contains(ImapCapability.FuzzySearch));
 
@@ -1289,7 +1357,7 @@ internal sealed class ImapMailSession(ImapClient client, bool previewExtension =
         }
 
         var search = ConversationQuery(keys);
-        var known = (await GetFoldersAsync(cancellationToken).ConfigureAwait(false)).Where(f => f.CanContainMessages && f.Role is not (FolderRole.Trash or FolderRole.Junk)).ToList();
+        var known = (await ListFoldersAsync(includeShared: false, cancellationToken).ConfigureAwait(false)).Where(f => f.CanContainMessages && f.Role is not (FolderRole.Trash or FolderRole.Junk)).ToList();
         var truncated = known.Count > MessageSearchRequest.MaxFolders;
         var found = new Dictionary<MessageId, MessageListItem> { [selfItem.Id] = selfItem };
         var searched = 0;
@@ -1396,7 +1464,7 @@ internal sealed class ImapMailSession(ImapClient client, bool previewExtension =
 
     private async Task<string> EnsureSnoozeFolderAsync(CancellationToken cancellationToken)
     {
-        var known = await GetFoldersAsync(cancellationToken).ConfigureAwait(false);
+        var known = await ListFoldersAsync(includeShared: false, cancellationToken).ConfigureAwait(false);
         return known.FirstOrDefault(f => string.Equals(f.Path, SnoozeNames.Folder, StringComparison.OrdinalIgnoreCase))?.Path
             ?? await CreateFolderAsync(null, SnoozeNames.Folder, cancellationToken).ConfigureAwait(false);
     }
@@ -1437,7 +1505,7 @@ internal sealed class ImapMailSession(ImapClient client, bool previewExtension =
 
     private async Task<int> WakeSnoozedAsync(DateTimeOffset now, ISnoozeSchedule schedule, CancellationToken cancellationToken)
     {
-        var known = await GetFoldersAsync(cancellationToken).ConfigureAwait(false);
+        var known = await ListFoldersAsync(includeShared: false, cancellationToken).ConfigureAwait(false);
         if (!known.Any(f => string.Equals(f.Path, SnoozeNames.Folder, StringComparison.OrdinalIgnoreCase)))
         {
             // Nothing was ever postponed (or the folder is gone): times that are left have nothing to bring back.

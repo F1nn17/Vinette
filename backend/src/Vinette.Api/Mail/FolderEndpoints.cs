@@ -13,6 +13,9 @@ namespace Vinette.Api.Mail;
 /// <param name="Total">Messages in the folder.</param>
 /// <param name="Unread">Unread messages in the folder.</param>
 /// <param name="Subscribed">The folder is subscribed (shown by default).</param>
+/// <param name="Scope">personal (the user's own), otheruser (in another user's mailbox) or shared (a shared mailbox): VIN-228, only with <c>SharedMailboxes:Enabled</c>.</param>
+/// <param name="Rights">The IMAP access rights the user has on a folder that is not their own (RFC 4314 letters); absent for their own or when the server does not say.</param>
+/// <param name="CanWrite">False when the rights do not allow changing messages in the folder (the client hides the actions then); true for the user's own folders.</param>
 public sealed record FolderDto(
     string Path,
     string Name,
@@ -21,7 +24,10 @@ public sealed record FolderDto(
     bool CanContainMessages,
     int Total,
     int Unread,
-    bool Subscribed);
+    bool Subscribed,
+    string Scope,
+    string? Rights,
+    bool CanWrite);
 
 /// <summary>Folders in sidebar order: special folders first, children right after their parent.</summary>
 public sealed record FoldersResponse(IReadOnlyList<FolderDto> Folders);
@@ -329,5 +335,8 @@ public static class FolderEndpoints
         folder.CanContainMessages,
         folder.Total,
         folder.Unread,
-        folder.Subscribed);
+        folder.Subscribed,
+        folder.Scope.ToString().ToLowerInvariant(),
+        folder.Rights,
+        folder.CanWrite);
 }
