@@ -389,3 +389,5 @@ PGP целиком на стороне браузера ([ADR-0027](adr/0027-pgp
 ## Развёртывание
 
 Один артефакт: Docker-образ (multi-arch amd64/arm64, порт 8080, non-root) или публикация `dotnet publish` под systemd. Образ раздаёт собранный фронтенд из `wwwroot` того же процесса.
+
+**Web Push о новых письмах (VIN-250, [ADR-0030](adr/0030-web-push.md); `Push/` в Vinette.Api).** `MailHubConnections.Open` вызывает `PushWatchService.EnsureAsync`: если у ящика есть подписки, сервис берёт у `IMailboxWatcher` слушателя с учётными данными из сессии (пароль нигде не хранится; кончилась сессия — слушатель отпускается, сканирование раз в 30 с). `MessageArrived` во «Входящих» → `PushSender` шлёт каждому устройству пуш `{"t":"mail"}`, зашифрованный по RFC 8291 (`WebPushCrypto`) и подписанный VAPID (RFC 8292), через `GuardedConnect` (только публичные адреса, https:443, без редиректов); не чаще `Push:MinInterval`; 404/410 удаляют подписку. Подписки — `FilePushSubscriptionStore` (`<Settings:Path>/push`). Воркер (`public/sw.js`) показывает общий текст на языке интерфейса; API — `/api/v1/push`.
