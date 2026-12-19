@@ -420,6 +420,33 @@ public sealed class ScheduledMailServiceTests : IDisposable
         Assert.Empty(await NewStore().ListAsync(Credentials.Address, Token));
     }
 
+    [Theory]
+    [InlineData("support@example.org", "support@example.org")]
+    [InlineData(null, null)]
+    public async Task A_Message_That_Goes_Later_Says_In_The_Audit_Log_As_Which_Shared_Address_It_Went_Without_Naming_Anyone_Else(string? onBehalfOf, string? expected)
+    {
+        var audit = new RecordingAudit();
+        var service = new ScheduledMailService(
+            NewStore(), new MimeMessageComposer(clock), outgoing, gateway, suggestions, protection,
+            Microsoft.Extensions.Options.Options.Create(Options), NullLogger<ScheduledMailService>.Instance, clock, audit: audit);
+        _ = await service.ScheduleAsync(Credentials, Message(), Now.AddMinutes(10), Token, onBehalfOf);
+
+        clock.Utc = Now.AddMinutes(11);
+        _ = await service.SendDueAsync(Token);
+
+        var sent = Assert.Single(audit.Events);
+        Assert.Equal("message.send", sent.Type);
+        Assert.Equal(expected, sent.Details!.GetValueOrDefault("onBehalfOf"));
+        Assert.DoesNotContain(sent.Details!.Values, v => v.Contains("anna@example.org", StringComparison.Ordinal)); // no recipient address
+    }
+
+    private sealed class RecordingAudit : Vinette.Api.Audit.IAuditLog
+    {
+        public List<Vinette.Api.Audit.AuditEvent> Events { get; } = [];
+
+        public void Record(Vinette.Api.Audit.AuditEvent audit) => Events.Add(audit);
+    }
+
     [Fact]
     public async Task Only_What_Is_Due_Goes_And_It_Goes_Once_With_The_Password_Gone_The_Recipients_Remembered_And_The_Connection_Let_Go()
     {
