@@ -20,6 +20,7 @@ public sealed record OutgoingAttachment(string FileName, string ContentType, Rea
 /// <param name="MessageId">A Message-ID to keep (a draft saved again keeps its own); a new one is made if absent.</param>
 /// <param name="Date">When the message was written; now if absent.</param>
 /// <param name="RequestReceipt">Ask the recipients' mail programs for a read receipt (a Disposition-Notification-To header naming the sender, RFC 8098). Off by default.</param>
+/// <param name="PgpMime">A body built in the browser (VIN-264, ADR-0027): a whole <c>multipart/encrypted</c> or <c>multipart/signed</c> entity (RFC 3156), written into the mail exactly as it is, because a signature is over its bytes. When it is set, <paramref name="Text"/>, <paramref name="Html"/> and <paramref name="Attachments"/> are empty. The server cannot read what is encrypted in it.</param>
 public sealed record OutgoingMessage(
     MailAddressInfo From,
     IReadOnlyList<MailAddressInfo> To,
@@ -33,7 +34,8 @@ public sealed record OutgoingMessage(
     IReadOnlyList<string>? References = null,
     string? MessageId = null,
     DateTimeOffset? Date = null,
-    bool RequestReceipt = false);
+    bool RequestReceipt = false,
+    string? PgpMime = null);
 
 /// <summary>A read receipt to send: the reader of a message tells its sender that it was displayed (RFC 8098).</summary>
 /// <param name="From">The mailbox that read the message.</param>

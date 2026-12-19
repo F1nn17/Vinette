@@ -8,7 +8,7 @@ namespace Vinette.Mail;
 public sealed class PgpPayloadReader : IPgpPayloadReader
 {
     /// <summary>The longest armored text handed over, in characters.</summary>
-    public const int MaxChars = 4 * 1024 * 1024;
+    public const int MaxChars = 60 * 1024 * 1024; // an encrypted message may carry attachments (VIN-265)
 
     private const string BeginMessage = "-----BEGIN PGP MESSAGE-----";
     private const string EndMessage = "-----END PGP MESSAGE-----";

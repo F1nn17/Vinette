@@ -196,7 +196,10 @@
       "failed": "Die Nachricht konnte nicht verschlüsselt oder signiert werden.",
       "needPassphrase": "Geben Sie zum Senden das Schlüsselpasswort ein.",
       "badPassphrase": "Das Passwort passte nicht.",
-      "draftNote": "Solange die Verschlüsselung aktiv ist, wird der Entwurf nicht im Postfach gespeichert, damit der Text dort nie lesbar liegt."
+      "draftNote": "Solange die Verschlüsselung aktiv ist, wird der Entwurf nicht im Postfach gespeichert, damit der Text dort nie lesbar liegt.",
+      "inline": "Eingebettete Form (für alte Programme)",
+      "mimeNote": "Betreff und Adressen werden nicht verschlüsselt. Text und Anhänge werden verschlüsselt; eine signierte Nachricht wird als Ganzes signiert, Anhänge eingeschlossen.",
+      "reattach": "Dateien, die vor dem Öffnen dieser Seite hinzugefügt wurden, können hier nicht verschlüsselt werden: Hängen Sie sie erneut an."
     }
   },
   "quickReply": {
@@ -844,7 +847,8 @@
       "bad": "Die Signatur passt nicht: Die Nachricht wurde möglicherweise verändert oder stammt nicht von der angegebenen Person.",
       "unknown": "Die Nachricht ist signiert, aber Sie haben keinen öffentlichen Schlüssel des Absenders, daher kann die Signatur nicht geprüft werden.",
       "none": "Die Nachricht hat keine Signatur.",
-      "shownText": "Entschlüsselter Text"
+      "shownText": "Entschlüsselter Text",
+      "files": "Entschlüsselte Anhänge"
     },
     "smime": {
       "valid": "Signatur geprüft: signiert von {{signer}}.",

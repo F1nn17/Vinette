@@ -66,7 +66,7 @@ describe('protectContent', () => {
     expect(out.html).toBeNull();
     expect(out.subject).toBe('Plans');
     expect(out.to).toEqual(content().to);
-    expect(await decryptMessage(out.text!, bobKey, [me.publicKey])).toEqual({
+    expect(await decryptMessage(out.text!, bobKey, [me.publicKey])).toMatchObject({
       text: 'The secret text',
       signature: 'good',
     });

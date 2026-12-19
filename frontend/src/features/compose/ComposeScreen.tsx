@@ -30,8 +30,15 @@ import { MessageEditor } from './MessageEditor';
 import type { ReplyStart } from './reply';
 import { sendBlocker } from './send';
 import { PgpError } from '@/features/pgp/crypto';
+import { MissingFile, readFiles, type SendBody } from './protected-send';
 import { unlockOwn, unlockedKeyOf, useKeyring } from '@/features/pgp/keyring';
-import { missingKeys, protectContent, type Protection } from '@/features/pgp/protect';
+import {
+  missingKeys,
+  protectContent,
+  protectMime,
+  usesMime,
+  type Protection,
+} from '@/features/pgp/protect';
 import { ProtectCard } from '@/features/pgp/ProtectCard';
 import { UndoSendBar } from './UndoSendBar';
 import { RecipientsCard } from './RecipientsCard';
@@ -64,7 +71,10 @@ export function ComposeScreen({ address, start }: ComposeScreenProps) {
   const queryClient = useQueryClient();
   const [values, setValues] = useState<ComposeValues>(start?.values ?? EMPTY_COMPOSE);
   const [body, setBody] = useState<ComposeBody>(start?.body ?? EMPTY_BODY);
-  const attachments = useAttachments();
+  // Encryption and signing with keys kept in this browser (VIN-226). While the message is to be encrypted its draft is not saved on the server: the text would be there readable.
+  const [protection, setProtection] = useState<Protection>({ encrypt: false, sign: false });
+  // An encrypted message is made here with its files in it (VIN-265): the files are kept in this browser, the server never gets them in the clear.
+  const attachments = useAttachments(protection.encrypt && usesMime(protection));
   // Until the list of uploads is read, an opened draft has the files it was opened with: reading the list is not a change of the draft.
   const attachmentIds =
     attachments.loading && start?.attachmentIds
@@ -78,9 +88,7 @@ export function ComposeScreen({ address, start }: ComposeScreenProps) {
     { inReplyTo: start?.inReplyTo ?? null, references: start?.references ?? null },
     receipt,
   );
-  // Encryption and signing with keys kept in this browser (VIN-226). While the message is to be encrypted its draft is not saved on the server: the text would be there readable.
   const ring = useKeyring();
-  const [protection, setProtection] = useState<Protection>({ encrypt: false, sign: false });
   const [passphrase, setPassphrase] = useState('');
   const [protectError, setProtectError] = useState<string | null>(null);
   const draft = useDraftAutosave(protection.encrypt ? null : content, undefined, start?.draft);
@@ -115,7 +123,12 @@ export function ComposeScreen({ address, start }: ComposeScreenProps) {
       return;
     }
     // The text talks about a file and there is none: ask once (the check is made here, in the browser, on the text that stays here).
-    if (!attachmentChecked && attachmentIds.length === 0 && mentionsAttachment(body)) {
+    if (
+      !attachmentChecked &&
+      attachmentIds.length === 0 &&
+      !attachments.items.some((a) => a.status === 'done') &&
+      mentionsAttachment(body)
+    ) {
       setAskedAt(sendAt ?? null);
       setQuestion('attachment');
       return;
@@ -142,24 +155,44 @@ export function ComposeScreen({ address, start }: ComposeScreenProps) {
   const deliver = async (sendAt?: Date) => {
     try {
       const draftId = await draft.settle();
-      let message = withSignature(content as NonNullable<typeof content>, signature);
+      let message: SendBody = withSignature(content as NonNullable<typeof content>, signature);
+      let leftOnServer: string[] = [];
       if (protection.encrypt || protection.sign) {
         try {
           const signer = unlockedKeyOf(ring.address) ?? (await unlockOwn(ring.address, passphrase));
-          message = await protectContent(
-            message,
-            protection,
-            ring.publicKeys,
-            ring.own?.publicKey,
-            signer,
-          );
+          if (usesMime(protection)) {
+            // PGP/MIME (VIN-264): the text and the files are one entity, encrypted or signed here; the server gets only the finished body.
+            const files = await readFiles(attachments);
+            const pgpMime = await protectMime(
+              message,
+              protection,
+              ring.publicKeys,
+              ring.own?.publicKey,
+              signer,
+              files,
+            );
+            leftOnServer = attachments.items.flatMap((a) => (a.id ? [a.id] : []));
+            message = { ...message, text: null, html: null, attachmentIds: [], pgpMime };
+          } else {
+            if (attachments.items.some((a) => a.status === 'done' && !a.id))
+              throw new MissingFile();
+            message = await protectContent(
+              message,
+              protection,
+              ring.publicKeys,
+              ring.own?.publicKey,
+              signer,
+            );
+          }
           setPassphrase('');
         } catch (error) {
           draft.resume();
           setProtectError(
-            error instanceof PgpError && error.kind === 'badPassphrase'
-              ? t('compose.pgp.badPassphrase')
-              : t('compose.pgp.failed'),
+            error instanceof MissingFile
+              ? t('compose.pgp.reattach')
+              : error instanceof PgpError && error.kind === 'badPassphrase'
+                ? t('compose.pgp.badPassphrase')
+                : t('compose.pgp.failed'),
           );
           busyRef.current = false;
           setBusy(null);
@@ -184,6 +217,12 @@ export function ComposeScreen({ address, start }: ComposeScreenProps) {
         toast.show({
           message: t(sent.copy === 'saved' ? 'compose.sent' : 'compose.sentNoCopy'),
         });
+      }
+      // Files that were sent to the server before the message was protected here are not part of it: they are taken away.
+      for (const id of leftOnServer) {
+        void apiRequest<void>('DELETE', `/api/v1/attachments/${encodeURIComponent(id)}`).catch(
+          () => undefined,
+        );
       }
       void navigate('/mail/inbox');
       return; // the message is out and the screen is leaving: the button stays busy, so that it cannot send twice
@@ -353,6 +392,7 @@ export function ComposeScreen({ address, start }: ComposeScreenProps) {
             onChange={(next) => {
               setProtection(next);
               setProtectError(null);
+              if (next.encrypt && usesMime(next)) attachments.keepHereNow();
             }}
             missing={missingKeys([...values.to, ...values.cc, ...values.bcc], ring.publicKeys)}
             passphrase={passphrase}

@@ -52,7 +52,7 @@ describe('OpenPGP in the browser', () => {
     expect(armored).not.toContain('Secret plans');
 
     const opened = await decryptMessage(armored, bobKey, [alice.publicKey]);
-    expect(opened).toEqual({ text: 'Secret plans', signature: 'good' });
+    expect(opened).toMatchObject({ text: 'Secret plans', signature: 'good' });
     // the sender can read the copy too
     expect((await decryptMessage(armored, aliceKey, [])).text).toBe('Secret plans');
   });

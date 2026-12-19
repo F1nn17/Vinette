@@ -65,6 +65,17 @@ export function ProtectCard({
         />
         {t('compose.pgp.sign')}
       </label>
+      {on && (
+        <label className="flex min-h-10 cursor-pointer items-center gap-3 text-base text-text-2">
+          <input
+            type="checkbox"
+            checked={value.inline === true}
+            onChange={(e) => onChange({ ...value, inline: e.target.checked })}
+            className="size-[18px] shrink-0 cursor-pointer accent-accent"
+          />
+          {t('compose.pgp.inline')}
+        </label>
+      )}
       {value.encrypt && missing.length > 0 && (
         <p role="alert" className="text-secondary text-warning">
           {t('compose.pgp.missingKeys', { addresses: missing.join(', ') })}
@@ -79,7 +90,11 @@ export function ProtectCard({
           onChange={(e) => onPassphrase(e.target.value)}
         />
       )}
-      {value.encrypt && <p className="text-meta text-muted">{t('compose.pgp.subjectNote')}</p>}
+      {on && (
+        <p className="text-meta text-muted">
+          {t(value.inline ? 'compose.pgp.subjectNote' : 'compose.pgp.mimeNote')}
+        </p>
+      )}
       {value.encrypt && <p className="text-meta text-muted">{t('compose.pgp.draftNote')}</p>}
       {error && (
         <p role="alert" className="text-secondary text-warning">

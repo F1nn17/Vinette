@@ -84,12 +84,82 @@ public sealed partial class MimeMessageComposer(TimeProvider? timeProvider = nul
         id ??= MimeUtils.GenerateMessageId(from.Domain); // the domain of the mailbox, not the name of this machine
         mime.MessageId = id;
         Chain(mime, message);
-        mime.Body = Body(message);
-        mime.Prepare(EncodingConstraint.SevenBit);
+        if (message.PgpMime is null)
+        {
+            mime.Body = Body(message);
+            mime.Prepare(EncodingConstraint.SevenBit);
+        }
+        else
+        {
+            // Not prepared: a signed part must go out byte for byte as it was signed (the entity is checked to be seven-bit already).
+            mime.Body = PgpBody(message);
+        }
 
         using var stream = new MemoryStream();
         mime.WriteTo(Wire, stream);
         return new ComposedMessage(stream.ToArray(), new OutgoingEnvelope(from.Address, recipients), id);
+    }
+
+    /// <summary>The longest PGP/MIME body taken, in characters (a few attachments, armored; the mail server's own limit is stricter).</summary>
+    public const int MaxPgpMimeChars = 60 * 1024 * 1024;
+
+    // The headers an entity from the browser may carry: they become headers of the mail, so nothing but the content description is allowed.
+    private static readonly HashSet<string> PgpHeaders = new(StringComparer.OrdinalIgnoreCase) { "Content-Type", "Content-Description", "MIME-Version" };
+
+    /// <summary>
+    /// The body a browser built for an encrypted or signed message (RFC 3156). It is taken as it is, after checking that it is what it says it is: seven-bit text with
+    /// CRLF line ends, only a Content-Type among its headers (anything else would become a header of the mail), a <c>multipart/encrypted</c> with a
+    /// <c>application/pgp-encrypted</c> part and the encrypted data, or a <c>multipart/signed</c> with the signed part and an <c>application/pgp-signature</c>.
+    /// Throws <see cref="ArgumentException"/> for anything else.
+    /// </summary>
+    private static Multipart PgpBody(OutgoingMessage message)
+    {
+        var raw = message.PgpMime!;
+        if (!string.IsNullOrEmpty(message.Text) || !string.IsNullOrEmpty(message.Html) || message.Attachments.Count > 0)
+        {
+            throw new ArgumentException("An encrypted or signed body comes without text or files of its own.", nameof(message));
+        }
+
+        if (raw.Length is 0 or > MaxPgpMimeChars || raw.Any(c => c is > '\u007e' or (< ' ' and not '\r' and not '\n' and not '\t')))
+        {
+            throw new ArgumentException("The encrypted or signed body is empty, too big or not seven-bit text.", nameof(message));
+        }
+
+        if (raw.Replace("\r\n", string.Empty, StringComparison.Ordinal).Any(c => c is '\r' or '\n'))
+        {
+            throw new ArgumentException("The encrypted or signed body must have CRLF line ends.", nameof(message));
+        }
+
+        MimeEntity entity;
+        try
+        {
+            using var stream = new MemoryStream(Encoding.ASCII.GetBytes(raw), writable: false);
+            entity = MimeEntity.Load(stream);
+        }
+        catch (FormatException)
+        {
+            throw new ArgumentException("The encrypted or signed body is not a MIME entity.", nameof(message));
+        }
+
+        if (entity is not Multipart multipart || multipart.Count != 2 || entity.Headers.Any(h => !PgpHeaders.Contains(h.Field)))
+        {
+            throw new ArgumentException("The encrypted or signed body is not a PGP/MIME entity.", nameof(message));
+        }
+
+        var protocol = multipart.ContentType.Parameters["protocol"];
+        var valid = multipart.ContentType.IsMimeType("multipart", "encrypted")
+            ? string.Equals(protocol, "application/pgp-encrypted", StringComparison.OrdinalIgnoreCase)
+                && multipart[0].ContentType.IsMimeType("application", "pgp-encrypted")
+                && multipart[1].ContentType.IsMimeType("application", "octet-stream")
+            : multipart.ContentType.IsMimeType("multipart", "signed")
+                && string.Equals(protocol, "application/pgp-signature", StringComparison.OrdinalIgnoreCase)
+                && multipart[1].ContentType.IsMimeType("application", "pgp-signature");
+        if (!valid)
+        {
+            throw new ArgumentException("The encrypted or signed body is not a PGP/MIME entity.", nameof(message));
+        }
+
+        return multipart;
     }
 
     public ComposedMessage ComposeReceipt(ReceiptRequest request)
