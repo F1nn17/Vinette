@@ -5,6 +5,7 @@ export { DEFAULT_AFTER_LOGIN, RedirectIfSignedIn, RequireAuth } from './RouteGua
 export { SessionProvider } from './SessionProvider';
 export {
   useCanChangePassword,
+  useCanUseAccounts,
   useCanUseCalendar,
   useCanUseContacts,
   useCanUseFilters,

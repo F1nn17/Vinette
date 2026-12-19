@@ -51,6 +51,9 @@ export function describeApiError(error: unknown, t: Translate): string {
       case 'schedule_too_late':
       case 'too_many_scheduled':
       case 'scheduled_being_sent':
+      case 'account_not_connected':
+      case 'account_rejected':
+      case 'not_for_this_mailbox':
         return t(`errors.${error.code}`);
       case 'recipient_rejected':
         return error.address

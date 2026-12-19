@@ -81,6 +81,15 @@ test.describe('accessibility: the mailbox', () => {
     await expectAccessible(page, 'the account menu');
   });
 
+  test('the account menu has the entry for adding a mailbox, and its window is accessible', async ({
+    page,
+  }) => {
+    await page.getByRole('button', { name: /Меню аккаунта/ }).click();
+    await page.getByRole('menuitem', { name: 'Добавить ящик' }).click();
+    await expect(page.getByRole('dialog', { name: 'Добавить ящик' })).toBeVisible();
+    await expectAccessible(page, 'the window of adding a mailbox');
+  });
+
   test('the window of the advanced search and the results of a search', async ({ page }) => {
     await page.getByRole('button', { name: 'Расширенный поиск' }).click();
     await expect(page.getByRole('dialog', { name: 'Расширенный поиск' })).toBeVisible();

@@ -1,9 +1,10 @@
-import { Check, ChevronDown, LogOut, MonitorOff, Settings } from 'lucide-react';
+import { Check, ChevronDown, LogOut, MonitorOff, Plus, Settings, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Avatar } from '@/shared/ui';
 import { cn } from '@/shared/lib';
+import type { AccountSwitcher } from '@/features/accounts/useAccountSwitcher';
 
 export interface AccountMenuProps {
   /** The signed-in mailbox address. */
@@ -14,6 +15,8 @@ export interface AccountMenuProps {
   variant?: 'wide' | 'rail';
   /** Called when something was chosen that leaves the page, so a drawer can close. */
   onNavigate?: () => void;
+  /** The connected mailboxes (VIN-248); without it the menu lists only the signed-in one. */
+  switcher?: AccountSwitcher | null;
 }
 
 const ITEM =
@@ -30,6 +33,7 @@ export function AccountMenu({
   onSignOut,
   variant = 'wide',
   onNavigate,
+  switcher,
 }: AccountMenuProps) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -57,7 +61,9 @@ export function AccountMenu({
   };
 
   const items = () =>
-    Array.from(panel.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
+    Array.from(
+      panel.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]:not(:disabled)') ?? [],
+    );
 
   // Opening puts the focus on the first item, so the keyboard works at once.
   useEffect(() => {
@@ -145,16 +151,76 @@ export function AccountMenu({
           style={place}
           className="fixed z-30 flex flex-col gap-0.5 rounded-md border border-line bg-surface p-1.5 shadow-card"
         >
-          {/* The accounts: one for now, the current. More will stand in this list. */}
-          <div
-            role="menuitemradio"
-            aria-checked="true"
-            tabIndex={-1}
-            className="flex h-10 items-center gap-3 rounded-sm px-3 text-base font-semibold text-ink outline-none max-md:h-11"
-          >
-            <Check size={18} strokeWidth={1.8} aria-hidden className="shrink-0 text-accent" />
-            <span className="min-w-0 truncate">{address}</span>
-          </div>
+          {/* The mailboxes: the one signed in with, then the connected ones; the shown one is marked. */}
+          {(switcher
+            ? [{ handle: null as string | null, address: switcher.primary }, ...switcher.accounts]
+            : [{ handle: null as string | null, address }]
+          ).map((row) => {
+            const current = switcher ? switcher.active === row.handle : true;
+            return (
+              <div key={row.handle ?? 'main'} className="flex items-center">
+                <button
+                  role="menuitemradio"
+                  aria-checked={current}
+                  type="button"
+                  tabIndex={-1}
+                  disabled={!switcher}
+                  onClick={() => {
+                    setOpen(false);
+                    onNavigate?.();
+                    switcher?.onSwitch(row.handle);
+                  }}
+                  className={cn(
+                    'flex h-10 min-w-0 flex-1 items-center gap-3 rounded-sm px-3 text-left text-base text-ink transition-colors outline-none focus-visible:bg-bg focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent max-md:h-11',
+                    current && 'font-semibold',
+                    switcher && 'hover:bg-bg',
+                  )}
+                >
+                  {current ? (
+                    <Check
+                      size={18}
+                      strokeWidth={1.8}
+                      aria-hidden
+                      className="shrink-0 text-accent"
+                    />
+                  ) : (
+                    <span aria-hidden className="size-[18px] shrink-0" />
+                  )}
+                  <span className="min-w-0 truncate">{row.address}</span>
+                </button>
+                {row.handle !== null && (
+                  <button
+                    role="menuitem"
+                    type="button"
+                    tabIndex={-1}
+                    aria-label={t('account.disconnect', { address: row.address })}
+                    title={t('account.disconnect', { address: row.address })}
+                    onClick={() => {
+                      setOpen(false);
+                      switcher?.onDisconnect(row.handle as string);
+                    }}
+                    className="flex size-10 shrink-0 items-center justify-center rounded-sm text-muted outline-none hover:bg-bg focus-visible:bg-bg focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent max-md:size-11"
+                  >
+                    <X size={18} strokeWidth={1.8} aria-hidden />
+                  </button>
+                )}
+              </div>
+            );
+          })}
+          {switcher?.canAdd && (
+            <button
+              role="menuitem"
+              type="button"
+              className={ITEM}
+              onClick={() => {
+                setOpen(false);
+                switcher.onAdd();
+              }}
+            >
+              <Plus size={18} strokeWidth={1.8} aria-hidden className="shrink-0 text-muted" />
+              {t('account.add')}
+            </button>
+          )}
           <div role="separator" className="my-1 h-px bg-line" />
           <Link
             role="menuitem"

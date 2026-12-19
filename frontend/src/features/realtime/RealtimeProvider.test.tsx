@@ -1,7 +1,8 @@
 import { QueryClient, QueryClientProvider, type InfiniteData } from '@tanstack/react-query';
 import { act, render, screen } from '@testing-library/react';
 import { HubConnectionState } from '@microsoft/signalr';
-import { RealtimeProvider } from './RealtimeProvider';
+import { setActiveAccount } from '@/shared/api/active-account';
+import { ACCOUNT_POLL_MS, RealtimeProvider } from './RealtimeProvider';
 import { useRealtimeStatus } from './realtime-context';
 import type { HubLike } from './connection';
 
@@ -112,6 +113,48 @@ describe('RealtimeProvider', () => {
 
     const items = client.getQueryData<ReturnType<typeof list>>(listKey)?.pages[0]?.items;
     expect(items?.map((i) => i.id)).toEqual(['SU5CT1g.1.2', 'SU5CT1g.1.1']);
+  });
+
+  describe('while a connected mailbox is shown', () => {
+    afterEach(() => {
+      setActiveAccount(null);
+      vi.useRealTimers();
+    });
+
+    it('does not put the news of the main mailbox into its caches', async () => {
+      const hub = new FakeHub();
+      const { client } = setup(hub);
+      client.setQueryData(listKey, list());
+      await act(async () => undefined);
+      act(() => setActiveAccount('h1'));
+
+      act(() =>
+        hub.emit({
+          type: 'arrived',
+          folder: 'INBOX',
+          message: { id: 'SU5CT1g.1.2', seen: false, flagged: false },
+        }),
+      );
+
+      const items = client.getQueryData<ReturnType<typeof list>>(listKey)?.pages[0]?.items;
+      expect(items?.map((i) => i.id)).toEqual(['SU5CT1g.1.1']);
+    });
+
+    it('reads the mailbox again on a timer, since nothing tells when mail arrives', async () => {
+      vi.useFakeTimers();
+      const hub = new FakeHub();
+      const { client } = setup(hub);
+      client.setQueryData(listKey, list());
+      await act(async () => undefined);
+      act(() => setActiveAccount('h1'));
+      expect(client.getQueryState(listKey)?.isInvalidated).toBeFalsy();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(ACCOUNT_POLL_MS);
+      });
+
+      expect(client.getQueryState(listKey)?.isInvalidated).toBe(true);
+    });
   });
 
   it('ignores what it cannot read', async () => {

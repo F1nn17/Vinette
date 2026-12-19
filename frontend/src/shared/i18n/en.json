@@ -452,7 +452,9 @@
     "menu": "Account menu: {{address}}",
     "settings": "Settings",
     "signOut": "Sign out",
-    "signOutEverywhere": "Sign out on all devices"
+    "signOutEverywhere": "Sign out on all devices",
+    "add": "Add a mailbox",
+    "disconnect": "Disconnect mailbox {{address}}"
   },
   "shortcuts": {
     "title": "Keyboard shortcuts",
@@ -534,7 +536,10 @@
     "too_many_snoozed": "Too many messages are postponed. Wait until some of them come back and try again.",
     "calendar_unavailable": "The calendar is not available right now. Try again later.",
     "calendar_event_changed": "The event was changed somewhere else. Open it again and repeat your change.",
-    "calendar_disabled": "The calendar is not set up here."
+    "calendar_disabled": "The calendar is not set up here.",
+    "account_not_connected": "This mailbox is no longer connected. Open the main one or connect it again.",
+    "account_rejected": "This mailbox did not accept its password, so it was disconnected. Connect it again with the new password.",
+    "not_for_this_mailbox": "This is not available in a connected mailbox. Open the main mailbox."
   },
   "folders": {
     "inbox": "Inbox",
@@ -1168,6 +1173,23 @@
       "problemStart": "Check the start date and time.",
       "problemEnd": "Check the end date and time.",
       "problemOrder": "An event cannot end before it starts."
+    }
+  },
+  "accounts": {
+    "primary": "main",
+    "add": {
+      "title": "Add a mailbox",
+      "intro": "The password is needed only for this session: it is not saved and goes away when you sign out.",
+      "service": "Mail service",
+      "address": "Mailbox address or login",
+      "password": "Password",
+      "submit": "Add"
+    },
+    "errors": {
+      "rejected": "The mailbox did not accept the address or the password. Check them and try again.",
+      "tooMany": "The most mailboxes are connected. Disconnect one to add another.",
+      "already": "This mailbox is already connected.",
+      "check": "Check the address and the password: both must be filled in completely."
     }
   }
 }
