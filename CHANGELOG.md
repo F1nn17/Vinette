@@ -47,6 +47,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the dark theme a message is shown dark too (the page of the message is inverted, pictures stay as they are). Where a message becomes hard to read, "Show as it is" above it returns the light page for that message.
 
 ### Fixed
+- Calendar events written in a named time zone (such as Europe/Moscow) are no longer read as UTC in the Docker image: it had no time zone data. On a bare-metal host the `tzdata` package is needed; with the calendar on, Vinette warns at start when it is missing.
+- In a shared folder that you may only read, the buttons that would change a message (archive, spam, delete, flag, labels, mark as unread, postpone) and their keyboard shortcuts are no longer offered.
 - A browser that gets push notifications no longer shows a second, identical notification for the same new message.
 - Writing a message: no extra frame around the subject, recipients and text while typing; only the highlighted row stays.
 - The folder of postponed messages is shown as "Отложено на потом" in Russian (it was "Snoozed"); the quick reply box is as wide as the message and lower.
