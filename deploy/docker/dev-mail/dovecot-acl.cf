@@ -1,0 +1,32 @@
+# Shared folders for the Vinette dev mail server (VIN-228; Dovecot 2.4 syntax): IMAP ACL (RFC 4314) and the "shared" namespace (RFC 2342), so one
+# mailbox can give another access to a folder (`doveadm acl set -u alice INBOX user=bob lookup read`) and the other sees it as shared/alice@vinette.test/INBOX.
+mail_plugins {
+  acl = yes
+}
+protocol imap {
+  mail_plugins {
+    imap_acl = yes
+  }
+}
+acl_driver = vfile
+# Which mailboxes were shared with whom (what makes shared/<owner>/ appear in the LIST of the other one).
+acl_sharing_map {
+  dict file {
+    path = /var/mail/shared-mailboxes
+  }
+}
+# The user's own namespace gets the separator the shared one has (all namespaces that are listed must use the same one); a slash keeps the
+# addresses of the owners (they have dots) apart from the folder names.
+namespace inbox {
+  separator = /
+}
+namespace shared {
+  type = shared
+  separator = /
+  # $user in the prefix is the owner of the shared mailbox (the one that is looked at), %{owner_user} in the settings below too.
+  prefix = shared/$user/
+  mail_driver = maildir
+  mail_path = /var/mail/%{owner_user | domain}/%{owner_user | username}
+  subscriptions = no
+  list = children
+}

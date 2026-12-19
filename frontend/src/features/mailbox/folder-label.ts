@@ -9,7 +9,15 @@ const SPECIAL_ROLES = new Set(['inbox', 'drafts', 'sent', 'archive', 'junk', 'tr
  * The name of a folder for the user: the special folders (inbox, drafts, sent, archive, spam, trash) get a name in the
  * interface language whatever the mail server calls them; the user's own folders keep their own name.
  */
-export function folderLabel(folder: Pick<Folder, 'name' | 'role'>, t: Translate): string {
+export function folderLabel(
+  folder: Pick<Folder, 'name' | 'role'> & { path?: string; scope?: string },
+  t: Translate,
+): string {
+  // Another user's folder or a shared one (VIN-228): its name and, after it, whose it is (the path is "namespace", the owner and the folder, joined by the server's separator).
+  if (folder.scope && folder.scope !== 'personal' && folder.path) {
+    const parts = folder.path.split(folder.path.includes('/') ? '/' : '.');
+    if (parts.length >= 3) return `${parts.slice(2).join('/')} (${parts[1]})`;
+  }
   return SPECIAL_ROLES.has(folder.role) ? t(`folders.${folder.role}`) : folder.name;
 }
 

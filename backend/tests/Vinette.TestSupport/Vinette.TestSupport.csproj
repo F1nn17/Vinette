@@ -13,6 +13,7 @@
     <None Include="..\..\..\deploy\docker\dev-mail\postfix-accounts.cf" LinkBase="dev-mail" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\deploy\docker\dev-mail\dovecot.cf" LinkBase="dev-mail" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\deploy\docker\dev-mail\dovecot-oauth2.cf" LinkBase="dev-mail" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\deploy\docker\dev-mail\dovecot-acl.cf" LinkBase="dev-mail" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\deploy\docker\dev-mail\oauth2-introspect.py" LinkBase="dev-mail" CopyToOutputDirectory="PreserveNewest" />
     <None Include="fill-inbox.awk" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

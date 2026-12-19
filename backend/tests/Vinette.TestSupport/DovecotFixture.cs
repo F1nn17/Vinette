@@ -106,7 +106,7 @@ public sealed class DovecotFixture : IAsyncLifetime
                 File.ReadAllBytes(Path.Combine(devMail, "postfix-accounts.cf")),
                 FilePath.Of("/tmp/docker-mailserver/postfix-accounts.cf"))
             .WithResourceMapping(
-                [.. File.ReadAllBytes(Path.Combine(devMail, "dovecot.cf")), .. "\n"u8.ToArray(), .. File.ReadAllBytes(Path.Combine(devMail, "dovecot-oauth2.cf"))],
+                [.. File.ReadAllBytes(Path.Combine(devMail, "dovecot.cf")), .. "\n"u8.ToArray(), .. File.ReadAllBytes(Path.Combine(devMail, "dovecot-oauth2.cf")), .. "\n"u8.ToArray(), .. File.ReadAllBytes(Path.Combine(devMail, "dovecot-acl.cf"))],
                 FilePath.Of("/tmp/docker-mailserver/dovecot.cf"))
             .WithResourceMapping(
                 File.ReadAllBytes(Path.Combine(devMail, "oauth2-introspect.py")),
@@ -192,6 +192,23 @@ public sealed class DovecotFixture : IAsyncLifetime
         if (result.ExitCode != 0)
         {
             throw new InvalidOperationException($"Creating folder {folder} failed (exit {result.ExitCode}): {result.Stderr}");
+        }
+    }
+
+    /// <summary>Runs a command in the container and returns what it printed (for looking at the server's own view in a test).</summary>
+    public async Task<string> RunAsync(string[] command, CancellationToken cancellationToken)
+    {
+        var result = await Container.ExecAsync(command, cancellationToken);
+        return result.Stdout + result.Stderr;
+    }
+
+    /// <summary>Gives <paramref name="grantee"/> the IMAP rights (Dovecot names separated by spaces, e.g. "lookup read") on a folder of <paramref name="owner"/>; the folder then shows up as shared/&lt;owner&gt;/&lt;folder&gt; for them.</summary>
+    public async Task GrantAccessAsync(MailAccount owner, MailAccount grantee, string folder, string rights, CancellationToken cancellationToken)
+    {
+        var result = await Container.ExecAsync(["doveadm", "acl", "set", "-u", owner.Address, folder, $"user={grantee.Address}", .. rights.Split(' ', StringSplitOptions.RemoveEmptyEntries)], cancellationToken);
+        if (result.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"Sharing {folder} failed (exit {result.ExitCode}): {result.Stderr}");
         }
     }
 
