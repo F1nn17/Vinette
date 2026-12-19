@@ -466,6 +466,13 @@
       "importHint": "Choisissez un fichier de messages, un seul message ou un zip de messages. Les messages présents deux fois dans le fichier sont ignorés.",
       "result": "Ajoutés : {{imported}}, ignorés : {{skipped}}, illisibles : {{failed}}."
     },
+    "userData": {
+      "title": "Mes réglages et mes données",
+      "hint": "Tout ce que Vinette conserve à votre sujet, dans un seul fichier : pour le garder ou l'emporter ailleurs.",
+      "heading": "Vos réglages",
+      "download": "Télécharger mes réglages",
+      "note": "Le fichier contient vos réglages, libellés, signatures, réponses prêtes, recherches et la liste des clés pour les programmes. Il ne contient jamais votre mot de passe, les clés elles-mêmes ni vos messages."
+    },
     "apps": {
       "title": "Scripts et programmes",
       "hint": "Une clé d’accès permet à un script ou à un programme de lire vos messages, et si vous le voulez de les envoyer, sans votre mot de passe. Vous pouvez retirer une clé à tout moment.",

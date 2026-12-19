@@ -34,6 +34,9 @@ public static class SharedStateServices
         services.AddSingleton<IConnectionPermits>(sp => InRedis(sp)
             ? ActivatorUtilities.CreateInstance<RedisConnectionPermits>(sp)
             : NoConnectionPermits.Instance);
+        services.AddSingleton<INotificationCursors>(sp => InRedis(sp)
+            ? ActivatorUtilities.CreateInstance<RedisNotificationCursors>(sp)
+            : new InMemoryNotificationCursors());
         return services;
     }
 

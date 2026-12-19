@@ -31,6 +31,9 @@ import { TwoFactorCard } from './TwoFactorCard';
 const PgpCard = lazy(() => import('@/features/pgp/PgpCard').then((m) => ({ default: m.PgpCard })));
 
 // Taking a folder out and the keys for scripts are rarely used: loaded when the section is shown.
+const UserDataCard = lazy(() =>
+  import('./UserDataCard').then((m) => ({ default: m.UserDataCard })),
+);
 const TransferCard = lazy(() =>
   import('./TransferCard').then((m) => ({ default: m.TransferCard })),
 );
@@ -275,17 +278,16 @@ export function SettingsScreen() {
         </Suspense>
       </Section>
 
-      {canTransfer && (
-        <Section
-          id="settings-transfer"
-          title={t('settings.transfer.title')}
-          hint={t('settings.transfer.hint')}
-        >
-          <Suspense fallback={null}>
-            <TransferCard />
-          </Suspense>
-        </Section>
-      )}
+      <Section
+        id="settings-transfer"
+        title={canTransfer ? t('settings.transfer.title') : t('settings.userData.title')}
+        hint={canTransfer ? t('settings.transfer.hint') : t('settings.userData.hint')}
+      >
+        <Suspense fallback={null}>
+          {canTransfer && <TransferCard />}
+          <UserDataCard withHeading={canTransfer} />
+        </Suspense>
+      </Section>
 
       {canUseAppTokens && (
         <Section id="settings-apps" title={t('settings.apps.title')} hint={t('settings.apps.hint')}>
