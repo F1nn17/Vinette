@@ -35,12 +35,18 @@ export default defineConfig({
           url: `${backendUrl}/api/v1/health`,
           env: {
             ASPNETCORE_ENVIRONMENT: 'Development',
+            Logging__LogLevel__Default: 'Warning',
             // The scenarios sign in from one address and fail on purpose; lift the per-address limits.
             VINETTE_Security__LoginRateLimit__MaxFailuresPerIp: '1000',
             VINETTE_Security__LoginRateLimit__MaxAttemptsPerMinutePerIp: '1000',
             // Dovecot delays failed logins (2 s growing to ~15 s per address): fewer attempts to lock, a patient timeout.
             VINETTE_Security__LoginRateLimit__MaxFailuresPerAccount: '3',
             VINETTE_Imap__Timeout: '00:00:40',
+            // Every sign-in of a scenario is a session with its own mail connection, and a scenario that does not sign out leaves it open: with the default
+            // (five places a mailbox, five minutes of idleness) a late scenario waits for a place for minutes and is answered "busy". Places are given back
+            // soon, and there are more of them (Dovecot of the dev mail allows ten from one address, the mailbox watcher takes one).
+            VINETTE_Imap__MaxConnectionsPerUser: '8',
+            VINETTE_Imap__ConnectionIdleTimeout: '00:00:20',
             // Sending goes through the dev mail server's submission service (self-signed certificate).
             VINETTE_Smtp__Port: '3587',
             VINETTE_Smtp__Security: 'StartTls',
@@ -74,6 +80,8 @@ export default defineConfig({
             VINETTE_TwoFactor__Origins__1: backendUrl,
           },
           reuseExistingServer: !process.env.CI,
+          // On CI the backend's warnings and errors go into the job log, so a failure that cannot be seen here can be read.
+          stdout: process.env.CI ? 'pipe' : 'ignore',
           timeout: 120_000,
         },
         {
