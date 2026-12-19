@@ -16,7 +16,8 @@ const LOADERS: Record<
   Exclude<Language, typeof DEFAULT_LANGUAGE>,
   () => Promise<{ default: object }>
 > = {
-  en: () => import('./en.json'),
+  'en-US': () => import('./en-US.json'),
+  'en-GB': () => import('./en-GB.json'),
   de: () => import('./de.json'),
   fr: () => import('./fr.json'),
   es: () => import('./es.json'),
@@ -50,7 +51,9 @@ export const i18nReady = i18n
     partialBundledLanguages: true,
     // The remembered choice, else the browser's language; the settings correct it once they are read after sign-in (`LanguageSync`).
     lng: initialLanguage(),
-    fallbackLng: DEFAULT_LANGUAGE,
+    // British English is an overlay: the texts it does not spell differently come from American English.
+    fallbackLng: { 'en-GB': ['en-US', DEFAULT_LANGUAGE], default: [DEFAULT_LANGUAGE] },
+    load: 'currentOnly',
     interpolation: { escapeValue: false },
   });
 

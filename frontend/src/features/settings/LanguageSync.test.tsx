@@ -45,9 +45,9 @@ describe('LanguageSync', () => {
   it('speaks the language of the settings once they are read, and remembers it for the next start', async () => {
     show('en');
 
-    await waitFor(() => expect(i18n.language).toBe('en'));
-    expect(rememberedLanguage()).toBe('en');
-    expect(document.documentElement.lang).toBe('en');
+    await waitFor(() => expect(i18n.language).toBe('en-US'));
+    expect(rememberedLanguage()).toBe('en-US');
+    expect(document.documentElement.lang).toBe('en-US');
   });
 
   it('follows the browser when no language is chosen, and forgets a remembered choice', async () => {
@@ -55,7 +55,7 @@ describe('LanguageSync', () => {
     localStorage.setItem('vinette.language', 'ru');
     show(null);
 
-    await waitFor(() => expect(i18n.language).toBe('en'));
+    await waitFor(() => expect(i18n.language).toBe('en-GB'));
     expect(rememberedLanguage()).toBeNull();
   });
 
@@ -69,8 +69,8 @@ describe('LanguageSync', () => {
       language: 'en',
     });
 
-    await waitFor(() => expect(i18n.language).toBe('en'));
-    expect(rememberedLanguage()).toBe('en');
+    await waitFor(() => expect(i18n.language).toBe('en-US'));
+    expect(rememberedLanguage()).toBe('en-US');
   });
 
   it('does nothing before the settings are known', async () => {
@@ -88,6 +88,6 @@ describe('LanguageSync', () => {
 
     await new Promise((r) => setTimeout(r, 20));
     expect(i18n.language).toBe('ru');
-    expect(rememberedLanguage()).toBe('en');
+    expect(rememberedLanguage()).toBe('en-US');
   });
 });

@@ -10,6 +10,7 @@ import {
   type FrameColors,
   type FrameMode,
 } from './frame-document';
+import { chooseFrameMode } from './frame-mode';
 
 /**
  * What the frame is allowed. Scripts and the frame's own origin are never among them (AGENTS.md section 10): without
@@ -66,7 +67,7 @@ export interface MessageFrameProps {
   body: string;
   /** `text` bodies get the reading width of DESIGN.md (68ch). */
   format: BodyFormat;
-  /** In the dark theme: show the mail as it was written, on a light sheet, instead of turned dark. */
+  /** In the dark theme: force the mail as it was written (true) or turned dark (false); without it the mode is chosen from the mail itself (VIN-253). */
   original?: boolean;
   className?: string;
 }
@@ -80,7 +81,15 @@ export interface MessageFrameProps {
  */
 export function MessageFrame({ title, body, format, original, className }: MessageFrameProps) {
   const dark = useResolvedTheme() === 'dark';
-  const mode: FrameMode = !dark ? 'normal' : original ? 'paper' : 'inverted';
+  const automatic = useMemo(
+    () => (dark && original === undefined ? chooseFrameMode(body, format) : 'inverted'),
+    [body, format, dark, original],
+  );
+  const mode: FrameMode = !dark
+    ? 'normal'
+    : (original ?? automatic === 'paper')
+      ? 'paper'
+      : 'inverted';
   const document_ = useMemo(
     () => buildFrameDocument(body, format, readColors(dark), mode),
     [body, format, dark, mode],

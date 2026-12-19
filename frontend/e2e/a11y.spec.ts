@@ -208,7 +208,7 @@ test.describe('accessibility: writing, scheduled mail and settings', () => {
   test('the settings in English', async ({ page }) => {
     await page.goto('/settings');
     await expect(page.getByRole('heading', { level: 1, name: 'Настройки' })).toBeVisible();
-    await page.getByRole('combobox', { name: 'Язык' }).selectOption('en');
+    await page.getByRole('combobox', { name: 'Язык' }).selectOption('en-US');
     await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
     await expectAccessible(page, 'the settings in English');
   });

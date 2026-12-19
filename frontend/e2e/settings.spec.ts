@@ -57,20 +57,20 @@ test.describe('settings', () => {
     await page.goto('/settings');
     await expect(page.getByRole('heading', { level: 1, name: 'Настройки' })).toBeVisible();
 
-    await page.getByRole('combobox', { name: 'Язык' }).selectOption('en');
+    await page.getByRole('combobox', { name: 'Язык' }).selectOption('en-US');
 
     await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
-    await expect(page.getByRole('combobox', { name: 'Language' })).toHaveValue('en');
+    await expect(page.getByRole('combobox', { name: 'Language' })).toHaveValue('en-US');
     const saved = await page.evaluate(async () => {
       const response = await fetch('/api/v1/settings');
       return ((await response.json()) as { language: string | null }).language;
     });
-    expect(saved).toBe('en');
+    expect(saved).toBe('en-US');
 
     // the next start already speaks it, and so does the sign-in screen of this browser
     await page.reload();
     await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
-    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en-US');
   });
 
   test('the signatures and the trusted senders have their sections', async ({ page }) => {

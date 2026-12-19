@@ -1,0 +1,41 @@
+{
+  "login": {
+    "ssoSubtitle": "Sign in with your organisation's account.",
+    "sso": "Sign in with your organisation",
+    "ssoNote": "You enter your password only on your organisation's page.",
+    "ssoErrors": {
+      "unverified": "Your organisation has not confirmed your email address. Contact your administrator."
+    }
+  },
+  "compose": {
+    "undo": {
+      "cancelled": "Sending cancelled. You can keep editing the message."
+    }
+  },
+  "scheduled": {
+    "gone": "This message is no longer in the queue: it may have gone or been cancelled.",
+    "problem": {
+      "cancel_interrupted": "A restart interrupted the cancelling: the message was not sent, its text will be moved to Drafts."
+    }
+  },
+  "errors": {
+    "identity_provider_unavailable": "Signing in through your organisation is temporarily unavailable. Try again in a minute."
+  },
+  "reader": {
+    "suspicious": "This looks like fraud: the sender pretends to be a different organisation. Do not follow links and do not enter a password.",
+    "invitation": {
+      "cancel": "Meeting cancelled",
+      "organizer": "Organiser: {{name}}",
+      "organizerDiffers": "The organiser is {{address}}, but this message did not come from that address. Your answer goes to the organiser.",
+      "cannotAnswer": "This invitation cannot be answered from here: it names no organiser, or the sender did not pass the checks."
+    }
+  },
+  "labels": {
+    "color": "Label colour"
+  },
+  "calendar": {
+    "event": {
+      "organizer": "Organiser: {{name}}"
+    }
+  }
+}
