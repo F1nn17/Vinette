@@ -18,6 +18,7 @@ import { WeekView } from './WeekView';
 
 interface Open {
   id: string | null;
+  occurrence?: string | null;
   start: Date;
   allDay?: boolean;
 }
@@ -65,7 +66,12 @@ export function CalendarScreen() {
           : new Date(date.getFullYear(), date.getMonth(), date.getDate(), 9),
     });
   };
-  const edit = (o: Occurrence) => setOpen({ id: o.item.id, start: o.start });
+  const edit = (o: Occurrence) =>
+    setOpen({
+      id: o.item.id,
+      occurrence: o.item.repeating ? (o.item.occurrence ?? null) : null,
+      start: o.start,
+    });
 
   if (disabled) {
     return (
@@ -171,6 +177,7 @@ export function CalendarScreen() {
       {open && (
         <EventDialog
           id={open.id}
+          occurrence={open.occurrence}
           start={open.start}
           allDay={open.allDay}
           onClose={() => setOpen(null)}

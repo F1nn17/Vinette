@@ -17,6 +17,13 @@ function formatter(language: string, options: Intl.DateTimeFormatOptions): Intl.
 export const formatTime = (date: Date, language: string) =>
   formatter(language, { hour: '2-digit', minute: '2-digit' }).format(date);
 
+/** The day and the time of a moment (the day only for a whole-day event): what a reminder says about when the event is. */
+export const formatDateTime = (date: Date, language: string, allDay = false) =>
+  formatter(
+    language,
+    allDay ? { dateStyle: 'full' } : { dateStyle: 'full', timeStyle: 'short' },
+  ).format(date);
+
 export const formatLongDay = (date: Date, language: string) =>
   formatter(language, { weekday: 'long', day: 'numeric', month: 'long' }).format(date);
 

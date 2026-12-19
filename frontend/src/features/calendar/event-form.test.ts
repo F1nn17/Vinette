@@ -14,6 +14,7 @@ const base: CalendarEvent = {
   repeat: 'none',
   organizer: null,
   attendees: 0,
+  reminderCustom: false,
 };
 
 describe('the form of an event', () => {
@@ -91,5 +92,43 @@ describe('what is sent', () => {
     expect(bodyOf(form, null)).toMatchObject({ title: 'Обед' });
     expect(bodyOf(form, null)).not.toHaveProperty('eTag');
     expect(bodyOf({ ...form, title: '' }, null)).toBeNull();
+  });
+});
+
+describe('reminders', () => {
+  it('a form shows the reminder of the event, or that other alarms are left alone, or none', () => {
+    expect(formOf({ ...base, reminderMinutes: 15 }).reminder).toBe('15');
+    expect(formOf({ ...base, reminderMinutes: 0 }).reminder).toBe('0');
+    expect(formOf({ ...base, reminderCustom: true }).reminder).toBe('keep');
+    expect(formOf(base).reminder).toBe('none');
+    expect(emptyForm(new Date(2026, 11, 24, 10, 0)).reminder).toBe('none');
+  });
+
+  it('goes as minutes, as -1 for none, and not at all to leave the alarms as they are', () => {
+    const form = { ...formOf(base) };
+
+    expect(bodyOf({ ...form, reminder: '30' }, null)).toMatchObject({ reminderMinutes: 30 });
+    expect(bodyOf({ ...form, reminder: '0' }, null)).toMatchObject({ reminderMinutes: 0 });
+    expect(bodyOf({ ...form, reminder: 'none' }, null)).toMatchObject({ reminderMinutes: -1 });
+    expect(bodyOf({ ...form, reminder: 'keep' }, null)).not.toHaveProperty('reminderMinutes');
+  });
+});
+
+describe('one time of a series', () => {
+  it('names the scope and the time only when the change is not for the whole series', () => {
+    const form = formOf(base);
+
+    expect(bodyOf(form, null, { scope: 'this', occurrence: '2026-12-24T09:00:00Z' })).toMatchObject(
+      {
+        scope: 'this',
+        occurrence: '2026-12-24T09:00:00Z',
+      },
+    );
+    expect(
+      bodyOf(form, null, { scope: 'following', occurrence: '2026-12-24T09:00:00Z' }),
+    ).toMatchObject({ scope: 'following' });
+    const all = bodyOf(form, null, { scope: 'all', occurrence: '2026-12-24T09:00:00Z' })!;
+    expect(all).not.toHaveProperty('scope');
+    expect(all).not.toHaveProperty('occurrence');
   });
 });
