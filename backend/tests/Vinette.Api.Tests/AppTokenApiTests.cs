@@ -145,6 +145,31 @@ public sealed class AppTokenApiTests(DovecotFixture dovecot) : IDisposable
     }
 
     [Fact]
+    public async Task The_Export_Of_User_Data_Lists_The_Keys_Without_Any_Secret()
+    {
+        var user = await SignInAsync();
+        var token = await CreateTokenAsync(user);
+        var id = (await Factory.Services.GetRequiredService<IAppTokenStore>().ListAsync(user.Address, Token)).Single().Id;
+        var (_, set) = await AsUserAsync(user, HttpMethod.Put, $"/api/v1/tokens/{id}/webhook", new { url = "https://hooks.example.org/in/secret-path-123", includeSender = false, includeSubject = false });
+        var secret = set.GetProperty("secret").GetString()!;
+
+        var (status, file) = await AsUserAsync(user, HttpMethod.Get, "/api/v1/settings/export");
+        var (viaToken, _) = await AsTokenAsync(user, token, HttpMethod.Get, "/api/v1/settings/export");
+
+        Assert.Equal(HttpStatusCode.OK, status);
+        var key = Assert.Single(file.GetProperty("keys").EnumerateArray());
+        Assert.Equal("script", key.GetProperty("name").GetString());
+        Assert.Equal("read", key.GetProperty("rights").GetString());
+        Assert.Equal("hooks.example.org", key.GetProperty("webhookSite").GetString());
+        var text = file.GetRawText();
+        Assert.DoesNotContain(token[^32..], text, StringComparison.Ordinal);
+        Assert.DoesNotContain(secret, text, StringComparison.Ordinal);
+        Assert.DoesNotContain("secret-path-123", text, StringComparison.Ordinal);
+        Assert.DoesNotContain(user.Password, text, StringComparison.Ordinal);
+        Assert.NotEqual(HttpStatusCode.OK, viaToken); // a key does not read the user's data file
+    }
+
+    [Fact]
     public async Task A_Token_Is_Not_Made_Without_The_Right_Password()
     {
         var user = await SignInAsync();

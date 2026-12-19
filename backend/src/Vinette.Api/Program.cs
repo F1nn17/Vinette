@@ -155,6 +155,7 @@ api.MapMessageActions();
 api.MapLabels();
 api.MapMessageBatch();
 api.MapSettings();
+api.MapUserDataExport();
 api.MapAttachments();
 api.MapDrafts();
 api.MapSend();

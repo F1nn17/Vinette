@@ -71,6 +71,74 @@ public sealed class SettingsApiTests : IDisposable
         return (response.StatusCode, JsonElement.Parse(await response.Content.ReadAsStringAsync(Token)));
     }
 
+    private static async Task<(HttpResponseMessage Response, string Text)> ExportAsync(HttpClient client, string? session)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/settings/export");
+        if (session is not null)
+        {
+            request.Headers.Add("Cookie", $"{SessionCookie.Name}={session}");
+        }
+
+        var response = await client.SendAsync(request, Token);
+        return (response, await response.Content.ReadAsStringAsync(Token));
+    }
+
+    [Fact]
+    public async Task The_Export_Holds_The_Settings_Labels_Signatures_Answers_And_Searches_As_A_Download()
+    {
+        var (client, session) = await SignInAsync("alice@vinette.test");
+        _ = await PatchAsync(client, session, new
+        {
+            density = "compact",
+            language = "de",
+            undoSendSeconds = 20,
+            labelColors = new Dictionary<string, string> { ["Work"] = "work" },
+            signatures = new[] { new { name = "Work", text = "Anna\nACME", @default = true } },
+            replyTemplates = new[] { new { name = "Thanks", text = "Thank you!" } },
+            savedSearches = new[] { new { name = "Invoices", query = "q=invoice" } },
+            trustImagesFrom = "News@Example.org",
+        });
+
+        var (response, text) = await ExportAsync(client, session);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("attachment", response.Content.Headers.ContentDisposition!.ToString(), StringComparison.Ordinal);
+        Assert.Equal("no-store", response.Headers.CacheControl!.ToString());
+        Assert.Equal("nosniff", response.Headers.GetValues("X-Content-Type-Options").Single());
+        var file = JsonElement.Parse(text);
+        Assert.Equal("vinette-user-data", file.GetProperty("format").GetString());
+        Assert.Equal(1, file.GetProperty("version").GetInt32());
+        Assert.Equal("alice@vinette.test", file.GetProperty("mailbox").GetString());
+        var settings = file.GetProperty("settings");
+        Assert.Equal("compact", settings.GetProperty("density").GetString());
+        Assert.Equal("de", settings.GetProperty("language").GetString());
+        Assert.Equal(20, settings.GetProperty("undoSendSeconds").GetInt32());
+        Assert.Equal("Work", settings.GetProperty("labels")[0].GetProperty("name").GetString());
+        Assert.Equal("work", settings.GetProperty("labels")[0].GetProperty("color").GetString());
+        var signature = settings.GetProperty("signatures")[0];
+        Assert.Equal("Anna\nACME", signature.GetProperty("text").GetString());
+        Assert.True(signature.GetProperty("default").GetBoolean());
+        Assert.Equal("Thank you!", settings.GetProperty("replyTemplates")[0].GetProperty("text").GetString());
+        Assert.Equal("q=invoice", settings.GetProperty("savedSearches")[0].GetProperty("query").GetString());
+        Assert.Equal("news@example.org", settings.GetProperty("trustedImageSenders")[0].GetString());
+        Assert.Empty(file.GetProperty("keys").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task The_Export_Of_A_New_User_Is_The_Defaults_And_Needs_A_Session()
+    {
+        var (client, session) = await SignInAsync("bob@vinette.test");
+
+        var (response, text) = await ExportAsync(client, session);
+        var (anonymous, _) = await ExportAsync(client, null);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var settings = JsonElement.Parse(text).GetProperty("settings");
+        Assert.Equal("comfortable", settings.GetProperty("density").GetString());
+        Assert.Empty(settings.GetProperty("labels").EnumerateArray());
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+    }
+
     [Fact]
     public async Task A_New_User_Gets_The_Defaults()
     {
