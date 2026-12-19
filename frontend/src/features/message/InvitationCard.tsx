@@ -1,4 +1,4 @@
-import { CalendarDays, CalendarPlus, CalendarX } from 'lucide-react';
+import { CalendarCheck, CalendarDays, CalendarPlus, CalendarX } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { components } from '@/shared/api/schema';
@@ -40,14 +40,16 @@ function Card({ message, invitation }: { message: MessageDetail; invitation: Inv
     respond.mutate(answer, {
       onSuccess: (result) => {
         if (answer === 'remove') setRemoved(true);
-        else if (answer !== 'add') setAnswered(answer);
+        else if (answer !== 'add' && answer !== 'apply') setAnswered(answer);
         const failed = result.calendar === 'failed';
         const noCopy = result.copy === 'failed' || result.copy === 'no_sent_folder';
         const key = failed
           ? 'reader.invitation.toast.calendarFailed'
           : noCopy
             ? 'reader.invitation.toast.noCopy'
-            : `reader.invitation.toast.${answer}${result.calendar === 'none' ? 'Plain' : ''}`;
+            : answer === 'apply'
+              ? `reader.invitation.toast.apply${result.calendar === 'updated' ? '' : 'None'}`
+              : `reader.invitation.toast.${answer}${result.calendar === 'none' ? 'Plain' : ''}`;
         toast.show({ message: t(key) });
       },
     });
@@ -152,6 +154,21 @@ function Card({ message, invitation }: { message: MessageDetail; invitation: Inv
 
       {method === 'request' && !invitation.canRespond && (
         <p className="text-muted">{t('reader.invitation.cannotAnswer')}</p>
+      )}
+
+      {method === 'reply' && invitation.canRespond && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            className="max-md:h-11"
+            icon={<CalendarCheck size={18} strokeWidth={1.8} aria-hidden />}
+            disabled={respond.isPending || respond.isSuccess}
+            onClick={() => act('apply')}
+          >
+            {t('reader.invitation.apply')}
+          </Button>
+        </div>
       )}
 
       {method === 'cancel' && (

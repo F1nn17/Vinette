@@ -211,6 +211,37 @@ describe('InvitationCard', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
+  it("takes a guest's answer into the meeting the reader organizes, on the button", async () => {
+    answer = () => json({ response: 'apply', replySent: false, calendar: 'updated' });
+    show(
+      detail(
+        invitation({
+          method: 'reply',
+          canRespond: true,
+          attendees: [{ name: 'Борис', address: 'bob@example.org', response: 'declined' }],
+        }),
+      ),
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Учесть ответ в календаре' }));
+
+    expect(posts.at(-1)).toEqual({
+      url: '/api/v1/messages/SU5CT1g.1.7/invitation',
+      body: { response: 'apply' },
+    });
+    expect(await screen.findByText('Ответ учтён в календаре')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Учесть ответ в календаре' })).toBeDisabled();
+  });
+
+  it('says when the answer could not be taken in', async () => {
+    answer = () => json({ response: 'apply', replySent: false, calendar: 'none' });
+    show(detail(invitation({ method: 'reply', canRespond: true, attendees: [] })));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Учесть ответ в календаре' }));
+
+    expect(await screen.findByText(/Ответ не учтён/u)).toBeInTheDocument();
+  });
+
   it('shows markup in a title as text, never as markup', () => {
     const { container } = show(
       detail(

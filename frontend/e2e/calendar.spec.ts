@@ -73,3 +73,26 @@ test('an event is made, seen in the week and the month, changed and deleted', as
     await removeOwn(page).catch(() => undefined);
   }
 });
+
+test('the arrows move between the days of the month and Page Down goes to the next month', async ({
+  page,
+}) => {
+  await signIn(page, accounts.bob);
+  await page.goto('/calendar?view=month&date=2026-12-16');
+  await expect(page.getByRole('heading', { level: 1, name: 'Календарь' })).toBeVisible();
+
+  const day = (key: string) => page.locator(`[data-day="${key}"]`);
+  await day('2026-12-16').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(day('2026-12-17')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(day('2026-12-24')).toBeFocused();
+  await page.keyboard.press('Home');
+  await expect(day('2026-12-21')).toBeFocused();
+  await page.keyboard.press('End');
+  await expect(day('2026-12-27')).toBeFocused();
+  await page.keyboard.press('PageDown');
+  await expect(day('2027-01-27')).toBeFocused();
+  await page.keyboard.press('PageUp');
+  await expect(day('2026-12-27')).toBeFocused();
+});

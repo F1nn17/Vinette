@@ -1,10 +1,11 @@
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/shared/lib/cn';
-import { HOUR_PX, isSameDay, layoutDay, weekDays } from './dates';
+import { dateKey, HOUR_PX, isSameDay, layoutDay, weekDays } from './dates';
 import { EventButton } from './EventButton';
 import { formatLongDay, formatTime, weekdayName } from './format';
 import { onDay, type Occurrence } from './occurrences';
+import { useDayFocus } from './use-day-focus';
 
 const COLUMNS = 'grid-cols-[56px_repeat(7,minmax(0,1fr))]';
 
@@ -21,6 +22,8 @@ export function WeekView({
   occurrences,
   onOpen,
   onCreate,
+  onSelectDay,
+  onMove,
 }: {
   date: Date;
   now: Date;
@@ -28,9 +31,14 @@ export function WeekView({
   onOpen: (occurrence: Occurrence) => void;
   /** A free place of a day was pressed: a new event starts at this time. */
   onCreate: (start: Date) => void;
+  /** The number of a day was pressed: the screen is on that day (a new event starts there). */
+  onSelectDay: (day: Date) => void;
+  /** The arrows went to a day the week does not show: the screen is to move to it. */
+  onMove: (day: Date) => void;
 }) {
   const { t, i18n } = useTranslation();
   const days = weekDays(date);
+  const keys = useDayFocus('week', date, days, onMove);
   const scroller = useRef<HTMLDivElement>(null);
   const first = days[0]!.getTime();
   const hasToday = days.some((d) => isSameDay(d, now));
@@ -57,6 +65,9 @@ export function WeekView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      <p id="week-grid-hint" className="sr-only">
+        {t('calendar.weekHint')}
+      </p>
       <div className={cn('grid shrink-0 border-b border-subtle', COLUMNS)}>
         <div />
         {days.map((day) => {
@@ -67,15 +78,22 @@ export function WeekView({
                 <span aria-hidden>{weekdayName(day, i18n.language)}</span>
                 <span className="sr-only">{formatLongDay(day, i18n.language)}</span>
               </h3>
-              <span
-                aria-hidden
+              <button
+                type="button"
+                aria-label={t('calendar.selectDay', { date: formatLongDay(day, i18n.language) })}
+                aria-current={today ? 'date' : undefined}
+                data-day={dateKey(day)}
+                tabIndex={keys.isFocus(day) ? 0 : -1}
+                aria-describedby={keys.isFocus(day) ? 'week-grid-hint' : undefined}
+                onClick={() => onSelectDay(day)}
+                onKeyDown={keys.onKeyDown}
                 className={cn(
-                  'flex size-8 items-center justify-center rounded-pill text-lead font-semibold',
-                  today ? 'bg-accent text-on-accent' : 'text-ink',
+                  'flex size-8 items-center justify-center rounded-pill text-lead font-semibold hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent max-md:size-11',
+                  today ? 'bg-accent text-on-accent hover:bg-accent-hover' : 'text-ink',
                 )}
               >
                 {day.getDate()}
-              </span>
+              </button>
             </div>
           );
         })}

@@ -23,6 +23,33 @@ export interface EventForm {
   description: string;
   repeat: RepeatChoice;
   reminder: ReminderChoice;
+  /** The guests as typed: addresses separated by commas, spaces or semicolons. */
+  guests: string;
+  /** For a new event: the calendar it goes into (empty: the first). */
+  calendar: string;
+}
+
+/** The most people one event invites from here (the server's limit). */
+export const MAX_GUESTS = 20;
+
+const GUEST = /^[^\s@<>",;:()[\]\\]+@[^\s@<>",;:()[\]\\]+\.[^\s@<>",;:()[\]\\]+$/;
+
+/** The addresses a text holds, each once (a repeat that differs only in capitals is dropped), in the order they were written. */
+export function parseGuests(text: string): string[] {
+  const seen = new Set<string>();
+  const list: string[] = [];
+  for (const part of text.split(/[\s,;]+/)) {
+    if (part === '' || seen.has(part.toLowerCase())) continue;
+    seen.add(part.toLowerCase());
+    list.push(part);
+  }
+  return list;
+}
+
+/** Whether the text is a list of addresses the server takes: plain addresses, not too many. */
+export function guestsAreValid(text: string): boolean {
+  const list = parseGuests(text);
+  return list.length <= MAX_GUESTS && list.every((a) => GUEST.test(a) && a.length <= 254);
 }
 
 /** A new event starting at `start`, one hour long (or one day, if `allDay`). */
@@ -39,6 +66,8 @@ export function emptyForm(start: Date, allDay = false): EventForm {
     description: '',
     repeat: 'none',
     reminder: 'none',
+    guests: '',
+    calendar: '',
   };
 }
 
@@ -56,6 +85,8 @@ export function formOf(event: CalendarEvent): EventForm {
         : event.reminderCustom
           ? 'keep'
           : 'none',
+    guests: (event.guests ?? []).map((g) => g.address).join(', '),
+    calendar: event.calendar,
   };
   if (event.allDay) {
     const start = parseDateKey(event.start) ?? new Date();
@@ -83,11 +114,12 @@ export function formOf(event: CalendarEvent): EventForm {
   };
 }
 
-export type FormProblem = 'title' | 'start' | 'end' | 'order';
+export type FormProblem = 'title' | 'start' | 'end' | 'order' | 'guests';
 
 /** What is wrong with the form, if anything. */
 export function problemOf(form: EventForm): FormProblem | null {
   if (form.title.trim() === '') return 'title';
+  if (!guestsAreValid(form.guests)) return 'guests';
   if (form.allDay) {
     const start = parseDateKey(form.startDate);
     const end = parseDateKey(form.endDate);
@@ -110,6 +142,7 @@ export function bodyOf(
   form: EventForm,
   etag: string | null,
   occurrence?: { scope: Scope; occurrence: string },
+  guests?: { send: boolean; notify: boolean; newEvent: boolean },
 ): CalendarEventBody | null {
   if (problemOf(form) !== null) return null;
   let start: string;
@@ -133,6 +166,9 @@ export function bodyOf(
     ...(form.reminder === 'keep'
       ? {}
       : { reminderMinutes: form.reminder === 'none' ? -1 : Number(form.reminder) }),
+    // The guests go only where they can be changed (the whole event, which the user organizes); a new event also names its calendar.
+    ...(guests?.send ? { attendees: parseGuests(form.guests), notify: guests.notify } : {}),
+    ...(guests?.newEvent && form.calendar ? { calendar: form.calendar } : {}),
     ...(etag ? { eTag: etag } : {}),
     ...(occurrence && occurrence.scope !== 'all'
       ? { scope: occurrence.scope, occurrence: occurrence.occurrence }

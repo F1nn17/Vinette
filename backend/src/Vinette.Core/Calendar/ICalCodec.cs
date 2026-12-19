@@ -811,11 +811,12 @@ public static partial class ICalCodec
     /// The iCalendar text of an event of the user's own calendar. With <paramref name="existing"/> (the text on the server) only what <see cref="CalendarEventInput"/>
     /// holds is replaced; alarms, attendees, categories and every other property stay, and the version number goes up by one.
     /// </summary>
-    public static string Write(string uid, CalendarEventInput input, string? existing = null, DateTimeOffset? now = null)
+    /// <param name="organizer">The address of the user: the organizer an event with guests is written with (VIN-266). Without it, the guests of the input are not written.</param>
+    public static string Write(string uid, CalendarEventInput input, string? existing = null, DateTimeOffset? now = null, string? organizer = null)
     {
         var stamp = (now ?? DateTimeOffset.UtcNow).UtcDateTime;
         var own = OwnLines(input, stamp, uid);
-        if (existing is not null && TryReplace(existing, input, own, out var replaced))
+        if (existing is not null && TryReplace(existing, input, own, organizer, out var replaced))
         {
             return replaced;
         }
@@ -830,9 +831,94 @@ public static partial class ICalCodec
             AppendLine(sb, line);
         }
 
+        var guests = new List<string>();
+        ApplyGuests(guests, input, organizer);
+        foreach (var line in guests)
+        {
+            AppendLine(sb, line);
+        }
+
         AppendLine(sb, "END:VEVENT");
         AppendLine(sb, "END:VCALENDAR");
         return sb.ToString();
+    }
+
+    /// <summary>The address a <c>mailto:</c> line (<c>ATTENDEE</c> or <c>ORGANIZER</c>) names; empty if it names none.</summary>
+    private static string AddressOfLine(string line)
+    {
+        var at = line.IndexOf("mailto:", StringComparison.OrdinalIgnoreCase);
+        return at < 0 ? string.Empty : line[(at + 7)..].Trim();
+    }
+
+    /// <summary>
+    /// Puts the guests of <paramref name="input"/> into the lines of an event (the lines it keeps): the old <c>ATTENDEE</c> lines of the people who stay are kept as they are
+    /// (their answers with them), the new ones are asked for an answer, the others go; the user is the organizer. Nothing is done if the input does not touch the guests, or the
+    /// event has another organizer (it is not the user's to change).
+    /// </summary>
+    private static void ApplyGuests(List<string> kept, CalendarEventInput input, string? organizer)
+    {
+        if (input.Attendees is not { } guests || organizer is null)
+        {
+            return;
+        }
+
+        string? organizerLine = null;
+        var oldGuests = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var level = 0;
+        foreach (var line in kept)
+        {
+            var name = NameOf(line);
+            if (name == "BEGIN")
+            {
+                level++;
+            }
+            else if (name == "END")
+            {
+                level--;
+            }
+            else if (level == 0 && name == "ORGANIZER")
+            {
+                organizerLine ??= line;
+            }
+            else if (level == 0 && name == "ATTENDEE")
+            {
+                _ = oldGuests.TryAdd(AddressOfLine(line), line);
+            }
+        }
+
+        if (organizerLine is not null && !AddressOfLine(organizerLine).Equals(organizer, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        level = 0;
+        for (var i = 0; i < kept.Count; i++)
+        {
+            var name = NameOf(kept[i]);
+            if (name == "BEGIN")
+            {
+                level++;
+            }
+            else if (name == "END")
+            {
+                level--;
+            }
+            else if (level == 0 && name is "ORGANIZER" or "ATTENDEE")
+            {
+                kept.RemoveAt(i--);
+            }
+        }
+
+        if (guests.Count == 0)
+        {
+            return;
+        }
+
+        kept.Add(organizerLine ?? Person("ORGANIZER", new CalendarPerson(organizer, string.Empty, null), null));
+        foreach (var address in guests)
+        {
+            kept.Add(oldGuests.TryGetValue(address, out var old) ? old : Person("ATTENDEE", new CalendarPerson(address, string.Empty, "NEEDS-ACTION"), "NEEDS-ACTION").Replace("ATTENDEE;", "ATTENDEE;RSVP=TRUE;", StringComparison.Ordinal));
+        }
     }
 
     private static List<string> OwnLines(CalendarEventInput input, DateTime stamp, string uid)
@@ -942,7 +1028,7 @@ public static partial class ICalCodec
     private static string Utc(DateTime utc) => utc.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture);
 
     /// <summary>Puts the own lines into the master event of an existing text, keeping the rest. False if the text has no master event.</summary>
-    private static bool TryReplace(string existing, CalendarEventInput input, List<string> own, out string result)
+    private static bool TryReplace(string existing, CalendarEventInput input, List<string> own, string? organizer, out string result)
     {
         result = string.Empty;
         var lines = UnfoldedLines(existing);
@@ -1035,6 +1121,8 @@ public static partial class ICalCodec
 
             kept.Add(lines[i]);
         }
+
+        ApplyGuests(kept, input, organizer);
 
         // A reminder that was asked for replaces the first plain one; alarms of other kinds are not touched.
         if (input.ReminderMinutes is not null)
@@ -1200,6 +1288,110 @@ public static partial class ICalCodec
         AppendLine(sb, "END:VEVENT");
         AppendLine(sb, "END:VCALENDAR");
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// The iTIP message of an organizer to the people invited (RFC 5546): <c>REQUEST</c> (an invitation, or a change of the meeting) or <c>CANCEL</c> (the meeting is called off). The event
+    /// is the one as stored (the organizer and the attendees, the sequence number); <paramref name="to"/> are the people the message is for (all the attendees of a <c>REQUEST</c>
+    /// are listed, so that everyone sees who is invited; a <c>CANCEL</c> names only those it is for). Alarms and everything else private to the organizer's calendar are left out.
+    /// </summary>
+    /// <param name="method"><c>REQUEST</c> or <c>CANCEL</c>.</param>
+    public static string WriteNotice(CalendarEvent e, string method, IReadOnlyList<CalendarPerson> to, DateTimeOffset? now = null)
+    {
+        var sb = new StringBuilder();
+        AppendLine(sb, "BEGIN:VCALENDAR");
+        AppendLine(sb, "VERSION:2.0");
+        AppendLine(sb, "PRODID:" + ProductId);
+        AppendLine(sb, "METHOD:" + method);
+        AppendLine(sb, "BEGIN:VEVENT");
+        AppendLine(sb, "UID:" + Escape(e.Uid));
+        AppendLine(sb, "DTSTAMP:" + Utc((now ?? DateTimeOffset.UtcNow).UtcDateTime));
+        AppendLine(sb, "SEQUENCE:" + e.Sequence.ToString(CultureInfo.InvariantCulture));
+        AppendLine(sb, "SUMMARY:" + Escape(e.Summary));
+        if (e.Description.Length > 0)
+        {
+            AppendLine(sb, "DESCRIPTION:" + Escape(e.Description));
+        }
+
+        if (e.Location.Length > 0)
+        {
+            AppendLine(sb, "LOCATION:" + Escape(e.Location));
+        }
+
+        var zone = e.TimeZone is null ? null : FindZone(e.TimeZone);
+        if (e.AllDay)
+        {
+            AppendLine(sb, "DTSTART;VALUE=DATE:" + e.Start.UtcDateTime.ToString("yyyyMMdd", CultureInfo.InvariantCulture));
+            AppendLine(sb, "DTEND;VALUE=DATE:" + e.End.UtcDateTime.ToString("yyyyMMdd", CultureInfo.InvariantCulture));
+        }
+        else if (zone is not null && e.RuleText is { Length: > 0 })
+        {
+            AppendLine(sb, "DTSTART;TZID=" + ZoneName(zone) + ":" + TimeZoneInfo.ConvertTime(e.Start, zone).DateTime.ToString("yyyyMMdd'T'HHmmss", CultureInfo.InvariantCulture));
+            AppendLine(sb, "DTEND;TZID=" + ZoneName(zone) + ":" + TimeZoneInfo.ConvertTime(e.End, zone).DateTime.ToString("yyyyMMdd'T'HHmmss", CultureInfo.InvariantCulture));
+        }
+        else
+        {
+            AppendLine(sb, "DTSTART:" + Utc(e.Start.UtcDateTime));
+            AppendLine(sb, "DTEND:" + Utc(e.End.UtcDateTime));
+        }
+
+        if (e.RuleText is { Length: > 0 })
+        {
+            AppendLine(sb, "RRULE:" + e.RuleText);
+        }
+
+        AppendLine(sb, "STATUS:" + (method == "CANCEL" ? "CANCELLED" : "CONFIRMED"));
+        if (e.Organizer is { Address.Length: > 0 } organizer)
+        {
+            AppendLine(sb, Person("ORGANIZER", organizer, null));
+        }
+
+        foreach (var a in method == "CANCEL" ? to : e.Attendees)
+        {
+            if (a.Address.Length > 0)
+            {
+                AppendLine(sb, Person("ATTENDEE", a, a.PartStat ?? "NEEDS-ACTION"));
+            }
+        }
+
+        AppendLine(sb, "END:VEVENT");
+        AppendLine(sb, "END:VCALENDAR");
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// The text of an event with the answer of one attendee taken in (the <c>PARTSTAT</c> of that person, wherever the event lists them); null if the text has no organizer
+    /// equal to <paramref name="organizer"/>, or does not list <paramref name="attendee"/>, or already holds this answer.
+    /// </summary>
+    public static string? SetAttendeeAnswer(string existing, string organizer, string attendee, string partStat)
+    {
+        var lines = UnfoldedLines(existing);
+        var organized = lines.Any(l => NameOf(l) == "ORGANIZER" && AddressOfLine(l).Equals(organizer, StringComparison.OrdinalIgnoreCase));
+        if (!organized || partStat is not ("ACCEPTED" or "DECLINED" or "TENTATIVE"))
+        {
+            return null;
+        }
+
+        var changed = false;
+        var sb = new StringBuilder();
+        foreach (var line in lines)
+        {
+            if (NameOf(line) == "ATTENDEE" && AddressOfLine(line).Equals(attendee, StringComparison.OrdinalIgnoreCase))
+            {
+                var parsed = Lines(line).FirstOrDefault();
+                var person = parsed is null ? new CalendarPerson(attendee, string.Empty, partStat) : Person(parsed, attendee: true);
+                if (person.PartStat != partStat)
+                {
+                    AppendLine(sb, Person("ATTENDEE", person, partStat));
+                    changed = true;
+                    continue;
+                }
+            }
+
+            AppendLine(sb, line);
+        }
+
+        return changed ? sb.ToString() : null;
     }
 
     private static string Person(string property, CalendarPerson person, string? partStat)

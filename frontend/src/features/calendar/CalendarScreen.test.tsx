@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router';
 import { resetCsrfToken } from '@/shared/api/client';
+import { ToastProvider } from '@/shared/toast';
 import { CalendarScreen } from './CalendarScreen';
 
 const json = (body: unknown, init: ResponseInit = {}) =>
@@ -20,9 +21,20 @@ interface Item {
   tentative: boolean;
   occurrence?: string;
   reminderMinutes?: number;
+  calendar?: string;
+}
+
+interface Guest {
+  address: string;
+  name: string;
+  response: string;
 }
 
 let items: Item[];
+let calendars: { id: string; name: string; color: string }[];
+let guests: Guest[];
+let canInvite: boolean;
+let invites: { sent?: number; failed?: number };
 let calls: { method: string; url: string; body?: Record<string, unknown> }[];
 let failWith: { status: number; code: string } | null;
 let rangeFails: { status: number; code: string } | null;
@@ -66,6 +78,10 @@ beforeEach(() => {
       allDay: true,
     },
   ];
+  calendars = [{ id: 'work', name: 'Работа', color: '' }];
+  guests = [];
+  canInvite = true;
+  invites = {};
   calls = [];
   failWith = null;
   rangeFails = null;
@@ -82,6 +98,8 @@ beforeEach(() => {
         return Promise.resolve(
           json({ code: failWith.code, title: 'x' }, { status: failWith.status }),
         );
+      if (method === 'GET' && input === '/api/v1/calendar/calendars')
+        return Promise.resolve(json({ items: calendars }));
       if (method === 'GET' && input.startsWith('/api/v1/calendar/events?')) {
         if (rangeFails)
           return Promise.resolve(
@@ -104,14 +122,37 @@ beforeEach(() => {
             timeZone: null,
             repeat: found.repeating ? 'weekly' : 'none',
             organizer: null,
-            attendees: 0,
+            attendees: guests.length,
             reminderCustom: false,
+            calendar: found.calendar ?? 'work',
+            guests,
+            canInvite,
           }),
         );
       }
       if (method === 'POST')
-        return Promise.resolve(json({ ...body, id: 'new.ics', eTag: '"1"' }, { status: 201 }));
-      if (method === 'PUT') return Promise.resolve(json({ ...body, id: 'a.ics', eTag: '"2"' }));
+        return Promise.resolve(
+          json(
+            {
+              ...body,
+              id: 'new.ics',
+              eTag: '"1"',
+              invitesSent: invites.sent,
+              invitesFailed: invites.failed,
+            },
+            { status: 201 },
+          ),
+        );
+      if (method === 'PUT')
+        return Promise.resolve(
+          json({
+            ...body,
+            id: 'a.ics',
+            eTag: '"2"',
+            invitesSent: invites.sent,
+            invitesFailed: invites.failed,
+          }),
+        );
       if (method === 'DELETE') return Promise.resolve(new Response(null, { status: 204 }));
       return Promise.resolve(json({ code: 'not_found' }, { status: 404 }));
     }),
@@ -127,10 +168,12 @@ function renderScreen(url = '/calendar') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[url]}>
-        <CalendarScreen />
-        <Where />
-      </MemoryRouter>
+      <ToastProvider>
+        <MemoryRouter initialEntries={[url]}>
+          <CalendarScreen />
+          <Where />
+        </MemoryRouter>
+      </ToastProvider>
     </QueryClientProvider>,
   );
 }
@@ -458,5 +501,291 @@ describe('CalendarScreen: a series', () => {
 
     expect(within(dialog).queryByRole('group', { name: 'Что изменить' })).not.toBeInTheDocument();
     expect(within(dialog).getByLabelText('Повторять')).toBeInTheDocument();
+  });
+});
+
+describe('CalendarScreen: guests', () => {
+  async function openNew() {
+    renderScreen();
+    await user().click(await screen.findByRole('button', { name: 'Создать событие' }));
+    return screen.findByRole('dialog', { name: 'Новое событие' });
+  }
+
+  it('sends no mail for a new event without guests, and does not ask', async () => {
+    const dialog = await openNew();
+
+    await user().type(within(dialog).getByLabelText('Название'), 'Обед');
+    await user().click(within(dialog).getByRole('button', { name: 'Сохранить' }));
+
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
+    expect(
+      screen.queryByRole('dialog', { name: 'Отправить приглашения?' }),
+    ).not.toBeInTheDocument();
+    expect(calls.find((c) => c.method === 'POST')!.body).toMatchObject({
+      attendees: [],
+      notify: false,
+    });
+  });
+
+  it('asks whether to send the invitations, and sends them only when the answer is yes', async () => {
+    invites = { sent: 2, failed: 0 };
+    const dialog = await openNew();
+
+    await user().type(within(dialog).getByLabelText('Название'), 'Обед');
+    await user().type(
+      within(dialog).getByLabelText('Участники'),
+      'bob@example.org, Carol@example.org',
+    );
+    await user().click(within(dialog).getByRole('button', { name: 'Сохранить' }));
+    const question = await screen.findByRole('dialog', { name: 'Отправить приглашения?' });
+    expect(calls.some((c) => c.method === 'POST')).toBe(false);
+    await user().click(within(question).getByRole('button', { name: 'Отправить' }));
+
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
+    expect(calls.find((c) => c.method === 'POST')!.body).toMatchObject({
+      attendees: ['bob@example.org', 'Carol@example.org'],
+      notify: true,
+    });
+    expect(await screen.findByText('Приглашения отправлены: 2')).toBeInTheDocument();
+  });
+
+  it('saves the event without any mail when the answer is "do not send"', async () => {
+    const dialog = await openNew();
+
+    await user().type(within(dialog).getByLabelText('Название'), 'Обед');
+    await user().type(within(dialog).getByLabelText('Участники'), 'bob@example.org');
+    await user().click(within(dialog).getByRole('button', { name: 'Сохранить' }));
+    await user().click(
+      within(await screen.findByRole('dialog', { name: 'Отправить приглашения?' })).getByRole(
+        'button',
+        { name: 'Не отправлять' },
+      ),
+    );
+
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
+    expect(calls.find((c) => c.method === 'POST')!.body).toMatchObject({
+      attendees: ['bob@example.org'],
+      notify: false,
+    });
+  });
+
+  it('says in words that an address is not one, and does not save', async () => {
+    const dialog = await openNew();
+
+    await user().type(within(dialog).getByLabelText('Название'), 'Обед');
+    await user().type(within(dialog).getByLabelText('Участники'), 'bob');
+    await user().click(within(dialog).getByRole('button', { name: 'Сохранить' }));
+
+    expect(
+      within(dialog).getByText('Участники — это адреса почты через запятую, не больше 20.'),
+    ).toBeInTheDocument();
+    expect(calls.some((c) => c.method === 'POST')).toBe(false);
+  });
+
+  it('tells how many letters could not be sent, and keeps the event', async () => {
+    invites = { sent: 1, failed: 1 };
+    const dialog = await openNew();
+
+    await user().type(within(dialog).getByLabelText('Название'), 'Обед');
+    await user().type(within(dialog).getByLabelText('Участники'), 'bob@example.org, c@example.org');
+    await user().click(within(dialog).getByRole('button', { name: 'Сохранить' }));
+    await user().click(
+      within(await screen.findByRole('dialog', { name: 'Отправить приглашения?' })).getByRole(
+        'button',
+        { name: 'Отправить' },
+      ),
+    );
+
+    expect(
+      await screen.findByText('Отправлено писем: 1, не удалось отправить: 1. Событие сохранено.'),
+    ).toBeInTheDocument();
+  });
+
+  it('shows who was invited and what they answered, and puts the changed list in the change', async () => {
+    guests = [
+      { address: 'bob@example.org', name: 'Боб', response: 'accepted' },
+      { address: 'carol@example.org', name: '', response: 'none' },
+    ];
+    renderScreen();
+    await user().click(await screen.findByRole('button', { name: /^Планёрка/u }));
+    const dialog = await screen.findByRole('dialog', { name: 'Событие' });
+    const field = await within(dialog).findByLabelText('Участники');
+
+    const answers = within(dialog).getByRole('list', { name: 'Ответы участников' });
+    expect(within(answers).getByText('Боб: принял(а)')).toBeInTheDocument();
+    expect(within(answers).getByText('carol@example.org: пока не ответил(а)')).toBeInTheDocument();
+    await user().clear(field);
+    await user().type(field, 'carol@example.org');
+    await user().click(within(dialog).getByRole('button', { name: 'Сохранить' }));
+    await user().click(
+      within(await screen.findByRole('dialog', { name: 'Отправить приглашения?' })).getByRole(
+        'button',
+        { name: 'Отправить' },
+      ),
+    );
+
+    await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true));
+    expect(calls.find((c) => c.method === 'PUT')!.body).toMatchObject({
+      attendees: ['carol@example.org'],
+      notify: true,
+      eTag: '"1"',
+    });
+  });
+
+  it("leaves the guests of somebody else's meeting alone: they are shown, not edited", async () => {
+    guests = [{ address: 'bob@example.org', name: 'Боб', response: 'accepted' }];
+    canInvite = false;
+    renderScreen();
+    await user().click(await screen.findByRole('button', { name: /^Планёрка/u }));
+    const dialog = await screen.findByRole('dialog', { name: 'Событие' });
+    await within(dialog).findByDisplayValue('Планёрка');
+
+    expect(within(dialog).queryByLabelText('Участники')).not.toBeInTheDocument();
+    expect(within(dialog).getByText('Боб: принял(а)')).toBeInTheDocument();
+    await user().click(within(dialog).getByRole('button', { name: 'Сохранить' }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true));
+    expect(calls.find((c) => c.method === 'PUT')!.body).not.toHaveProperty('attendees');
+  });
+
+  it('asks whether to tell the guests before deleting, and says so in the request', async () => {
+    guests = [{ address: 'bob@example.org', name: '', response: 'none' }];
+    renderScreen();
+    await user().click(await screen.findByRole('button', { name: /^Планёрка/u }));
+    const dialog = await screen.findByRole('dialog', { name: 'Событие' });
+    await within(dialog).findByDisplayValue('Планёрка');
+
+    await user().click(within(dialog).getByRole('button', { name: 'Удалить' }));
+    const question = await screen.findByRole('dialog', { name: 'Сообщить участникам об отмене?' });
+    await user().click(within(question).getByRole('button', { name: 'Удалить и сообщить' }));
+
+    await waitFor(() => expect(calls.some((c) => c.method === 'DELETE')).toBe(true));
+    expect(calls.find((c) => c.method === 'DELETE')!.url).toBe(
+      '/api/v1/calendar/events/a.ics?etag=%221%22&notify=true',
+    );
+  });
+});
+
+describe('CalendarScreen: several calendars', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    calendars = [
+      { id: 'work', name: 'Работа', color: '' },
+      { id: 'home', name: 'Дом', color: '' },
+    ];
+  });
+
+  it('offers a switch for each calendar, and asks the server only for those that are on', async () => {
+    renderScreen();
+    const group = await screen.findByRole('group', { name: 'Календари' });
+    await screen.findByRole('button', { name: /^Планёрка/u });
+    const first = calls.find((c) => c.url.startsWith('/api/v1/calendar/events?'))!;
+    expect(new URL(first.url, 'http://x').searchParams.has('calendars')).toBe(false);
+
+    await user().click(within(group).getByRole('button', { name: 'Дом' }));
+
+    expect(within(group).getByRole('button', { name: 'Дом' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+    await waitFor(() => {
+      const last = calls.filter((c) => c.url.startsWith('/api/v1/calendar/events?')).at(-1)!;
+      expect(new URL(last.url, 'http://x').searchParams.get('calendars')).toBe('work');
+    });
+    expect(JSON.parse(localStorage.getItem('vinette.calendar.hidden')!)).toEqual(['home']);
+  });
+
+  it('shows no switches for one calendar', async () => {
+    calendars = [{ id: 'work', name: 'Работа', color: '' }];
+    renderScreen();
+    await screen.findByRole('button', { name: /^Планёрка/u });
+
+    expect(screen.queryByRole('group', { name: 'Календари' })).not.toBeInTheDocument();
+  });
+
+  it('says so when every calendar is off, and asks for nothing', async () => {
+    localStorage.setItem('vinette.calendar.hidden', JSON.stringify(['work', 'home']));
+    renderScreen();
+
+    expect(
+      await screen.findByText('Все календари выключены. Включите хотя бы один.'),
+    ).toBeInTheDocument();
+    await screen.findByRole('group', { name: 'Календари' });
+    expect(calls.some((c) => c.url.startsWith('/api/v1/calendar/events?'))).toBe(false);
+  });
+
+  it('lets a new event be put into the calendar the user chooses', async () => {
+    renderScreen();
+    await user().click(await screen.findByRole('button', { name: 'Создать событие' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Новое событие' });
+
+    await user().type(within(dialog).getByLabelText('Название'), 'Ужин');
+    await user().selectOptions(within(dialog).getByLabelText('Календарь'), 'home');
+    await user().click(within(dialog).getByRole('button', { name: 'Сохранить' }));
+
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
+    expect(calls.find((c) => c.method === 'POST')!.body).toMatchObject({ calendar: 'home' });
+  });
+
+  it('puts a new event into the first calendar when the user chooses nothing', async () => {
+    renderScreen();
+    await user().click(await screen.findByRole('button', { name: 'Создать событие' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Новое событие' });
+
+    await user().type(within(dialog).getByLabelText('Название'), 'Ужин');
+    await user().click(within(dialog).getByRole('button', { name: 'Сохранить' }));
+
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
+    expect(calls.find((c) => c.method === 'POST')!.body).not.toHaveProperty('calendar');
+  });
+});
+
+describe('CalendarScreen: the keyboard of the grid', () => {
+  const dayButton = (name: RegExp) => screen.getByRole('button', { name });
+
+  it('keeps one day of the month in the tab order and moves it with the arrows, Home and End', async () => {
+    renderScreen('/calendar?view=month&date=2026-12-16');
+    await screen.findByRole('button', { name: /^Планёрка/u });
+
+    const days = document.querySelectorAll<HTMLElement>('[data-day]');
+    expect([...days].filter((d) => d.tabIndex === 0)).toHaveLength(1);
+    expect(document.querySelector<HTMLElement>('[data-day="2026-12-16"]')!.tabIndex).toBe(0);
+
+    const u = user();
+    dayButton(/^Открыть неделю: .*16 декабря/u).focus();
+    await u.keyboard('{ArrowRight}');
+    expect(document.activeElement).toHaveAttribute('data-day', '2026-12-17');
+    await u.keyboard('{ArrowDown}');
+    expect(document.activeElement).toHaveAttribute('data-day', '2026-12-24');
+    await u.keyboard('{ArrowLeft}{ArrowUp}');
+    expect(document.activeElement).toHaveAttribute('data-day', '2026-12-16');
+    await u.keyboard('{Home}');
+    expect(document.activeElement).toHaveAttribute('data-day', '2026-12-14');
+    await u.keyboard('{End}');
+    expect(document.activeElement).toHaveAttribute('data-day', '2026-12-20');
+    expect(document.querySelector<HTMLElement>('[data-day="2026-12-20"]')!.tabIndex).toBe(0);
+    expect(document.querySelector<HTMLElement>('[data-day="2026-12-14"]')!.tabIndex).toBe(-1);
+  });
+
+  it('goes to another month with Page Down and keeps the focus on the same day there', async () => {
+    renderScreen('/calendar?view=month&date=2026-12-16');
+    await screen.findByRole('button', { name: /^Планёрка/u });
+
+    dayButton(/^Открыть неделю: .*16 декабря/u).focus();
+    await user().keyboard('{PageDown}');
+
+    await waitFor(() => expect(document.activeElement).toHaveAttribute('data-day', '2027-01-16'));
+    expect(screen.getByTestId('where')).toHaveTextContent('date=2027-01-16');
+  });
+
+  it('goes by weeks in the week view', async () => {
+    renderScreen('/calendar?date=2026-12-16');
+    await screen.findByRole('button', { name: /^Планёрка/u });
+
+    document.querySelector<HTMLElement>('[data-day="2026-12-16"]')!.focus();
+    const u = user();
+    await u.keyboard('{PageDown}');
+    await waitFor(() => expect(document.activeElement).toHaveAttribute('data-day', '2026-12-23'));
+    await u.keyboard('{ArrowLeft}');
+    expect(document.activeElement).toHaveAttribute('data-day', '2026-12-22');
   });
 });

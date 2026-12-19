@@ -1,5 +1,5 @@
 import type { CalendarEvent } from './api';
-import { bodyOf, emptyForm, formOf, problemOf } from './event-form';
+import { bodyOf, emptyForm, formOf, guestsAreValid, parseGuests, problemOf } from './event-form';
 
 const base: CalendarEvent = {
   id: 'a.ics',
@@ -15,6 +15,9 @@ const base: CalendarEvent = {
   organizer: null,
   attendees: 0,
   reminderCustom: false,
+  calendar: 'work',
+  guests: [],
+  canInvite: true,
 };
 
 describe('the form of an event', () => {
@@ -130,5 +133,82 @@ describe('one time of a series', () => {
     const all = bodyOf(form, null, { scope: 'all', occurrence: '2026-12-24T09:00:00Z' })!;
     expect(all).not.toHaveProperty('scope');
     expect(all).not.toHaveProperty('occurrence');
+  });
+});
+
+describe('the guests of an event', () => {
+  it('are the addresses of a text, each once, in the order they were written', () => {
+    expect(
+      parseGuests(' bob@example.org, Carol@Example.org;\nbob@example.org  CAROL@example.org '),
+    ).toEqual(['bob@example.org', 'Carol@Example.org']);
+    expect(parseGuests('')).toEqual([]);
+  });
+
+  it('must be plain addresses and not too many', () => {
+    expect(guestsAreValid('')).toBe(true);
+    expect(guestsAreValid('bob@example.org, carol@mail.example.org')).toBe(true);
+    expect(guestsAreValid('bob')).toBe(false);
+    expect(guestsAreValid('<bob@example.org>')).toBe(false);
+    expect(guestsAreValid('bob@example')).toBe(false);
+    const many = Array.from({ length: 21 }, (_, i) => `g${i}@example.org`).join(', ');
+    expect(guestsAreValid(many)).toBe(false);
+    expect(guestsAreValid(many.split(', ').slice(0, 20).join(', '))).toBe(true);
+  });
+
+  it('make the form invalid when they are not addresses', () => {
+    const form = { ...emptyForm(new Date(2026, 11, 24, 10, 0)), title: 'Встреча', guests: 'bob' };
+
+    expect(problemOf(form)).toBe('guests');
+    expect(problemOf({ ...form, guests: 'bob@example.org' })).toBeNull();
+  });
+
+  it('are sent only where they can be changed, with the answer to "tell them?"', () => {
+    const form = { ...formOf(base), guests: 'bob@example.org, carol@example.org' };
+
+    expect(bodyOf(form, null)).not.toHaveProperty('attendees');
+    expect(
+      bodyOf(form, '"1"', undefined, { send: true, notify: true, newEvent: false }),
+    ).toMatchObject({
+      attendees: ['bob@example.org', 'carol@example.org'],
+      notify: true,
+    });
+    expect(
+      bodyOf(form, null, undefined, { send: true, notify: false, newEvent: false }),
+    ).toMatchObject({ notify: false });
+  });
+
+  it('tell a new event which calendar it goes into', () => {
+    const form = {
+      ...emptyForm(new Date(2026, 11, 24, 10, 0)),
+      title: 'Встреча',
+      calendar: 'home',
+    };
+
+    expect(
+      bodyOf(form, null, undefined, { send: true, notify: false, newEvent: true }),
+    ).toMatchObject({ calendar: 'home' });
+    expect(
+      bodyOf(form, null, undefined, { send: true, notify: false, newEvent: false }),
+    ).not.toHaveProperty('calendar');
+    expect(
+      bodyOf({ ...form, calendar: '' }, null, undefined, {
+        send: true,
+        notify: false,
+        newEvent: true,
+      }),
+    ).not.toHaveProperty('calendar');
+  });
+
+  it('are listed in the form of an event that has them', () => {
+    const form = formOf({
+      ...base,
+      guests: [
+        { address: 'bob@example.org', name: 'Bob', response: 'accepted' },
+        { address: 'carol@example.org', name: '', response: 'none' },
+      ],
+    });
+
+    expect(form.guests).toBe('bob@example.org, carol@example.org');
+    expect(form.calendar).toBe('work');
   });
 });
