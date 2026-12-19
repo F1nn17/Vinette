@@ -1,4 +1,4 @@
-import { Lock, ShieldCheck, ShieldAlert } from 'lucide-react';
+import { Download, Lock, ShieldCheck, ShieldAlert } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -14,7 +14,8 @@ import {
   type SignatureOutcome,
 } from './crypto';
 import { unlockOwn, unlockedKeyOf, useKeyring } from './keyring';
-import { mimeText, textToHtml } from './mime-text';
+import { mimeContent, textToHtml, type DecryptedFile } from './mime-text';
+import { formatBytes } from '@/shared/lib/format-bytes';
 
 type Message = components['schemas']['MessageDetailDto'];
 type Payload = components['schemas']['PgpPayloadDto'];
@@ -32,6 +33,48 @@ function SignatureLine({ outcome, name }: { outcome: SignatureOutcome; name: str
       <Icon size={18} strokeWidth={1.8} aria-hidden className="mt-0.5 shrink-0" />
       <span>{t(`reader.pgp.${outcome}`, { name })}</span>
     </p>
+  );
+}
+
+/** Hands a decrypted file to the browser as a download. Always an anonymous download (never opened as a page, whatever the file says it is), with a name that was cleaned. */
+function saveFile(file: DecryptedFile) {
+  const url = URL.createObjectURL(
+    new Blob([file.bytes as BlobPart], { type: 'application/octet-stream' }),
+  );
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = file.fileName;
+  link.rel = 'noopener';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+/** The files that came out of an encrypted message (VIN-265): listed by name and size, saved on request. */
+function DecryptedFiles({ files }: { files: DecryptedFile[] }) {
+  const { t, i18n } = useTranslation();
+  return (
+    <div className="flex flex-col gap-1.5">
+      <p className="text-secondary font-semibold text-ink">{t('reader.pgp.files')}</p>
+      <ul className="flex flex-col gap-1">
+        {files.map((file, i) => (
+          <li key={`${i}-${file.fileName}`}>
+            <button
+              type="button"
+              onClick={() => saveFile(file)}
+              className="inline-flex min-h-10 max-w-full items-center gap-2 rounded-sm px-2 text-base text-accent hover:bg-surface max-md:min-h-11"
+            >
+              <Download size={18} strokeWidth={1.8} aria-hidden className="shrink-0" />
+              <span className="min-w-0 truncate underline">{file.fileName}</span>
+              <span className="shrink-0 text-meta text-muted">
+                {formatBytes(file.bytes.length, i18n.language)}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -55,6 +98,8 @@ export function PgpNotice({
   const [error, setError] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<SignatureOutcome | null>(null);
   const [opened, setOpened] = useState(false);
+  const [files, setFiles] = useState<DecryptedFile[]>([]);
+  const [wasMime, setWasMime] = useState(false);
   const sender = message.from?.address.toLowerCase() ?? '';
   const senderKeys = ring.keysFor(sender).map((k) => k.armored);
   const name = message.from?.name || sender;
@@ -71,7 +116,14 @@ export function PgpNotice({
       if (payload.kind === 'encrypted') {
         const key = unlockedKeyOf(ring.address) ?? (await unlockOwn(ring.address, passphrase));
         const result = await decryptMessage(payload.armored, key, senderKeys);
-        onOpened(textToHtml(payload.mime ? mimeText(result.text) : result.text));
+        if (payload.mime) {
+          const content = mimeContent(result.bytes ?? new TextEncoder().encode(result.text));
+          onOpened(textToHtml(content.text));
+          setFiles(content.files);
+        } else {
+          onOpened(textToHtml(result.text));
+        }
+        setWasMime(payload.mime);
         setOutcome(result.signature);
       } else if (payload.signedText !== null && payload.signedText !== undefined) {
         // PGP/MIME: the signed part is shown as the server already shows it; only the signature is judged.
@@ -107,7 +159,8 @@ export function PgpNotice({
           </p>
         )}
         <SignatureLine outcome={outcome} name={name} />
-        {kind === 'encrypted' && message.attachments.length > 0 && (
+        {files.length > 0 && <DecryptedFiles files={files} />}
+        {kind === 'encrypted' && !wasMime && message.attachments.length > 0 && (
           <p className="text-secondary text-muted">{t('reader.pgp.attachmentsNote')}</p>
         )}
       </section>

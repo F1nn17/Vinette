@@ -196,7 +196,10 @@
       "failed": "Le message n’a pas pu être chiffré ou signé.",
       "needPassphrase": "Saisissez le mot de passe de la clé pour envoyer.",
       "badPassphrase": "Le mot de passe ne convenait pas.",
-      "draftNote": "Tant que le chiffrement est activé, le brouillon n’est pas enregistré dans la boîte mail, afin que le texte n’y soit jamais lisible."
+      "draftNote": "Tant que le chiffrement est activé, le brouillon n’est pas enregistré dans la boîte mail, afin que le texte n’y soit jamais lisible.",
+      "inline": "Forme intégrée (pour les anciens programmes)",
+      "mimeNote": "L’objet et les adresses ne sont pas chiffrés. Le texte et les pièces jointes le sont ; un message signé est signé en entier, pièces jointes comprises.",
+      "reattach": "Les fichiers ajoutés avant l’ouverture de cette page ne peuvent pas être chiffrés ici : joignez-les de nouveau."
     }
   },
   "quickReply": {
@@ -848,7 +851,8 @@
       "bad": "La signature ne correspond pas : le message a peut-être été modifié, ou il ne vient pas de la personne indiquée.",
       "unknown": "Le message est signé, mais vous n’avez pas la clé publique de l’expéditeur : la signature ne peut donc pas être vérifiée.",
       "none": "Le message n’a pas de signature.",
-      "shownText": "Texte déchiffré"
+      "shownText": "Texte déchiffré",
+      "files": "Pièces jointes déchiffrées"
     },
     "smime": {
       "valid": "Signature vérifiée : signé par {{signer}}.",

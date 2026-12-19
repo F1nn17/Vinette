@@ -77,6 +77,54 @@ describe('PgpNotice', () => {
     expect(screen.queryByLabelText('Пароль к вашему ключу')).not.toBeInTheDocument();
   });
 
+  it('lists the files of a PGP/MIME message and saves one as an anonymous download', async () => {
+    const entity = [
+      'Content-Type: multipart/mixed; boundary="B"',
+      '',
+      '--B',
+      'Content-Type: text/plain',
+      '',
+      'Hello <i>there</i>',
+      '--B',
+      'Content-Type: text/html',
+      'Content-Disposition: attachment; filename="page.html"',
+      'Content-Transfer-Encoding: base64',
+      '',
+      'PHNjcmlwdD4x',
+      '--B--',
+    ].join('\r\n');
+    apiGet.mockResolvedValue({ kind: 'encrypted', armored: 'ARMOR', signedText: null, mime: true });
+    decryptMessage.mockResolvedValue({
+      text: entity,
+      bytes: new TextEncoder().encode(entity),
+      signature: 'none',
+    });
+    const created: Blob[] = [];
+    vi.stubGlobal('URL', {
+      ...URL,
+      createObjectURL: (b: Blob) => (created.push(b), 'blob:x'),
+      revokeObjectURL: vi.fn(),
+    });
+    const clicked: { download: string; href: string }[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      clicked.push({ download: this.download, href: this.href });
+    });
+    const opened = show(message());
+    await userEvent.type(screen.getByLabelText('Пароль к вашему ключу'), 'secret phrase');
+    await userEvent.click(screen.getByRole('button', { name: 'Расшифровать' }));
+
+    await waitFor(() => expect(opened).toHaveBeenCalledWith('Hello &lt;i&gt;there&lt;/i&gt;'));
+    expect(await screen.findByText('Расшифрованные вложения')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /page\.html/ }));
+
+    expect(clicked).toEqual([{ download: 'page.html', href: 'blob:x' }]);
+    expect(created[0]!.type).toBe('application/octet-stream'); // never opened as a page, whatever it says it is
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
   it('says so when the passphrase does not fit', async () => {
     unlockOwn.mockRejectedValueOnce(new PgpError('badPassphrase'));
     const opened = show(message());

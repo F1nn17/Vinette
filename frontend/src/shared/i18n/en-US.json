@@ -196,7 +196,10 @@
       "failed": "The message could not be encrypted or signed.",
       "needPassphrase": "Enter the key password to send.",
       "badPassphrase": "The password did not fit.",
-      "draftNote": "While encryption is on, the draft is not saved in the mailbox, so that the text never lies there readable."
+      "draftNote": "While encryption is on, the draft is not saved in the mailbox, so that the text never lies there readable.",
+      "inline": "Inline form (for old programs)",
+      "mimeNote": "The subject and addresses are not encrypted. The text and the attachments are; a signed message is signed as a whole, attachments included.",
+      "reattach": "Files added before this page was opened cannot be encrypted here: attach them again."
     }
   },
   "quickReply": {
@@ -837,7 +840,8 @@
       "bad": "The signature does not fit: the message may have been changed, or it is not from who it says.",
       "unknown": "The message is signed, but you have no public key of the sender, so the signature cannot be checked.",
       "none": "The message has no signature.",
-      "shownText": "Decrypted text"
+      "shownText": "Decrypted text",
+      "files": "Decrypted attachments"
     },
     "smime": {
       "valid": "Signature checked: signed by {{signer}}.",
