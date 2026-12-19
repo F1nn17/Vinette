@@ -74,4 +74,32 @@ public sealed class PgpPayloadReaderTests
     {
         Assert.Null(await Reader.FindAsync([], TestContext.Current.CancellationToken));
     }
+
+    [Theory]
+    [InlineData("application/pkcs7-mime; smime-type=enveloped-data; name=\"smime.p7m\"")]
+    [InlineData("application/x-pkcs7-mime; smime-type=enveloped-data")]
+    [InlineData("application/pkcs7-mime; name=\"smime.p7m\"")]
+    public async Task An_smime_enveloped_message_hands_over_its_der_as_base64(string contentType)
+    {
+        var der = new byte[] { 0x30, 0x82, 0x01, 0x00, 1, 2, 3, 4, 5, 6, 7, 8 };
+        var eml = Eml("Content-Type: " + contentType + "\r\nContent-Transfer-Encoding: base64", Convert.ToBase64String(der));
+
+        var found = await Reader.FindAsync(eml, TestContext.Current.CancellationToken);
+
+        Assert.Equal("smime-encrypted", found?.Kind);
+        Assert.Equal(der, Convert.FromBase64String(found!.Armored));
+        Assert.True(found.Mime);
+    }
+
+    [Theory]
+    [InlineData("application/pkcs7-mime; smime-type=signed-data; name=\"smime.p7m\"")]
+    [InlineData("application/pkcs7-mime; smime-type=certs-only; name=\"smime.p7c\"")]
+    [InlineData("application/pkcs7-mime; smime-type=compressed-data")]
+    [InlineData("application/pkcs7-mime")] // no type and no .p7m name: not known to be encrypted
+    public async Task Other_smime_parts_are_not_handed_over(string contentType)
+    {
+        var eml = Eml("Content-Type: " + contentType + "\r\nContent-Transfer-Encoding: base64", "MAMCAQE=");
+
+        Assert.Null(await Reader.FindAsync(eml, TestContext.Current.CancellationToken));
+    }
 }

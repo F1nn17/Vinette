@@ -109,7 +109,7 @@ public sealed partial class MimeMessageComposer(TimeProvider? timeProvider = nul
     /// <summary>
     /// The body a browser built for an encrypted or signed message (RFC 3156). It is taken as it is, after checking that it is what it says it is: seven-bit text with
     /// CRLF line ends, only a Content-Type among its headers (anything else would become a header of the mail), a <c>multipart/encrypted</c> with a
-    /// <c>application/pgp-encrypted</c> part and the encrypted data, or a <c>multipart/signed</c> with the signed part and an <c>application/pgp-signature</c>.
+    /// <c>application/pgp-encrypted</c> part and the encrypted data, or a <c>multipart/signed</c> with the signed part and an <c>application/pgp-signature</c> (or, for S/MIME, an <c>application/pkcs7-signature</c>).
     /// Throws <see cref="ArgumentException"/> for anything else.
     /// </summary>
     private static Multipart PgpBody(OutgoingMessage message)
@@ -152,8 +152,9 @@ public sealed partial class MimeMessageComposer(TimeProvider? timeProvider = nul
                 && multipart[0].ContentType.IsMimeType("application", "pgp-encrypted")
                 && multipart[1].ContentType.IsMimeType("application", "octet-stream")
             : multipart.ContentType.IsMimeType("multipart", "signed")
-                && string.Equals(protocol, "application/pgp-signature", StringComparison.OrdinalIgnoreCase)
-                && multipart[1].ContentType.IsMimeType("application", "pgp-signature");
+                && ((string.Equals(protocol, "application/pgp-signature", StringComparison.OrdinalIgnoreCase)
+                        && multipart[1].ContentType.IsMimeType("application", "pgp-signature"))
+                    || (IsSmimeProtocol(protocol) && IsSmimeSignature(multipart[1])));
         if (!valid)
         {
             throw new ArgumentException("The encrypted or signed body is not a PGP/MIME entity.", nameof(message));
@@ -161,6 +162,14 @@ public sealed partial class MimeMessageComposer(TimeProvider? timeProvider = nul
 
         return multipart;
     }
+
+    // S/MIME (VIN-270): a message signed in the browser is the same two-part form with a detached CMS signature (RFC 8551 section 3.5).
+    private static bool IsSmimeProtocol(string? protocol) =>
+        string.Equals(protocol, "application/pkcs7-signature", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(protocol, "application/x-pkcs7-signature", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsSmimeSignature(MimeEntity part) =>
+        part.ContentType.IsMimeType("application", "pkcs7-signature") || part.ContentType.IsMimeType("application", "x-pkcs7-signature");
 
     public ComposedMessage ComposeReceipt(ReceiptRequest request)
     {

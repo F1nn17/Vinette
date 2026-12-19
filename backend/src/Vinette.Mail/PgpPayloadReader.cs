@@ -29,6 +29,12 @@ public sealed class PgpPayloadReader : IPgpPayloadReader
             return null;
         }
 
+        // S/MIME (VIN-270): an enveloped message is one application/pkcs7-mime part; the browser opens it with the certificate key of the user (the server holds none).
+        if (message.Body is MimePart envelope && IsEnvelope(envelope) && Bytes(envelope) is { } der)
+        {
+            return Within(new PgpPayload("smime-encrypted", Convert.ToBase64String(der), null, true));
+        }
+
         if (message.Body is Multipart multipart && multipart.Count == 2)
         {
             var protocol = multipart.ContentType.Parameters["protocol"];
@@ -57,6 +63,32 @@ public sealed class PgpPayloadReader : IPgpPayloadReader
         }
 
         return Slice(body, BeginSigned, EndSignature) is { } signed ? Within(new PgpPayload("signed", signed, null, false)) : null;
+    }
+
+    /// <summary>An S/MIME message that is encrypted: <c>application/pkcs7-mime</c> (or the old <c>x-pkcs7-mime</c>) with <c>smime-type=enveloped-data</c>, or no type at all and a <c>.p7m</c> name.</summary>
+    private static bool IsEnvelope(MimePart part)
+    {
+        if (!part.ContentType.IsMimeType("application", "pkcs7-mime") && !part.ContentType.IsMimeType("application", "x-pkcs7-mime"))
+        {
+            return false;
+        }
+
+        var kind = part.ContentType.Parameters["smime-type"];
+        return kind is null
+            ? (part.ContentType.Name ?? part.ContentDisposition?.FileName ?? string.Empty).EndsWith(".p7m", StringComparison.OrdinalIgnoreCase)
+            : string.Equals(kind, "enveloped-data", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static byte[]? Bytes(MimePart part)
+    {
+        if (part.Content is null)
+        {
+            return null;
+        }
+
+        using var memory = new MemoryStream();
+        part.Content.DecodeTo(memory);
+        return memory.Length is > 0 and <= MaxChars / 2 ? memory.ToArray() : null;
     }
 
     private static PgpPayload? Within(PgpPayload payload) => payload.Armored.Length + (payload.SignedText?.Length ?? 0) <= MaxChars ? payload : null;

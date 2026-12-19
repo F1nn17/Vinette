@@ -34,6 +34,9 @@ import { useDocumentTitle } from '@/shared/lib/document-title';
 const PgpNotice = lazy(() =>
   import('@/features/pgp/PgpNotice').then((m) => ({ default: m.PgpNotice })),
 );
+const SmimeEnvelopeNotice = lazy(() =>
+  import('@/features/smime/SmimeEnvelopeNotice').then((m) => ({ default: m.SmimeEnvelopeNotice })),
+);
 const SmimeNotice = lazy(() =>
   import('@/features/pgp/PgpNotice').then((m) => ({ default: m.SmimeNotice })),
 );
@@ -446,7 +449,16 @@ export function ReadingPane({
           <AttachmentList messageId={message.id} attachments={message.attachments} />
         </div>
         <div className="flex min-h-60 min-w-0 flex-1 flex-col gap-2">
-          {message.pgp && (
+          {message.pgp === 'smime-encrypted' && (
+            <Suspense fallback={null}>
+              <SmimeEnvelopeNotice
+                key={message.id}
+                message={message}
+                onOpened={(html) => setPgpOpened(html === null ? null : { id: message.id, html })}
+              />
+            </Suspense>
+          )}
+          {message.pgp && message.pgp !== 'smime-encrypted' && (
             <Suspense fallback={null}>
               <PgpNotice
                 key={message.id}

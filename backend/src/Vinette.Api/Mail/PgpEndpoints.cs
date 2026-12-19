@@ -5,7 +5,7 @@ using Vinette.Core.Mail;
 namespace Vinette.Api.Mail;
 
 /// <summary>The OpenPGP part of a message, as the browser opens it.</summary>
-/// <param name="Kind"><c>encrypted</c> or <c>signed</c>.</param>
+/// <param name="Kind"><c>encrypted</c> or <c>signed</c> (OpenPGP), or <c>smime-encrypted</c> (an S/MIME envelope, the DER in base64).</param>
 /// <param name="Armored">The armored encrypted message, cleartext-signed message, or detached signature (see <paramref name="SignedText"/>).</param>
 /// <param name="SignedText">For a detached signature, the text that was signed; absent otherwise.</param>
 /// <param name="Mime">The content is a MIME entity (PGP/MIME) and not plain text.</param>

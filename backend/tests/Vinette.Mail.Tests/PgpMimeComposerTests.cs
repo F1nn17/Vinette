@@ -27,6 +27,28 @@ public sealed class PgpMimeComposerTests
         + "--vinette-sig\r\nContent-Type: application/pgp-signature; name=\"signature.asc\"\r\n\r\n-----BEGIN PGP SIGNATURE-----\r\n\r\nabcd\r\n-----END PGP SIGNATURE-----\r\n"
         + "--vinette-sig--\r\n";
 
+    private const string SmimeSigned =
+        "Content-Type: multipart/signed; protocol=\"application/pkcs7-signature\"; micalg=sha-256; boundary=\"vinette-sm\"\r\n\r\n"
+        + "--vinette-sm\r\n" + SignedPart + "\r\n"
+        + "--vinette-sm\r\nContent-Type: application/pkcs7-signature; name=\"smime.p7s\"\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename=\"smime.p7s\"\r\n\r\nMIIBAAYJKoZIhvcNAQcC\r\n"
+        + "--vinette-sm--\r\n";
+
+    [Fact]
+    public void An_smime_signed_body_goes_out_as_it_is_too()
+    {
+        var wire = Wire(Composer.Compose(Message(SmimeSigned)));
+
+        Assert.Contains("\r\n" + SignedPart + "\r\n--vinette-sm\r\n", wire, StringComparison.Ordinal);
+        Assert.Contains("protocol=\"application/pkcs7-signature\"", wire, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_smime_signature_must_be_a_pkcs7_signature_and_the_protocol_must_say_so()
+    {
+        _ = Assert.Throws<ArgumentException>(() => Composer.Compose(Message(SmimeSigned.Replace("Content-Type: application/pkcs7-signature", "Content-Type: text/plain", StringComparison.Ordinal))));
+        _ = Assert.Throws<ArgumentException>(() => Composer.Compose(Message(SmimeSigned.Replace("protocol=\"application/pkcs7-signature\"", "protocol=\"text/plain\"", StringComparison.Ordinal))));
+    }
+
     private static OutgoingMessage Message(string? pgp, string? text = null, IReadOnlyList<OutgoingAttachment>? files = null) =>
         new(new MailAddressInfo("Me", "me@vinette.test"), [new MailAddressInfo("Anna", "anna@example.org")], [], [], "Hello", text, null, files ?? [], PgpMime: pgp);
 

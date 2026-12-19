@@ -199,7 +199,12 @@
       "draftNote": "Mientras el cifrado esté activado, el borrador no se guarda en el buzón, para que el texto nunca quede allí legible.",
       "inline": "Forma integrada (para programas antiguos)",
       "mimeNote": "El asunto y las direcciones no se cifran. El texto y los adjuntos sí; un mensaje firmado se firma entero, adjuntos incluidos.",
-      "reattach": "Los archivos añadidos antes de abrir esta página no se pueden cifrar aquí: adjúntelos de nuevo."
+      "reattach": "Los archivos añadidos antes de abrir esta página no se pueden cifrar aquí: adjúntelos de nuevo.",
+      "signSmime": "Firmar con el certificado",
+      "signSmimeNote": "El destinatario verá que el mensaje es suyo y no ha cambiado. El texto sigue siendo legible.",
+      "smimeWrongAddress": "La dirección del remitente no coincide con la del certificado, o el certificado ha caducado. Elija otra dirección o renueve el certificado.",
+      "smimeFailed": "No se pudo firmar el mensaje. No se envió.",
+      "smimePassword": "Contraseña del certificado"
     }
   },
   "quickReply": {
@@ -522,6 +527,36 @@
         "save": "Guardar",
         "remove": "Desactivar",
         "disabled": "El aviso se desactivó porque la dirección no respondió varias veces seguidas. Guarde la dirección de nuevo para activarlo."
+      }
+    },
+    "smime": {
+      "title": "Certificado para el correo",
+      "hint": "Su certificado (archivo .p12 o .pfx) abre los mensajes cifrados y firma los suyos. Se queda solo en este navegador y no se envía a ninguna parte; la contraseña del archivo no se guarda en ningún sitio.",
+      "loading": "Cargando el certificado…",
+      "none": "Todavía no tiene un certificado para el correo.",
+      "add": "Añadir un certificado",
+      "addTitle": "Añadir un certificado",
+      "file": "Archivo del certificado (.p12 o .pfx)",
+      "password": "Contraseña del archivo",
+      "save": "Añadir",
+      "yourCert": "Su certificado",
+      "owner": "Titular: {{name}}",
+      "until": "Válido hasta el {{date}}.",
+      "expired": "Este certificado ha caducado.",
+      "locked": "Bloqueado. Introduzca la contraseña cuando necesite abrir o firmar un mensaje.",
+      "unlocked": "Desbloqueado hasta que cierre la pestaña.",
+      "lock": "Bloquear el certificado",
+      "remove": "Eliminar el certificado",
+      "removeTitle": "¿Eliminar el certificado?",
+      "removeText": "Desaparecerá de este navegador y los mensajes cifrados dejarán de abrirse aquí. Su archivo original sigue con usted.",
+      "removeConfirm": "Eliminar",
+      "errors": {
+        "badFile": "No se pudo leer el archivo. Hace falta un archivo .p12 o .pfx.",
+        "badPassword": "La contraseña no es correcta.",
+        "legacy": "Este archivo está protegido de forma antigua, que no abrimos. Exporte el certificado de nuevo con cifrado moderno (AES).",
+        "notRsa": "Solo funcionan certificados con clave RSA.",
+        "noCertificate": "El archivo no contiene un certificado con clave privada.",
+        "generic": "No se pudo añadir el certificado."
       }
     }
   },
@@ -867,6 +902,16 @@
       "untrusted": "El mensaje está firmado, pero no se confía en quien firma: la identidad la emitió alguien en quien tu administrador no confía, o ha caducado.",
       "invalid": "La firma no coincide: puede que el mensaje se haya modificado después de firmarlo.",
       "unnamed": "desconocido"
+    },
+    "smimeOpen": {
+      "title": "Mensaje cifrado",
+      "shownText": "Se muestra el texto descifrado.",
+      "noCert": "Para abrir este mensaje, añada su certificado en los ajustes.",
+      "password": "Contraseña del certificado",
+      "unlock": "Abrir el mensaje",
+      "notForYou": "Este mensaje no se cifró para su certificado.",
+      "cannotDecrypt": "No se pudo descifrar este mensaje: su tipo de cifrado no es compatible.",
+      "badPassword": "La contraseña no es correcta."
     }
   },
   "labels": {
