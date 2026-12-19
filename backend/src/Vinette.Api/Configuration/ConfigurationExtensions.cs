@@ -39,6 +39,7 @@ public static class ConfigurationExtensions
         AddValidated<PasswordChangeOptions>(services, configuration, PasswordChangeOptions.SectionName);
         AddValidated<IdentityOptions>(services, configuration, IdentityOptions.SectionName);
         AddValidated<ContactsOptions>(services, configuration, ContactsOptions.SectionName);
+        AddValidated<CalendarOptions>(services, configuration, CalendarOptions.SectionName);
         AddValidated<FiltersOptions>(services, configuration, FiltersOptions.SectionName);
         AddValidated<TwoFactorOptions>(services, configuration, TwoFactorOptions.SectionName);
         _ = services.AddMemoryCache();
@@ -46,6 +47,9 @@ public static class ConfigurationExtensions
         // A CardDAV server may close a quiet connection after a few seconds (Radicale: 30 s of silence), and a request sent on a connection that was closed meanwhile
         // fails; a change cannot be repeated blindly. So a quiet connection is dropped here sooner than any server drops it.
         _ = services.AddHttpClient(Vinette.Api.Contacts.CardDavContactBook.ClientName)
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false, PooledConnectionIdleTimeout = TimeSpan.FromSeconds(10) });
+        services.AddSingleton<Vinette.Core.Calendar.ICalendarBook, Vinette.Api.Calendar.CalDavCalendarBook>();
+        _ = services.AddHttpClient(Vinette.Api.Calendar.CalDavCalendarBook.ClientName)
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false, PooledConnectionIdleTimeout = TimeSpan.FromSeconds(10) });
         services.AddSingleton<Vinette.Api.Auth.IPasswordChanger, Vinette.Api.Auth.HttpPasswordChanger>();
         _ = services.AddHttpClient(Vinette.Api.Auth.HttpPasswordChanger.ClientName)

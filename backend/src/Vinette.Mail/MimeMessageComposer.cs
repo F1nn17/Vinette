@@ -158,6 +158,28 @@ public sealed partial class MimeMessageComposer(TimeProvider? timeProvider = nul
         return new ComposedMessage(stream.ToArray(), new OutgoingEnvelope(from.Address, [to.Address]), id);
     }
 
+    public ComposedMessage ComposeInvitationReply(InvitationReply reply)
+    {
+        ArgumentNullException.ThrowIfNull(reply);
+        var from = Address(reply.From);
+        var to = Address(reply.To);
+        var mime = new MimeMessage();
+        mime.From.Add(from);
+        mime.To.Add(to);
+        mime.Subject = OneLine(reply.Subject);
+        mime.Date = time.GetUtcNow();
+        var id = MimeUtils.GenerateMessageId(from.Domain);
+        mime.MessageId = id;
+        var calendar = new TextPart("calendar") { Text = reply.Calendar };
+        calendar.ContentType.Parameters.Add("method", "REPLY");
+        mime.Body = new MultipartAlternative { new TextPart("plain") { Text = reply.Text }, calendar };
+        mime.Prepare(EncodingConstraint.SevenBit);
+
+        using var stream = new MemoryStream();
+        mime.WriteTo(Wire, stream);
+        return new ComposedMessage(stream.ToArray(), new OutgoingEnvelope(from.Address, [to.Address]), id);
+    }
+
     public ReadOnlyMemory<byte> AddHiddenRecipients(ReadOnlyMemory<byte> raw, IReadOnlyList<MailAddressInfo> hidden)
     {
         ArgumentNullException.ThrowIfNull(hidden);

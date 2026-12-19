@@ -1,0 +1,17 @@
+From: Anna <anna@example.org>
+To: Alice <alice@vinette.test>
+Date: Sat, 17 Oct 2026 09:00:00 +0200
+Message-ID: <inv3@example.org>
+MIME-Version: 1.0
+Subject: Invitation: Coffee
+Content-Type: text/calendar; charset=utf-8; method=REQUEST
+
+BEGIN:VCALENDAR
+VERSION:2.0
+METHOD:REQUEST
+BEGIN:VEVENT
+UID:coffee-1
+SUMMARY:Coffee
+DTSTART:20261022T080000Z
+END:VEVENT
+END:VCALENDAR

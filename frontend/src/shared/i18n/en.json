@@ -474,7 +474,10 @@
     "two_factor_conflict": "Connect an app or a passkey first.",
     "unsubscribe_failed": "The mailing list did not accept the request. Try again later or unsubscribe on the sender's site.",
     "archive_too_large": "The attachments are too large, or too many, to put in one archive. Download the files one by one.",
-    "too_many_snoozed": "Too many messages are postponed. Wait until some of them come back and try again."
+    "too_many_snoozed": "Too many messages are postponed. Wait until some of them come back and try again.",
+    "calendar_unavailable": "The calendar is not available right now. Try again later.",
+    "calendar_event_changed": "The event was changed somewhere else. Open it again and repeat your change.",
+    "calendar_disabled": "The calendar is not set up here."
   },
   "folders": {
     "inbox": "Inbox",
@@ -486,7 +489,8 @@
     "scheduled": "Scheduled",
     "flagged": "Flagged",
     "contacts": "Contacts",
-    "filters": "Filters"
+    "filters": "Filters",
+    "calendar": "Calendar"
   },
   "sidebar": {
     "compose": "Compose",
@@ -630,7 +634,57 @@
     "senderBlock": "Always send this sender to spam",
     "senderAllow": "Never send this sender to spam",
     "senderBlocked": "Done: mail from this sender will go to Spam. The rule is in Filters.",
-    "senderAllowed": "Done: mail from this sender will arrive in the inbox. The rule is in Filters."
+    "senderAllowed": "Done: mail from this sender will arrive in the inbox. The rule is in Filters.",
+    "invitation": {
+      "request": "Meeting invitation",
+      "changed": "The meeting was changed",
+      "cancel": "Meeting canceled",
+      "publish": "Event",
+      "reply": "Reply to an invitation",
+      "noTitle": "No title",
+      "organizer": "Organizer: {{name}}",
+      "attendees_one": "{{count}} person invited",
+      "attendees_other": "{{count}} people invited",
+      "organizerDiffers": "The organizer is {{address}}, but this message did not come from that address. Your answer goes to the organizer.",
+      "cannotAnswer": "This invitation cannot be answered from here: it names no organizer, or the sender did not pass the checks.",
+      "accept": "Accept",
+      "maybe": "Maybe",
+      "decline": "Decline",
+      "you": {
+        "accepted": "You accepted the invitation",
+        "tentative": "You answered “maybe”",
+        "declined": "You declined the invitation"
+      },
+      "replied": {
+        "none": "{{name}} has not answered yet",
+        "accepted": "{{name}} accepts the invitation",
+        "tentative": "{{name}} answers “maybe”",
+        "declined": "{{name}} declines the invitation"
+      },
+      "repeat": {
+        "daily": "Repeats every day",
+        "weekly": "Repeats every week",
+        "monthly": "Repeats every month",
+        "yearly": "Repeats every year",
+        "custom": "Repeats on its own schedule"
+      },
+      "remove": "Remove from calendar",
+      "removed": "The meeting was removed from the calendar",
+      "add": "Add to calendar",
+      "added": "Added to the calendar",
+      "toast": {
+        "accepted": "Answer sent, the meeting is in your calendar",
+        "tentative": "Answer sent, the meeting is in your calendar",
+        "declined": "Answer sent, the meeting was removed from your calendar",
+        "acceptedPlain": "Answer sent",
+        "tentativePlain": "Answer sent",
+        "declinedPlain": "Answer sent",
+        "add": "Added to the calendar",
+        "remove": "The meeting was removed from the calendar",
+        "calendarFailed": "Answer sent, but the calendar did not take it. Try again later.",
+        "noCopy": "Answer sent, but a copy could not be kept in “Sent”."
+      }
+    }
   },
   "labels": {
     "menu": "Labels",
@@ -968,5 +1022,68 @@
     "nameNeeded": "Every template needs a name.",
     "save": "Save",
     "saved": "Templates saved."
+  },
+  "calendar": {
+    "title": "Calendar",
+    "navLabel": "Calendar",
+    "list": "Events",
+    "today": "Today",
+    "previousWeek": "Previous week",
+    "nextWeek": "Next week",
+    "previousMonth": "Previous month",
+    "nextMonth": "Next month",
+    "views": "Calendar view",
+    "viewWeek": "Week",
+    "viewMonth": "Month",
+    "create": "New event",
+    "allDay": "All day",
+    "empty": "No events in this period.",
+    "loading": "Loading the calendar…",
+    "unavailable": "The calendar is not available right now. Try again later.",
+    "retry": "Try again",
+    "disabled": "The calendar is not set up here.",
+    "truncated": "Not all events are shown. Choose a shorter period.",
+    "more": "{{count}} more",
+    "openWeek": "Open the week: {{date}}",
+    "day": "Events, {{date}}",
+    "today_heading": "Today, {{date}}",
+    "noTitle": "No title",
+    "repeating": "Repeats",
+    "tentative": "Tentative",
+    "eventAt": "{{title}}, {{time}}",
+    "eventAtPlace": "{{title}}, {{time}}, {{place}}",
+    "eventAllDay": "{{title}}, all day",
+    "createAt": "New event: {{date}}, {{time}}",
+    "event": {
+      "newTitle": "New event",
+      "editTitle": "Event",
+      "loading": "Loading the event…",
+      "title": "Title",
+      "allDay": "All day",
+      "startDate": "Start, date",
+      "startTime": "Start, time",
+      "endDate": "End, date",
+      "endTime": "End, time",
+      "location": "Place",
+      "description": "Description",
+      "repeat": "Repeat",
+      "repeatNone": "Does not repeat",
+      "repeatDaily": "Every day",
+      "repeatWeekly": "Every week",
+      "repeatMonthly": "Every month",
+      "repeatYearly": "Every year",
+      "repeatCustom": "Repeat is set elsewhere (leave as is)",
+      "seriesNote": "Changes and deletion apply to the whole series.",
+      "organizer": "Organizer: {{name}}",
+      "save": "Save",
+      "delete": "Delete",
+      "confirmTitle": "Delete the event?",
+      "confirmText": "“{{title}}” will be removed from the calendar. This cannot be undone.",
+      "confirmAction": "Delete event",
+      "problemTitle": "Enter a title.",
+      "problemStart": "Check the start date and time.",
+      "problemEnd": "Check the end date and time.",
+      "problemOrder": "An event cannot end before it starts."
+    }
   }
 }

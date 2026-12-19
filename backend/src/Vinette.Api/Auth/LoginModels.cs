@@ -35,8 +35,9 @@ public sealed record LogoutResponse(string ProviderLogoutUrl);
 /// <param name="CanChangePassword">Whether this installation lets the user change the password here (<c>PasswordChange:Enabled</c>, password sign-in).</param>
 /// <param name="CanUseFilters">Whether the filters (rules, automatic answer, forwarding) are set up and can be used in this sign-in mode (<c>Filters:Enabled</c>, password sign-in): the client shows them only then.</param>
 /// <param name="CanUseTwoFactor">Whether the second factor (authenticator app, passkeys) can be turned on in this installation and sign-in mode (<c>TwoFactor:Enabled</c>, password sign-in): the settings show it only then.</param>
+/// <param name="CanUseCalendar">Whether the calendar is set up and can be used in this sign-in mode (<c>Calendar:Enabled</c>, password sign-in): the client shows "Calendar" and the buttons that put an invitation into it only then.</param>
 /// <param name="CanUseContacts">Whether the address book is set up and can be used in this sign-in mode (<c>Contacts:Enabled</c>, password sign-in): the client shows "Contacts" only then.</param>
-public sealed record MeResponse(string Address, bool CanChangePassword = false, bool CanUseContacts = false, bool CanUseFilters = false, bool CanUseTwoFactor = false);
+public sealed record MeResponse(string Address, bool CanChangePassword = false, bool CanUseContacts = false, bool CanUseFilters = false, bool CanUseTwoFactor = false, bool CanUseCalendar = false);
 
 /// <summary>Body of <c>POST /api/v1/auth/password</c>.</summary>
 public sealed record ChangePasswordBody

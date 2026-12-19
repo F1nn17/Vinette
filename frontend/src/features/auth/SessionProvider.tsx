@@ -50,6 +50,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         address: mailbox,
         canChangePassword: false,
         canUseContacts: false,
+        canUseCalendar: false,
         canUseFilters: false,
         canUseTwoFactor: false,
       });

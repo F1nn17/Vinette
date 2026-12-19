@@ -1,0 +1,20 @@
+From: Bob <bob@vinette.test>
+To: Alice <alice@vinette.test>
+Date: Sun, 18 Oct 2026 09:00:00 +0200
+Message-ID: <rep1@vinette.test>
+MIME-Version: 1.0
+Subject: Accepted: Planning
+Content-Type: text/calendar; charset=utf-8; method=REPLY
+
+BEGIN:VCALENDAR
+VERSION:2.0
+METHOD:REPLY
+BEGIN:VEVENT
+UID:planning-weekly-1
+SEQUENCE:0
+SUMMARY:Planning
+DTSTART:20261020T080000Z
+ORGANIZER:mailto:alice@vinette.test
+ATTENDEE;CN=Bob;PARTSTAT=ACCEPTED:mailto:bob@vinette.test
+END:VEVENT
+END:VCALENDAR

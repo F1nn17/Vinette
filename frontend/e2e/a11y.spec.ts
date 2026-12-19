@@ -148,6 +148,20 @@ test.describe('accessibility: writing, scheduled mail and settings', () => {
     await expectAccessible(page, 'the contacts');
   });
 
+  test('the calendar', async ({ page }) => {
+    await page.goto('/calendar');
+    await expect(page.getByRole('heading', { level: 1, name: 'Календарь' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Создать событие' })).toBeVisible();
+    await expectAccessible(page, 'the calendar');
+  });
+
+  test('the form of a new event', async ({ page }) => {
+    await page.goto('/calendar');
+    await page.getByRole('button', { name: 'Создать событие' }).click();
+    await expect(page.getByLabel('Название', { exact: true })).toBeVisible();
+    await expectAccessible(page, 'the form of a new event');
+  });
+
   test('the form of a new contact', async ({ page }) => {
     await page.goto('/contacts');
     await page.getByRole('button', { name: 'Новый контакт' }).click();

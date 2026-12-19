@@ -44,6 +44,7 @@ public sealed record AttachmentDto(string PartId, string FileName, string Conten
 /// <param name="Sender">What our mail server's checks say about the sender.</param>
 /// <param name="Attachments">The attached files.</param>
 /// <param name="Unsubscribe">How the reader can leave the mailing list the message came from, if it says so (<c>POST /messages/{id}/unsubscribe</c>); absent for other mail.</param>
+/// <param name="Invitation">The meeting the message speaks of (an <c>iCalendar</c> part), if it holds one (<c>POST /messages/{id}/invitation</c> answers it); absent for other mail.</param>
 /// <param name="ReceiptRequested">The sender asks for a read receipt and the reader has not answered yet: the reader is asked (<c>POST /messages/{id}/receipt</c>); nothing is sent unless the reader says so.</param>
 public sealed record MessageDetailDto(
     string Id,
@@ -70,7 +71,8 @@ public sealed record MessageDetailDto(
     SenderDto Sender,
     IReadOnlyList<AttachmentDto> Attachments,
     bool ReceiptRequested,
-    UnsubscribeDto? Unsubscribe = null);
+    UnsubscribeDto? Unsubscribe = null,
+    Vinette.Api.Calendar.InvitationDto? Invitation = null);
 
 /// <summary>The outcome of the sender check.</summary>
 /// <param name="Verdict"><c>verified</c>: the domain in the From line passed our server's checks; <c>suspicious</c>: the checks failed (show a warning); <c>unknown</c>: nothing reliable to say (show nothing).</param>
@@ -212,6 +214,7 @@ public static partial class MessageEndpoints
         SenderVerifier senderVerifier,
         IExternalImageFetcher imageFetcher,
         IUnsubscribePoster unsubscribePoster,
+        Vinette.Core.Calendar.ICalendarBook calendar,
         IUserSettingsStore settingsStore,
         ClaimsPrincipal user,
         IOptions<ExternalImagesOptions> imageOptions,
@@ -219,14 +222,21 @@ public static partial class MessageEndpoints
         [FromQuery] bool full = false,
         [FromQuery] bool images = false)
     {
+        var credentials = http.GetMailCredentials(sessions);
         var source = await gateway.ExecuteAsync(
-            http.GetMailCredentials(sessions),
+            credentials,
             (session, token) => session.GetMessageAsync(id, token),
             cancellationToken);
 
         using var stream = new MemoryStream(source.Content, writable: false);
         var parsed = await parser.ParseAsync(stream, cancellationToken);
         var sender = senderVerifier.Check(parsed.AuthenticationResults, parsed.From?.Address);
+        var invitation = Vinette.Api.Calendar.InvitationEndpoints.Offer(
+            await Vinette.Api.Calendar.InvitationEndpoints.FindAsync(parsed, source.Content, parser, cancellationToken),
+            parsed,
+            credentials.Address,
+            sender,
+            calendar.Enabled && credentials.Kind == MailAuthKind.Password);
 
         // A sender the reader trusts has the pictures loaded without asking, but only when the checks of the mail server
         // confirm that the mail really comes from them: the From line alone is easy to forge.
@@ -261,7 +271,8 @@ public static partial class MessageEndpoints
             ToDto(sender),
             [.. parsed.Attachments.Select(a => new AttachmentDto(a.PartId, a.FileName, a.ContentType, a.Size, a.IsMessage))],
             ReceiptEndpoints.Requester(parsed, source) is not null,
-            UnsubscribeEndpoints.Offer(parsed.Unsubscribe, unsubscribePoster.Enabled)));
+            UnsubscribeEndpoints.Offer(parsed.Unsubscribe, unsubscribePoster.Enabled),
+            invitation));
     }
 
     private static SenderDto ToDto(SenderCheck check) => new(

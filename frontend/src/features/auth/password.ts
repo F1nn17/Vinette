@@ -25,6 +25,17 @@ export function useCanUseContacts(): boolean {
   return data?.canUseContacts === true;
 }
 
+/** Whether the calendar is set up and usable here (`canUseCalendar` of `GET /api/v1/me`): "Calendar" is shown only then. */
+export function useCanUseCalendar(): boolean {
+  const { data } = useQuery<Me | null>({
+    queryKey: ME_KEY,
+    queryFn: ({ signal }) => fetchMe(signal),
+    retry: false,
+    staleTime: 5 * 60_000,
+  });
+  return data?.canUseCalendar === true;
+}
+
 /** Whether filters, automatic answer and forwarding are set up and usable here (`canUseFilters` of `GET /api/v1/me`): "Filters" is shown only then. */
 export function useCanUseFilters(): boolean {
   const { data } = useQuery<Me | null>({

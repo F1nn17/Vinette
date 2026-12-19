@@ -30,6 +30,11 @@ export const appRoutes: RouteObject[] = [
           // The messages put off with "Send later": the queue of the application, not a folder of the mailbox.
           { path: '/mail/@scheduled/:id?', element: <ScheduledPage /> },
           { path: '/contacts', element: <ContactsPage /> },
+          // The calendar is large and not needed at the start: it is loaded when the screen is first opened.
+          {
+            path: '/calendar',
+            lazy: async () => ({ Component: (await import('./routes/CalendarPage')).CalendarPage }),
+          },
           { path: '/filters', element: <FiltersPage /> },
           { path: '/settings', element: <SettingsPage /> },
           // The editor is heavy and only the compose screen needs it: it is loaded when the screen is first opened.

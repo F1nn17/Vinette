@@ -48,6 +48,14 @@ public sealed record ReceiptRequest(MailAddressInfo From, MailAddressInfo To, st
 /// <param name="To">The address, subject and text the list asks for.</param>
 public sealed record UnsubscribeRequest(MailAddressInfo From, UnsubscribeMail To);
 
+/// <summary>The answer to an invitation to a meeting (iTIP REPLY, RFC 5546), to be sent to the organizer.</summary>
+/// <param name="From">The one who was invited and answers.</param>
+/// <param name="To">The organizer.</param>
+/// <param name="Subject">The subject ("Accepted: Kick-off").</param>
+/// <param name="Text">A line of plain text for people whose mail program does not read invitations.</param>
+/// <param name="Calendar">The iCalendar text of the answer (<c>METHOD:REPLY</c>).</param>
+public sealed record InvitationReply(MailAddressInfo From, MailAddressInfo To, string Subject, string Text, string Calendar);
+
 /// <summary>A message built into a mail, ready to be sent or kept as a draft.</summary>
 /// <param name="Raw">The whole mail as it goes on the wire (RFC 5322, seven-bit safe).</param>
 /// <param name="Envelope">Who it is sent from and to, hidden recipients included.</param>
@@ -99,6 +107,12 @@ public interface IMessageComposer
     /// <see cref="ArgumentException"/> if an address is not an address.
     /// </summary>
     ComposedMessage ComposeUnsubscribe(UnsubscribeRequest request);
+
+    /// <summary>
+    /// Builds the answer to an invitation: the text and the calendar part (<c>text/calendar; method=REPLY</c>) as alternatives. Throws <see cref="ArgumentException"/>
+    /// if an address is not an address.
+    /// </summary>
+    ComposedMessage ComposeInvitationReply(InvitationReply reply);
 
     /// <summary>
     /// The mail with its hidden recipients written into it as a <c>Bcc</c> header, so that it can be kept as a draft (the sent form has no

@@ -1,0 +1,32 @@
+From: Olga Boss <olga@example.org>
+To: Alice <alice@vinette.test>
+Date: Tue, 13 Oct 2026 09:00:00 +0200
+Message-ID: <inv1u@example.org>
+MIME-Version: 1.0
+Subject: Updated invitation: Planning
+Content-Type: multipart/mixed; boundary="mix"
+
+--mix
+Content-Type: text/plain; charset=utf-8
+
+The time of Planning has changed.
+
+--mix
+Content-Type: text/calendar; charset=utf-8; method=REQUEST; name="invite.ics"
+Content-Disposition: attachment; filename="invite.ics"
+
+BEGIN:VCALENDAR
+VERSION:2.0
+METHOD:REQUEST
+BEGIN:VEVENT
+UID:planning-weekly-1
+SEQUENCE:2
+SUMMARY:Planning
+DTSTART:20261020T120000Z
+DTEND:20261020T130000Z
+ORGANIZER;CN=Olga Boss:mailto:olga@example.org
+ATTENDEE;PARTSTAT=ACCEPTED:mailto:alice@vinette.test
+END:VEVENT
+END:VCALENDAR
+
+--mix--

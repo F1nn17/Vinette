@@ -1,0 +1,95 @@
+import type { CalendarEvent } from './api';
+import { bodyOf, emptyForm, formOf, problemOf } from './event-form';
+
+const base: CalendarEvent = {
+  id: 'a.ics',
+  eTag: '"1"',
+  title: 'Планёрка',
+  description: '',
+  location: '',
+  start: '2026-12-24T09:00:00Z',
+  end: '2026-12-24T10:00:00Z',
+  allDay: false,
+  timeZone: null,
+  repeat: 'none',
+  organizer: null,
+  attendees: 0,
+};
+
+describe('the form of an event', () => {
+  it('a new event starts at the time given and lasts an hour', () => {
+    const form = emptyForm(new Date(2026, 11, 24, 10, 0));
+
+    expect(form).toMatchObject({
+      startDate: '2026-12-24',
+      startTime: '10:00',
+      endDate: '2026-12-24',
+      endTime: '11:00',
+      repeat: 'none',
+    });
+  });
+
+  it('shows the last day of an all-day event, not the exclusive end of the server', () => {
+    const form = formOf({ ...base, allDay: true, start: '2026-12-24', end: '2026-12-26' });
+
+    expect(form).toMatchObject({ allDay: true, startDate: '2026-12-24', endDate: '2026-12-25' });
+  });
+
+  it('a rule that is not edited here is shown as a choice of its own', () => {
+    expect(formOf({ ...base, repeat: 'custom' }).repeat).toBe('custom');
+    expect(formOf({ ...base, repeat: 'weekly' }).repeat).toBe('weekly');
+  });
+});
+
+describe('what is wrong with the form', () => {
+  const ok = formOf(base);
+
+  it('a title is needed', () => {
+    expect(problemOf({ ...ok, title: '  ' })).toBe('title');
+    expect(problemOf(ok)).toBeNull();
+  });
+
+  it('the end cannot be before the start, with or without times', () => {
+    expect(problemOf({ ...ok, endDate: '2000-01-01' })).toBe('order');
+    expect(problemOf({ ...ok, allDay: true, startDate: '2026-12-25', endDate: '2026-12-24' })).toBe(
+      'order',
+    );
+    expect(
+      problemOf({ ...ok, allDay: true, startDate: '2026-12-25', endDate: '2026-12-25' }),
+    ).toBeNull();
+  });
+
+  it('a date or a time that is not one is named', () => {
+    expect(problemOf({ ...ok, startDate: '' })).toBe('start');
+    expect(problemOf({ ...ok, endTime: '' })).toBe('end');
+  });
+});
+
+describe('what is sent', () => {
+  it('an all-day event goes as dates with the end the day after the last one', () => {
+    const form = { ...formOf(base), allDay: true, startDate: '2026-12-24', endDate: '2026-12-25' };
+
+    expect(bodyOf(form, null)).toMatchObject({
+      allDay: true,
+      start: '2026-12-24',
+      end: '2026-12-26',
+    });
+  });
+
+  it('a timed event goes as moments with an offset', () => {
+    const body = bodyOf({ ...emptyForm(new Date(2026, 11, 24, 10, 0)), title: 'Обед' }, '"7"')!;
+
+    expect(body.start).toMatch(/Z$/);
+    expect(new Date(body.end!).getTime() - new Date(body.start!).getTime()).toBe(3_600_000);
+    expect(body.eTag).toBe('"7"');
+    expect(body.timeZone).toBeTruthy();
+  });
+
+  it('the title is trimmed, a form with a problem sends nothing, and a new event has no version', () => {
+    const form = { ...emptyForm(new Date(2026, 11, 24, 10, 0)), title: '  Обед ' };
+
+    expect(bodyOf(form, null)).toMatchObject({ title: 'Обед' });
+    expect(bodyOf(form, null)).not.toHaveProperty('eTag');
+    expect(bodyOf({ ...form, title: '' }, null)).toBeNull();
+  });
+});

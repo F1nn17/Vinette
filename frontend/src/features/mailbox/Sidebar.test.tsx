@@ -37,7 +37,12 @@ const FOLDERS = [
 const GB = 1024 ** 3;
 
 function mockApi(
-  options: { folders?: () => Response; storage?: unknown; contacts?: boolean } = {},
+  options: {
+    folders?: () => Response;
+    storage?: unknown;
+    contacts?: boolean;
+    calendar?: boolean;
+  } = {},
 ) {
   vi.stubGlobal(
     'fetch',
@@ -51,6 +56,7 @@ function mockApi(
             address: 'alice@vinette.test',
             canChangePassword: false,
             canUseContacts: options.contacts === true,
+            canUseCalendar: options.calendar === true,
           }),
         );
       if (url === '/api/v1/labels') return Promise.resolve(json({ labels: [] }));
@@ -123,6 +129,24 @@ describe('Sidebar: contacts', () => {
     renderSidebar();
     await within(nav()).findByRole('link', { name: /Входящие/u });
     expect(within(nav()).queryByRole('link', { name: 'Контакты' })).not.toBeInTheDocument();
+  });
+});
+
+describe('Sidebar: calendar', () => {
+  it('has a "Calendar" row only where the calendar is set up', async () => {
+    mockApi({ calendar: true });
+    renderSidebar();
+    expect(await within(nav()).findByRole('link', { name: 'Календарь' })).toHaveAttribute(
+      'href',
+      '/calendar',
+    );
+  });
+
+  it('has none where it is not', async () => {
+    mockApi();
+    renderSidebar();
+    await within(nav()).findByRole('link', { name: /Входящие/u });
+    expect(within(nav()).queryByRole('link', { name: 'Календарь' })).not.toBeInTheDocument();
   });
 });
 

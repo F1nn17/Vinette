@@ -10,7 +10,7 @@
 #   bob@vinette.test   / bob-pass
 # Host ports match GreenMail's (compose.dev.yaml) so appsettings.Development.json works with either:
 #   IMAP 3143, IMAPS 3993, SMTP 3025, submission 3587, SMTPS 3465. Do not run both at once.
-# Also Radicale (CardDAV, the address book) on 5232; no login is checked, any name is a user.
+# Also Radicale (CardDAV for the address book, CalDAV for the calendar) on 5232; no login is checked, any name is a user.
 services:
   # One-shot: creates a self-signed dev certificate (valid for mail.vinette.test and localhost) once.
   certs:

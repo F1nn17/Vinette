@@ -22,8 +22,8 @@ public static partial class AuthEndpoints
 
     public static IEndpointRouteBuilder MapAuth(this IEndpointRouteBuilder api)
     {
-        api.MapGet("/me", (ClaimsPrincipal user, IPasswordChanger passwords, IOptions<AuthOptions> authOptions, Vinette.Core.Contacts.IContactBook contacts, Vinette.Core.Filters.IMailFilters filters, TwoFactorService twoFactor) =>
-                new MeResponse(user.Identity!.Name!, passwords.Enabled && authOptions.Value.Mode == AuthMode.Password, contacts.Enabled && authOptions.Value.Mode == AuthMode.Password, filters.Enabled && authOptions.Value.Mode == AuthMode.Password, twoFactor.Enabled && authOptions.Value.Mode == AuthMode.Password))
+        api.MapGet("/me", (ClaimsPrincipal user, IPasswordChanger passwords, IOptions<AuthOptions> authOptions, Vinette.Core.Contacts.IContactBook contacts, Vinette.Core.Calendar.ICalendarBook calendar, Vinette.Core.Filters.IMailFilters filters, TwoFactorService twoFactor) =>
+                new MeResponse(user.Identity!.Name!, passwords.Enabled && authOptions.Value.Mode == AuthMode.Password, contacts.Enabled && authOptions.Value.Mode == AuthMode.Password, filters.Enabled && authOptions.Value.Mode == AuthMode.Password, twoFactor.Enabled && authOptions.Value.Mode == AuthMode.Password, calendar.Enabled && authOptions.Value.Mode == AuthMode.Password))
             .WithName("GetMe")
             .WithTags("Auth")
             .Produces<MeResponse>()
