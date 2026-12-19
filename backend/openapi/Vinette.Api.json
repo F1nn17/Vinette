@@ -6913,7 +6913,10 @@
           "canContainMessages",
           "total",
           "unread",
-          "subscribed"
+          "subscribed",
+          "scope",
+          "rights",
+          "canWrite"
         ],
         "type": "object",
         "properties": {
@@ -6952,6 +6955,18 @@
             "format": "int32"
           },
           "subscribed": {
+            "type": "boolean"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "rights": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "canWrite": {
             "type": "boolean"
           }
         }
