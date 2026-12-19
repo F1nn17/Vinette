@@ -354,6 +354,24 @@ public sealed class ExtraAccountsApiTests : IDisposable
     }
 
     [Fact]
+    public async Task A_Link_That_Cannot_Carry_The_Header_Names_The_Account_In_The_Query_For_Reads_Only()
+    {
+        var user = await SignInAsync(factory);
+        var handle = await ConnectAsync(user);
+
+        var (read, body, _) = await CallAsync(user, HttpMethod.Get, "/api/v1/folders?account=" + handle);
+        var (unknown, _, _) = await CallAsync(user, HttpMethod.Get, "/api/v1/folders?account=made-up");
+        var (changed, _, _) = await CallAsync(user, HttpMethod.Patch, "/api/v1/settings?account=" + handle, new { density = "compact" });
+
+        Assert.Equal(HttpStatusCode.OK, read);
+        Assert.Contains("me@work.example|work", body.GetRawText(), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.Conflict, unknown);
+        // A change is never routed by the query: it reached the main mailbox, not the account.
+        Assert.Equal(HttpStatusCode.OK, changed);
+        Assert.NotEqual("compact", (await CallAsync(user, HttpMethod.Get, "/api/v1/settings", account: handle)).Body.GetProperty("density").GetString());
+    }
+
+    [Fact]
     public async Task What_Is_Kept_For_One_Account_Is_Not_Seen_From_Another_Or_From_The_Main_Mailbox()
     {
         var user = await SignInAsync(factory);

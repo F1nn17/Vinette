@@ -17,6 +17,9 @@ public sealed record ActiveAccount(SessionAccount Account, MailRoute Route)
     /// <summary>The header with which the browser says which of the connected mailboxes a request is for; absent means the mailbox the user signed in with.</summary>
     public const string HeaderName = "X-Vinette-Account";
 
+    /// <summary>The same for what a link opens and a header cannot be set on (a download of an attachment): the query parameter <c>account</c>, for GET only.</summary>
+    public const string QueryName = "account";
+
     /// <summary>The account of the request, or null for the mailbox the user signed in with.</summary>
     public static ActiveAccount? Of(HttpContext context) =>
         context.Items.TryGetValue(ItemKey, out var value) ? value as ActiveAccount : null;
@@ -44,6 +47,8 @@ public sealed class ActiveAccountMiddleware(RequestDelegate next)
     public async Task InvokeAsync(HttpContext context, AccountServerCatalog catalog, IProblemDetailsService problems)
     {
         var header = context.Request.Headers[ActiveAccount.HeaderName].ToString();
+        if (header.Length == 0 && HttpMethods.IsGet(context.Request.Method))
+            header = context.Request.Query[ActiveAccount.QueryName].ToString();
         if (header.Length > 0 && context.GetSession() is { } session && !IsPrimaryOnly(context.Request.Path))
         {
             var account = session.Accounts?.FirstOrDefault(a => string.Equals(a.Handle, header, StringComparison.Ordinal));
