@@ -101,6 +101,15 @@ body {
   outline-offset: 2px;
 }
 
+/* No scrollbars on screen (owner's wish, VIN-249): everything still scrolls by wheel, touch and keyboard, and the regions that scroll stay focusable. */
+* {
+  scrollbar-width: none;
+}
+
+*::-webkit-scrollbar {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

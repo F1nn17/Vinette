@@ -203,7 +203,6 @@
     "title": "Quick reply",
     "placeholder": "Reply to {{name}}",
     "openEditor": "Open in editor",
-    "goesTo": "Your answer goes to: {{address}}",
     "goesElsewhere": "Your answer goes to {{address}}, which is not the sender’s address. Check before you send.",
     "noRecipient": "Could not tell who to reply to. Open the message in the editor and add a recipient."
   },
@@ -561,7 +560,9 @@
     "labels": "Labels",
     "noLabels": "No labels yet.",
     "storage": "{{used}} of {{limit}} used",
-    "storageBar": "Mailbox storage used"
+    "storageBar": "Mailbox storage used",
+    "collapse": "Collapse the panel",
+    "expand": "Expand the panel"
   },
   "selection": {
     "select": "Select the message \"{{subject}}\"",

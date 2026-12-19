@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/shared/lib';
 import { ShellContext, type ShellState } from './shell-context';
+import { setNavCollapsed, useNavCollapsed } from './nav-collapsed';
 import { useLayout } from './use-layout';
 
 export interface AppShellProps {
@@ -23,6 +24,8 @@ export function AppShell({ nav, list, reader, messageOpen }: AppShellProps) {
   const { t } = useTranslation();
   const layout = useLayout();
   const [navOpen, setNavOpen] = useState(false);
+  const collapsed = useNavCollapsed();
+  const rail = layout === 'tablet' || (layout === 'desktop' && collapsed);
 
   const drawer = layout === 'mobile';
   const drawerOpen = drawer && navOpen;
@@ -43,11 +46,14 @@ export function AppShell({ nav, list, reader, messageOpen }: AppShellProps) {
   const state = useMemo<ShellState>(
     () => ({
       layout,
+      rail,
+      collapsed,
+      toggleCollapsed: () => setNavCollapsed(!collapsed),
       navOpen: drawerOpen,
       openNav: () => setNavOpen(true),
       closeNav: () => setNavOpen(false),
     }),
-    [layout, drawerOpen],
+    [layout, rail, collapsed, drawerOpen],
   );
 
   // On a phone opening a message and going back are screen changes: the focus goes where the reader's eyes are, to the
@@ -80,7 +86,15 @@ export function AppShell({ nav, list, reader, messageOpen }: AppShellProps) {
         className={cn(
           'grid h-dvh overflow-hidden bg-bg',
           layout === 'desktop' &&
-            (hasList ? 'grid-cols-[248px_408px_minmax(0,1fr)]' : 'grid-cols-[248px_minmax(0,1fr)]'),
+            'transition-[grid-template-columns] duration-200 motion-reduce:transition-none',
+          layout === 'desktop' &&
+            (hasList
+              ? rail
+                ? 'grid-cols-[64px_408px_minmax(0,1fr)]'
+                : 'grid-cols-[248px_408px_minmax(0,1fr)]'
+              : rail
+                ? 'grid-cols-[64px_minmax(0,1fr)]'
+                : 'grid-cols-[248px_minmax(0,1fr)]'),
           layout === 'tablet' &&
             (hasList
               ? 'grid-cols-[64px_minmax(280px,408px)_minmax(0,1fr)]'

@@ -157,6 +157,14 @@ test.describe('accessibility: writing, scheduled mail and settings', () => {
     await expectAccessible(page, 'the contacts');
   });
 
+  test('the folded panel', async ({ page }) => {
+    await page.goto('/mail/inbox');
+    await page.getByRole('button', { name: 'Свернуть панель' }).click();
+    await expect(page.getByRole('button', { name: 'Развернуть панель' })).toBeVisible();
+    await expectAccessible(page, 'the folded panel');
+    await page.getByRole('button', { name: 'Развернуть панель' }).click();
+  });
+
   test('the calendar', async ({ page }) => {
     await page.goto('/calendar');
     await expect(page.getByRole('heading', { level: 1, name: 'Календарь' })).toBeVisible();

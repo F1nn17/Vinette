@@ -144,9 +144,11 @@ interface ItemProps {
   colors: Record<string, string>;
   active: boolean;
   onNavigate: () => void;
+  /** The panel is a rail of icons: only a coloured dot with the name as its accessible name. */
+  rail?: boolean;
 }
 
-function LabelItem({ label, colors, active, onNavigate }: ItemProps) {
+function LabelItem({ label, colors, active, onNavigate, rail = false }: ItemProps) {
   const { t } = useTranslation();
   const toast = useToast();
   const navigate = useNavigate();
@@ -156,6 +158,24 @@ function LabelItem({ label, colors, active, onNavigate }: ItemProps) {
   const color = labelColor(label.name, colors);
   const failed = (error: unknown) =>
     toast.show({ tone: 'error', message: describeApiError(error, t) });
+
+  if (rail) {
+    return (
+      <Link
+        to={labelPath(label.name)}
+        onClick={onNavigate}
+        aria-current={active ? 'page' : undefined}
+        aria-label={label.name}
+        title={label.name}
+        className={cn(
+          'flex h-9 w-full items-center justify-center rounded-sm transition-colors',
+          active ? 'bg-accent-soft' : 'hover:bg-surface',
+        )}
+      >
+        <LabelDot color={color} />
+      </Link>
+    );
+  }
 
   if (mode === 'rename') {
     return (
@@ -252,6 +272,8 @@ export interface SidebarLabelsProps {
   activeLabel?: string;
   /** Called when a label is chosen (the drawer of a phone closes). */
   onNavigate: () => void;
+  /** The panel is a rail of icons: the labels are coloured dots. */
+  rail?: boolean;
 }
 
 /**
@@ -259,7 +281,7 @@ export interface SidebarLabelsProps {
  * for the name of a new label, and a row per label that opens the list of its messages; the "..." of a row opens its colour,
  * renaming and deleting.
  */
-export function SidebarLabels({ activeLabel, onNavigate }: SidebarLabelsProps) {
+export function SidebarLabels({ activeLabel, onNavigate, rail = false }: SidebarLabelsProps) {
   const { t } = useTranslation();
   const toast = useToast();
   const labels = useLabels();
@@ -268,6 +290,23 @@ export function SidebarLabels({ activeLabel, onNavigate }: SidebarLabelsProps) {
   const heading = useId();
   const colors = colorsOf(labels.data);
   const wanted = activeLabel?.toLowerCase();
+
+  if (rail) {
+    return (
+      <section aria-label={t('sidebar.labels')} className="flex w-full flex-col gap-0.5">
+        {labels.data?.map((label) => (
+          <LabelItem
+            key={label.name}
+            label={label}
+            colors={colors}
+            active={wanted === label.name.toLowerCase()}
+            onNavigate={onNavigate}
+            rail
+          />
+        ))}
+      </section>
+    );
+  }
 
   return (
     <section aria-labelledby={heading} className="flex flex-col gap-0.5 px-1.5">
