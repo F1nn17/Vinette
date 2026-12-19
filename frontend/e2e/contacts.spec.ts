@@ -34,7 +34,7 @@ test.use({ actionTimeout: 15_000 });
  * Radicale answers in HTTP/1.0 and closes every connection, but the backend's HTTP client sometimes reuses one for the next request, and a change sent
  * on it right after a read (the card is read, then written) is lost: "the response ended prematurely", the server never saw it. About one scenario in ten
  * failed on it on a developer machine. The user repeats the change here, as the message advises; it is repeated only when the server has not taken the
- * first one, so no contact is made twice. (The backend side is VIN-262.)
+ * first one, so no contact is made twice. (The backend side is VIN-266.)
  */
 async function save(page: Page, saved: Locator): Promise<void> {
   const unavailable = page.getByText('Адресная книга сейчас недоступна');
