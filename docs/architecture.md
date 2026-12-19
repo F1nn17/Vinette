@@ -315,6 +315,10 @@ IMAP: основной путь — `MOVE` (RFC 6851); если сервера �
 
 Календарь — CalDAV-клиент ([ADR-0026](adr/0026-calendar-caldav.md)): события лежат на сервере администратора (`Calendar:Url`), Vinette их не хранит. Слои: `Vinette.Core.Calendar` (`ICalCodec` — свой разбор и запись iCalendar, раскрытие повторов; `ICalendarBook`), `Vinette.Api/Dav/DavClient` (WebDAV по HTTP и XML без DTD; логин и пароль ящика, только тот же узел, без редиректов), `Vinette.Api/Calendar/CalDavCalendarBook` (поиск календаря, диапазон, создание, замена, удаление; ETag + `If-Match`), `CalendarEndpoints` (`/api/v1/calendar/events`). Приглашение в письме находит `InvitationEndpoints` (часть `text/calendar` до 256 КБ); ответ `METHOD:REPLY` собирает `IMessageComposer.ComposeInvitationReply` и отправляет только организатору через общий лимит отправки.
 
+## Общие ящики и несколько аккаунтов (VIN-228, VIN-229)
+
+[ADR-0027](adr/0027-shared-mailboxes-and-accounts.md). Общие папки читает `ImapMailSession.GetFoldersAsync` по пространствам имён `OtherNamespaces` и `SharedNamespaces` (только при `SharedMailboxes:Enabled`), права берёт IMAP `MYRIGHTS` (`MailFolderInfo.Scope`, `Rights`, `CanWrite`); остальные места, которые перебирают папки (поиск, разговоры, «отложить»), смотрят только на свои. Отправка от имени — `SenderIdentity.DelegatedAddress` по `Identities:Delegations`, запись аудита с `onBehalfOf`. Список серверов для второго ящика — `AccountsOptions` и `AccountServerCatalog` (хост берётся только оттуда); хранение пароля и соединения аккаунтов — VIN-247.
+
 ## Недоверенный контент
 
 - HTML письма санитайзится на сервере (HtmlSanitizer) и показывается во фронтенде только в `iframe` с атрибутом `sandbox`.
