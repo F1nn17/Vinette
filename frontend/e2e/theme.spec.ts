@@ -40,7 +40,8 @@ test.describe('theme: the choice', () => {
     await page.goto('/mail/inbox');
     await dark(page);
     await page.getByRole('checkbox').first().waitFor();
-    await page.locator('a[href^="/mail/inbox/"]').first().click();
+    // A mail written for a white page: the one that is mostly a picture or has a dark design stays as written (VIN-253), so the first mail of the list will not do.
+    await page.locator('a[href^="/mail/inbox/"]', { hasText: 'HTML only' }).first().click();
     const frame = page.locator('iframe');
     await expect(frame).toBeVisible();
     await expect(frame).toHaveCSS('filter', /invert/);
