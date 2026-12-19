@@ -17,8 +17,12 @@ describe('languageFor', () => {
     expect(languageFor(null, 'en-GB')).toBe('en');
     expect(languageFor('', 'EN-us')).toBe('en');
     expect(languageFor(undefined, 'ru')).toBe('ru');
-    expect(languageFor(null, 'de-DE')).toBe('ru');
-    expect(languageFor('fr', 'ru')).toBe('ru');
+    expect(languageFor(null, 'it-IT')).toBe('ru');
+    expect(languageFor('it', 'ru')).toBe('ru');
+    expect(languageFor(null, 'de-AT')).toBe('de');
+    expect(languageFor(null, 'fr_CA')).toBe('fr');
+    expect(languageFor(null, 'es-419')).toBe('es');
+    expect(languageFor(null, 'hy-AM')).toBe('hy');
     expect(languageFor(null, '')).toBe('ru');
   });
 });
@@ -38,10 +42,10 @@ describe('the remembered language', () => {
   });
 
   it('ignores a language the application does not have', () => {
-    localStorage.setItem('vinette.language', 'fr');
+    localStorage.setItem('vinette.language', 'it');
 
     expect(rememberedLanguage()).toBeNull();
-    rememberLanguage('fr');
+    rememberLanguage('it');
     expect(localStorage.getItem('vinette.language')).toBeNull();
   });
 

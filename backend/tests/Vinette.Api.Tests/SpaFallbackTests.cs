@@ -14,6 +14,7 @@ public sealed class SpaFallbackTests : IDisposable
     public SpaFallbackTests()
     {
         Directory.CreateDirectory(webRoot);
+        File.WriteAllText(Path.Combine(webRoot, "sw.js"), "self.addEventListener('fetch', () => {});");
         File.WriteAllText(Path.Combine(webRoot, "index.html"), "<!doctype html><html><head><title>x</title><!--vinette-head--></head><body><div id=\"root\"></div></body></html>");
         factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b => b.UseSetting(WebHostDefaults.WebRootKey, webRoot));
     }
@@ -53,6 +54,18 @@ public sealed class SpaFallbackTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("text/html", response.Content.Headers.ContentType?.MediaType);
         Assert.Contains("id=\"vinette-config\"", await response.Content.ReadAsStringAsync(Token), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_Service_Worker_Is_Served_As_A_Script_That_The_Browser_Asks_For_Again_Every_Time()
+    {
+        var response = await factory.CreateClient().GetAsync("/sw.js", Token);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("text/javascript", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("no-cache", response.Headers.CacheControl?.ToString());
+        Assert.Equal("/", Assert.Single(response.Headers.GetValues("Service-Worker-Allowed")));
+        Assert.Contains("worker-src 'self'", Assert.Single(response.Headers.GetValues("Content-Security-Policy")), StringComparison.Ordinal);
     }
 
     [Theory]

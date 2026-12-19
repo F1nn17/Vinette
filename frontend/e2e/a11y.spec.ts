@@ -340,13 +340,14 @@ test.describe('accessibility: the title of the tab names the screen', () => {
     await expect(page).toHaveTitle('Вход — Vinette');
 
     await signIn(page, accounts.bob);
-    await expect(page).toHaveTitle('Входящие — Vinette');
+    // the number of unread messages of the inbox may stand in front of the title of a mailbox screen: "(3) Входящие — Vinette"
+    await expect(page).toHaveTitle(/^(\(\d+\+?\) )?Входящие — Vinette$/);
 
     await openMessage(page, 'Unicode attachment names');
-    await expect(page).toHaveTitle('Unicode attachment names — Vinette');
+    await expect(page).toHaveTitle(/^(\(\d+\+?\) )?Unicode attachment names — Vinette$/);
 
     await page.goto('/settings');
-    await expect(page).toHaveTitle('Настройки — Vinette');
+    await expect(page).toHaveTitle(/^(\(\d+\+?\) )?Настройки — Vinette$/);
 
     await page.goto('/compose');
     await expect(page).toHaveTitle(/ — Vinette$/);

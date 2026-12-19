@@ -29,6 +29,7 @@ import { SidebarLabels } from '@/features/labels';
 import { SidebarSavedSearches } from '@/features/search';
 import { useCanUseCalendar, useCanUseContacts, useCanUseFilters } from '@/features/auth';
 import { summaryOf, useScheduled } from '@/features/scheduled/api';
+import { useUnreadInTitle } from '@/shared/lib/document-title';
 import { useFolders, useQuota, type Folder } from './api';
 import { folderLabel, folderSlug } from './folder-label';
 import { useShell } from './shell-context';
@@ -162,6 +163,7 @@ export function Sidebar({
   const { search } = useLocation();
   const { layout, rail, collapsed, toggleCollapsed, closeNav } = useShell();
   const folders = useFolders();
+  useUnreadInTitle(Number(folders.data?.find((f) => f.role === 'inbox')?.unread) || 0);
   const quota = useQuota();
   const { waiting, failed } = summaryOf(useScheduled().data);
   const { switcher, dialog: accountDialog } = useAccountSwitcher();

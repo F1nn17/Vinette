@@ -64,7 +64,7 @@ public static class SecurityHeaders
     /// The content policy. Scripts only from the application itself (no inline scripts, no eval). Styles allow inline attributes, which
     /// the interface uses for sizes and which the frame with a message inherits (the message is sanitized and has its own stricter policy
     /// in the frame). Pictures: the application's own (the proxy for pictures of messages included) and small data pictures. Connections
-    /// only to itself (the live channel is the same address), plus what the administrator adds. Nothing may embed the page.
+    /// only to itself (the live channel is the same address), plus what the administrator adds. Workers only from the application itself (its one service worker, VIN-230). Nothing may embed the page.
     /// </summary>
     public static string ContentSecurityPolicy(SecurityHeadersOptions options)
     {
@@ -81,7 +81,7 @@ public static class SecurityHeaders
             "manifest-src 'self'",
             "frame-src 'none'",
             "object-src 'none'",
-            "worker-src 'none'",
+            "worker-src 'self'",
             "media-src 'none'",
             "base-uri 'self'",
             "form-action 'self'",

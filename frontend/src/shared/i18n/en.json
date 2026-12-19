@@ -174,7 +174,7 @@
     "undo": {
       "pending": "The message will be sent in {{seconds}} s",
       "cancel": "Undo",
-      "cancelled": "Sending cancelled. You can keep editing the message."
+      "cancelled": "Sending canceled. You can keep editing the message."
     },
     "noAttachmentTitle": "Forgot the attachment?",
     "noAttachmentText": "The message mentions an attachment, but there is no file. Send it anyway?",
@@ -241,7 +241,7 @@
     "hasFailed": "There are messages that were not sent",
     "empty": "No scheduled messages. A message can be put off with the arrow beside \"Send\".",
     "noneOpen": "Choose a message to see when it goes",
-    "gone": "This message is no longer in the queue: it may have gone or been cancelled.",
+    "gone": "This message is no longer in the queue: it may have gone or been canceled.",
     "cancel": "Cancel sending",
     "removeNote": "Remove the note",
     "openDrafts": "Open Drafts",
@@ -254,7 +254,7 @@
       "send_refused": "The mail service refused to send this message.",
       "send_too_large": "The message is too large to send.",
       "send_uncertain": "The connection broke while the message was being handed over: it may have gone after all. Look in Sent.",
-      "cancel_interrupted": "A restart interrupted the cancelling: the message was not sent, its text will be moved to Drafts.",
+      "cancel_interrupted": "A restart interrupted the canceling: the message was not sent, its text will be moved to Drafts.",
       "mail_unavailable": "The mail service did not answer for over an hour.",
       "session_revoked": "Could not sign in to the mail: the password changed or access was closed.",
       "other": "The message could not be sent."
@@ -275,7 +275,11 @@
       "title": "Language",
       "browser": "Same as the browser",
       "ru": "Русский",
-      "en": "English"
+      "en": "English",
+      "de": "Deutsch",
+      "fr": "Français",
+      "es": "Español",
+      "hy": "Հայերեն"
     },
     "signatures": {
       "hint": "A signature is put at the end of a new message. It can be changed right in the message."
@@ -1190,5 +1194,23 @@
       "already": "This mailbox is already connected.",
       "check": "Check the address and the password: both must be filled in completely."
     }
+  },
+  "pwa": {
+    "updateReady": "A new version of the app is available.",
+    "update": "Update"
+  },
+  "notifications": {
+    "title": "Notifications",
+    "hint": "Announce new mail with a system notification while the app is open in the background. This applies to this browser only.",
+    "turnOn": "Turn on notifications",
+    "turnOff": "Turn off notifications",
+    "isOn": "Notifications are on.",
+    "isOff": "Notifications are off.",
+    "details": "Show the sender and the subject",
+    "detailsHint": "If this is not checked, the notification only says \"New message\", with no sender and no subject.",
+    "unsupported": "This browser cannot show notifications.",
+    "denied": "The browser has blocked notifications for this site. Allow them in the site settings of the browser and come back here.",
+    "new_one": "New message",
+    "new_other": "New messages: {{count}}"
   }
 }
