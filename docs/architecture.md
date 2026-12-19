@@ -315,6 +315,10 @@ IMAP: основной путь — `MOVE` (RFC 6851); если сервера �
 
 Календарь — CalDAV-клиент ([ADR-0026](adr/0026-calendar-caldav.md)): события лежат на сервере администратора (`Calendar:Url`), Vinette их не хранит. Слои: `Vinette.Core.Calendar` (`ICalCodec` — свой разбор и запись iCalendar, раскрытие повторов; `ICalendarBook`), `Vinette.Api/Dav/DavClient` (WebDAV по HTTP и XML без DTD; логин и пароль ящика, только тот же узел, без редиректов), `Vinette.Api/Calendar/CalDavCalendarBook` (поиск календаря, диапазон, создание, замена, удаление; ETag + `If-Match`), `CalendarEndpoints` (`/api/v1/calendar/events`). Приглашение в письме находит `InvitationEndpoints` (часть `text/calendar` до 256 КБ); ответ `METHOD:REPLY` собирает `IMessageComposer.ComposeInvitationReply` и отправляет только организатору через общий лимит отправки.
 
+## PGP и S/MIME (VIN-226, VIN-227)
+
+PGP целиком на стороне браузера ([ADR-0027](adr/0027-pgp-and-smime.md)): `features/pgp` (`crypto.ts` — обёртка над OpenPGP.js, грузится лениво; `store.ts` — IndexedDB; `keyring.ts`; `PgpCard` — «Настройки»; `PgpNotice` — читатель; `protect.ts` и `ProtectCard` — написание). Сервер лишь находит часть OpenPGP в письме (`Vinette.Mail/PgpPayloadReader`, `GET /messages/{id}/pgp`) и не знает ключей. S/MIME проверяется на сервере: `ISignatureChecker` в `Vinette.Core`, `SmimeSignatureChecker` в `Vinette.Mail` (MimeKit.Cryptography, корни доверия — файл `Smime:TrustedCertificatesPath`); результат — поле `signature` в `GET /messages/{id}`.
+
 ## Недоверенный контент
 
 - HTML письма санитайзится на сервере (HtmlSanitizer) и показывается во фронтенде только в `iframe` с атрибутом `sandbox`.

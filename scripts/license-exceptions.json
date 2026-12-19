@@ -5,6 +5,12 @@
       "name": "@fontsource/golos-text",
       "license": "OFL-1.1",
       "reason": "Golos Text font bundled with the SPA (docs/design/DESIGN.md section 3). SIL OFL 1.1 allows embedding and redistribution with software; the font may not be sold on its own. Added by the assistant on 2026-10-08, pending explicit owner confirmation."
+    },
+    {
+      "ecosystem": "npm",
+      "name": "openpgp",
+      "license": "LGPL-3.0+",
+      "reason": "OpenPGP.js, the OpenPGP implementation for mail encryption and signatures in the browser (VIN-226, ADR-0027). LGPL-3.0-or-later: it is used unmodified, as a separate library file (its own lazy-loaded chunk, never bundled into the entry file and never changed), so that a user can replace it; the LGPL text and its notice ship with THIRD-PARTY-LICENSES.md. Chosen by the owner on 2026-12-19 over a WebCrypto wrapper of our own (a home-made OpenPGP is a risk of cryptographic mistakes). Alternatives: Mailvelope (a browser extension, not a dependency), own wrapper (rejected)."
     }
   ]
 }

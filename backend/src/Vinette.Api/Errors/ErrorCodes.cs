@@ -97,6 +97,7 @@ public static class ErrorCodes
 
     /// <summary>The message holds no invitation, or one that cannot be answered (a called-off meeting, an answer of someone else, no organizer to answer to) (400).</summary>
     public const string NoInvitation = "no_invitation";
+    public const string NoPgp = "no_pgp";
 
     /// <summary>The filters (rules, automatic answer, forwarding) are not set up on this installation, or not possible in its sign-in mode (404).</summary>
     public const string FiltersDisabled = "filters_disabled";

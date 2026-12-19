@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { describeApiError } from '@/shared/api/describe-error';
 import { Chip, IconButton, Select } from '@/shared/ui';
@@ -16,9 +16,13 @@ import { useCanChangePassword, useCanUseTwoFactor } from '@/features/auth';
 import { FoldersEditor } from '@/features/mailbox/FoldersEditor';
 import { IdentitiesEditor } from './IdentitiesEditor';
 import { PasswordCard } from './PasswordCard';
+
 import { SignaturesEditor } from './SignaturesEditor';
 import { TemplatesEditor } from './TemplatesEditor';
 import { TwoFactorCard } from './TwoFactorCard';
+
+// The keys of mail encryption bring their own code: loaded when the section is shown, not with the first page.
+const PgpCard = lazy(() => import('@/features/pgp/PgpCard').then((m) => ({ default: m.PgpCard })));
 
 const DENSITIES: ListDensity[] = ['comfortable', 'compact'];
 
@@ -239,6 +243,12 @@ export function SettingsScreen() {
             {describeApiError(untrust.error, t)}
           </p>
         )}
+      </Section>
+
+      <Section id="settings-pgp" title={t('settings.pgp.title')} hint={t('settings.pgp.hint')}>
+        <Suspense fallback={null}>
+          <PgpCard />
+        </Suspense>
       </Section>
 
       {canChangePassword && (

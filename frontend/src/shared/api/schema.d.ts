@@ -740,6 +740,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/messages/{id}/pgp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetPgpPart"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/config": {
         parameters: {
             query?: never;
@@ -1616,6 +1632,8 @@ export interface components {
             receiptRequested: boolean;
             unsubscribe?: null | components["schemas"]["UnsubscribeDto"];
             invitation?: null | components["schemas"]["InvitationDto"];
+            pgp?: null | string;
+            signature?: null | components["schemas"]["SmimeCheckDto"];
         };
         MessageFlagsDto: {
             seen: boolean;
@@ -1683,6 +1701,12 @@ export interface components {
         PasskeyOptionsResponse: {
             options: components["schemas"]["JsonElement"];
             ticket: string;
+        };
+        PgpPayloadDto: {
+            kind: string;
+            armored: string;
+            signedText: null | string;
+            mime: boolean;
         };
         ProblemDetails: {
             type?: null | string;
@@ -1878,6 +1902,12 @@ export interface components {
             text: null | string;
             /** @default false */
             default: boolean;
+        };
+        SmimeCheckDto: {
+            status: string;
+            signerName: null | string;
+            signerAddress: null | string;
+            addressMatches: boolean;
         };
         SnoozeRequest: {
             ids: null | string[];
@@ -4973,6 +5003,46 @@ export interface operations {
             };
             /** @description Service Unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetPgpPart: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PgpPayloadDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
