@@ -32,10 +32,12 @@ RUN mkdir -p /data/keys /data/settings /data/attachments /data/scheduled /data/t
 # ---- Runtime base: chiseled (distroless-style), non-root ----
 FROM mcr.microsoft.com/dotnet/aspnet:11.0-resolute-chiseled@sha256:a6fc620aae47a926d932f1e076c5f0e97028e39ae3619ddffb8bdc7570b163d4 AS runtime-base
 
-# ---- Security patch for the C library (VIN-166) ----
+# ---- Security patch for the C library (VIN-166) and the time zone data (VIN-258) ----
 # Microsoft rebuilds the chiseled image only now and then, so it may carry a libc6 that Ubuntu has already fixed. This stage cuts the newest libc6
 # from the Ubuntu archive with chisel (the tool Microsoft uses for the image) and notes its version in the package list the image scanners read.
 # When the base image comes with the fixed libc6 itself, the stage changes nothing. chisel is checked against the checksum of its release.
+# The chiseled base has no time zone data (/usr/share/zoneinfo), and without it a calendar event written in "Europe/Moscow" would be read as UTC (VIN-258):
+# the same cut brings the zone files (the build stops if they are missing).
 FROM --platform=$BUILDPLATFORM ubuntu:resolute@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd AS libc-patch
 ARG BUILDARCH
 ARG TARGETARCH
@@ -50,7 +52,8 @@ RUN set -eu; \
     apt-get update; apt-get install -y --no-install-recommends ca-certificates; \
     tar -xzf /tmp/chisel.tar.gz -C /usr/local/bin chisel; \
     mkdir -p /rootfs/var/lib/dpkg; \
-    chisel cut --release ubuntu-26.04 --arch "$TARGETARCH" --root /rootfs libc6_libs libc6_config; \
+    chisel cut --release ubuntu-26.04 --arch "$TARGETARCH" --root /rootfs libc6_libs libc6_config tzdata_zoneinfo; \
+    test -f /rootfs/usr/share/zoneinfo/Europe/Moscow; \
     version="$(apt-cache policy libc6 | awk '/Candidate:/ {print $2}')"; \
     test -n "$version"; \
     awk -v v="$version" '/^Package: /{p=($2=="libc6")} p && /^Version: /{$0="Version: " v} {print}' /tmp/status > /rootfs/var/lib/dpkg/status; \

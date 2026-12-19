@@ -111,6 +111,8 @@ else
     KeyProtectionSetup.LogStatus(app.Logger, keyStorage, app.Services.GetRequiredService<IOptions<AuthOptions>>().Value.Mode == AuthMode.Oidc);
 }
 
+ZoneData.WarnIfMissing(app.Logger, app.Services.GetRequiredService<IOptions<CalendarOptions>>().Value.Enabled);
+
 app.UseVinetteForwardedHeaders();
 app.UseVinetteSecurityHeaders();
 app.UseVinetteProblemDetails();
