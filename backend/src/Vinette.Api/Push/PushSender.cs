@@ -35,7 +35,7 @@ public interface IPushSender
 }
 
 /// <summary>
-/// The default <see cref="IPushSender"/> (VIN-250, ADR-0030). The message carries no mail data at all: only <c>{"t":"mail"}</c>, encrypted for the browser (RFC 8291) and signed
+/// The default <see cref="IPushSender"/> (VIN-250, ADR-0031). The message carries no mail data at all: only <c>{"t":"mail"}</c>, encrypted for the browser (RFC 8291) and signed
 /// as this server (VAPID, RFC 8292), so a push service sees only a blob. The call is made by the server: https only, the port of https, a public address (the name is resolved
 /// once and the address checked at the connection: SSRF, DNS rebinding), no redirects, no cookies, a time limit, a small answer. A device is not pushed again within
 /// <see cref="PushOptions.MinInterval"/> (a burst of mail is one push).

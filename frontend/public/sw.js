@@ -99,7 +99,7 @@ async function staticFile(request) {
 }
 
 /*
- * Web Push (VIN-250, docs/adr/0030-web-push.md). The server sends only an encrypted "there is new mail" signal; there is nothing of the mail in it, so
+ * Web Push (VIN-250, docs/adr/0031-web-push.md). The server sends only an encrypted "there is new mail" signal; there is nothing of the mail in it, so
  * the notification says only that. The text is in the language the page last told the worker (the page keeps it in a small cache entry), else in the browser's.
  */
 const PREFS = 'vinette-prefs';

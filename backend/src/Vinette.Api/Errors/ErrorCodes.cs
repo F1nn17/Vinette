@@ -8,6 +8,43 @@ public static class ErrorCodes
 {
     public const string BadRequest = "bad_request";
 
+    /// <summary>Import and export are switched off (<c>Transfer:Enabled</c>) (404).</summary>
+    public const string TransferDisabled = "transfer_disabled";
+
+    /// <summary>The file sent for import is larger than <c>Transfer:MaxImportBytes</c> (413).</summary>
+    public const string ImportTooLarge = "import_too_large";
+
+    /// <summary>The file sent for import is not an mbox file, a mail or a zip of mails (400).</summary>
+    public const string ImportInvalid = "import_invalid";
+
+    /// <summary>The folder is larger than one export may take (<c>Transfer:MaxExportMessages</c>, <c>Transfer:MaxExportBytes</c>) (413).</summary>
+    public const string ExportTooLarge = "export_too_large";
+
+    /// <summary>An import or export of this mailbox is already running (429).</summary>
+    public const string TransferBusy = "transfer_busy";
+
+    /// <summary>Tokens for scripts are off (<c>AppTokens:Enabled</c>), or the sign-in is through the organization (404).</summary>
+    public const string AppTokensDisabled = "app_tokens_disabled";
+
+    /// <summary>The mailbox already has the most live tokens (<c>AppTokens:MaxPerMailbox</c>) (409).</summary>
+    public const string TooManyTokens = "too_many_tokens";
+
+    /// <summary>A request made with a token asked for something the token's rights do not cover (403).</summary>
+    public const string TokenScope = "token_scope";
+
+    /// <summary>The token is wrong, revoked or has run out (401).</summary>
+    public const string TokenInvalid = "token_invalid";
+
+    /// <summary>Too many requests with one token or too many wrong tokens from one address (429).</summary>
+    public const string TokenRateLimited = "token_rate_limited";
+
+    /// <summary>Webhooks are off (<c>Webhooks:Enabled</c>) (404).</summary>
+    public const string WebhooksDisabled = "webhooks_disabled";
+
+    /// <summary>The address given for a webhook is not an https address of a public host on an allowed port (400).</summary>
+    public const string WebhookAddressRefused = "webhook_address_refused";
+
+
     /// <summary>The mailbox the request names is not one of the connected accounts of the session (409).</summary>
     public const string AccountNotConnected = "account_not_connected";
 

@@ -44,6 +44,9 @@ public static class ConfigurationExtensions
         services.AddSingleton<Vinette.Api.Push.IPushSender, Vinette.Api.Push.PushSender>();
         services.AddSingleton<Vinette.Api.Push.PushWatchService>();
         _ = services.AddHostedService(sp => sp.GetRequiredService<Vinette.Api.Push.PushWatchService>());
+        AddValidated<TransferOptions>(services, configuration, TransferOptions.SectionName);
+        AddValidated<AppTokensOptions>(services, configuration, AppTokensOptions.SectionName);
+        AddValidated<WebhooksOptions>(services, configuration, WebhooksOptions.SectionName);
         AddValidated<SharedMailboxesOptions>(services, configuration, SharedMailboxesOptions.SectionName);
         AddValidated<AccountsOptions>(services, configuration, AccountsOptions.SectionName);
         services.AddSingleton<AccountServerCatalog>();

@@ -25,7 +25,7 @@ public sealed record PushDeviceDto(string Id, string Label, DateTimeOffset Creat
 public sealed record PushSubscribeBody(string? Endpoint, string? P256dh, string? Auth, string? Label);
 
 /// <summary>
-/// Web Push (VIN-250, ADR-0030): <c>GET /push</c> (is it on, the public key, the devices), <c>POST /push/subscriptions</c>, <c>DELETE /push/subscriptions/{id}</c>. Push is about the
+/// Web Push (VIN-250, ADR-0031): <c>GET /push</c> (is it on, the public key, the devices), <c>POST /push/subscriptions</c>, <c>DELETE /push/subscriptions/{id}</c>. Push is about the
 /// mailbox of the sign-in, not about mailboxes connected next to it; it works only while a session of the mailbox lives. Without <c>Push:Enabled</c> everything but the
 /// state answers 404 <c>push_disabled</c>.
 /// </summary>

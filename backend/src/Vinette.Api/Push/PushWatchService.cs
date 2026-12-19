@@ -8,7 +8,7 @@ using Vinette.Core.Mail;
 namespace Vinette.Api.Push;
 
 /// <summary>
-/// Follows the mailboxes that have a push subscription, for as long as a web session of the mailbox lives (VIN-250, ADR-0030): one listener per mailbox on the shared watching
+/// Follows the mailboxes that have a push subscription, for as long as a web session of the mailbox lives (VIN-250, ADR-0031): one listener per mailbox on the shared watching
 /// connection (<see cref="IMailboxWatcher"/>), so a mailbox costs the mail server nothing more than the connection that the open app keeps anyway. When a message arrives
 /// in the inbox, every subscribed device gets the wake-up. The password is not kept here: it is revealed from the session whenever the watching connection has to be
 /// opened, and when the session has ended (sign-out, expiry) the listener is dropped, so push stops until the user signs in again.

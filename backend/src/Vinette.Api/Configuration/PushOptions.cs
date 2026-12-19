@@ -4,7 +4,7 @@ using Vinette.Api.Push;
 namespace Vinette.Api.Configuration;
 
 /// <summary>
-/// Bound to the "Push" section: Web Push about new mail while the user's session lives (VIN-250, ADR-0030). The administrator makes a VAPID key pair
+/// Bound to the "Push" section: Web Push about new mail while the user's session lives (VIN-250, ADR-0031). The administrator makes a VAPID key pair
 /// (<c>node scripts/generate-vapid-keys.mjs</c>) and names a contact; the private key is a secret (environment or the file of <c>VINETTE_CONFIG</c>, never the repository).
 /// </summary>
 public sealed class PushOptions : IValidatableObject

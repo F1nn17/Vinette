@@ -451,6 +451,67 @@
         "badPassphrase": "La contraseña no sirvió.",
         "generic": "No funcionó. Inténtalo de nuevo."
       }
+    },
+    "transfer": {
+      "title": "Importar y exportar",
+      "hint": "Descargue una carpeta como archivo, o importe a una carpeta los mensajes de un archivo. Útil al cambiar de otro programa de correo.",
+      "folder": "Carpeta",
+      "exportMbox": "Descargar como un solo archivo",
+      "exportZip": "Descargar como zip de mensajes",
+      "exportHint": "Un solo archivo se abre en la mayoría de los programas de correo. El zip tiene un archivo por cada mensaje.",
+      "import": "Importar mensajes a esta carpeta",
+      "importing": "Importando…",
+      "progress": "Enviando el archivo",
+      "importHint": "Elija un archivo de mensajes, un solo mensaje o un zip de mensajes. Los mensajes repetidos en el archivo se omiten.",
+      "result": "Añadidos: {{imported}}, omitidos: {{skipped}}, ilegibles: {{failed}}."
+    },
+    "apps": {
+      "title": "Scripts y programas",
+      "hint": "Una clave de acceso permite que un script o un programa lea su correo, y si lo desea también lo envíe, sin su contraseña. Puede retirar una clave en cualquier momento.",
+      "name": "Nombre (para qué sirve)",
+      "scope": "Qué puede hacer",
+      "scopes": {
+        "read": "Solo leer el correo",
+        "send": "Leer y enviar correo"
+      },
+      "lifetime": "Válida durante",
+      "days_one": "{{count}} día",
+      "days_many": "{{count}} días",
+      "days_other": "{{count}} días",
+      "password": "Su contraseña (para confirmar)",
+      "storedNote": "Para funcionar sin usted, la clave guarda la contraseña de su buzón cifrada hasta que caduque o usted la retire. Si cambia su contraseña en otro lugar, las claves dejan de funcionar.",
+      "create": "Crear una clave de acceso",
+      "key": "Nueva clave de acceso",
+      "keyNote": "Cópiela ahora: solo se muestra una vez y no se podrá volver a mostrar.",
+      "copy": "Copiar",
+      "copied": "Copiada",
+      "none": "Todavía no hay claves.",
+      "list": "Claves",
+      "until": "válida hasta el {{date}}",
+      "used": "último uso el {{date}}",
+      "neverUsed": "aún sin usar",
+      "revoke": "Retirar la clave de acceso {{name}}",
+      "problems": {
+        "name": "Póngale un nombre a la clave.",
+        "password": "Escriba su contraseña."
+      },
+      "errors": {
+        "wrong_password": "La contraseña no es correcta.",
+        "too_many_tokens": "Hay demasiadas claves. Retire una primero.",
+        "token_rate_limited": "Demasiados intentos. Espere un minuto e inténtelo de nuevo."
+      },
+      "hook": {
+        "title": "Avisar de los mensajes nuevos",
+        "hint": "Cuando llega un mensaje nuevo a la bandeja de entrada, se envía un breve aviso a esta dirección web; se comprueba aproximadamente una vez por minuto. Los mensajes que llegan mientras Vinette está detenido no se avisan. El texto del mensaje nunca se envía.",
+        "address": "Dirección web (segura, con candado)",
+        "sender": "Indicar el remitente",
+        "subject": "Indicar el asunto",
+        "secret": "Palabra de firma",
+        "secretNote": "Sirve para comprobar que un aviso viene realmente de Vinette. Cópiela ahora: solo se muestra una vez.",
+        "save": "Guardar",
+        "remove": "Desactivar",
+        "disabled": "El aviso se desactivó porque la dirección no respondió varias veces seguidas. Guarde la dirección de nuevo para activarlo."
+      }
     }
   },
   "account": {
@@ -549,7 +610,15 @@
     "calendar_disabled": "El calendario no está configurado aquí.",
     "account_not_connected": "Este buzón ya no está conectado. Abre el principal o conéctalo de nuevo.",
     "account_rejected": "Este buzón no aceptó su contraseña, así que se desconectó. Conéctalo de nuevo con la nueva contraseña.",
-    "not_for_this_mailbox": "Esto no está disponible en un buzón conectado. Abre el buzón principal."
+    "not_for_this_mailbox": "Esto no está disponible en un buzón conectado. Abre el buzón principal.",
+    "transfer_disabled": "La exportación e importación de mensajes está desactivada aquí.",
+    "import_too_large": "El archivo es demasiado grande o tiene demasiados mensajes. Divídalo en archivos más pequeños e inténtelo de nuevo.",
+    "import_invalid": "Este archivo no parece contener mensajes. Elija un archivo de mensajes (mbox, un solo mensaje o un zip de mensajes).",
+    "export_too_large": "La carpeta es demasiado grande para exportarla de una vez. Mueva parte de los mensajes a otra carpeta e inténtelo de nuevo.",
+    "transfer_busy": "Otra importación o exportación de sus mensajes sigue en curso. Espere a que termine e inténtelo de nuevo.",
+    "app_tokens_disabled": "Las claves de acceso para scripts y programas están desactivadas aquí.",
+    "webhooks_disabled": "El aviso de mensajes nuevos a una dirección web está desactivado aquí.",
+    "webhook_address_refused": "No se puede usar esta dirección web. Debe ser una dirección segura de un sitio público, no una dirección dentro de una red privada."
   },
   "folders": {
     "inbox": "Recibidos",
