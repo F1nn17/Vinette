@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Two Englishes in Settings → Language: English (US) and English (UK, British spelling). The old "English" choice is read as English (US); a browser set to British, Australian, Irish… English starts in English (UK).
 - Installable app: the browser offers to install Vinette, and the page shell and static files are kept by a small service worker so the app opens without a network (mail, the API and message content are never stored; [ADR-0029](docs/adr/0029-installable-app-and-notifications.md)). A new version is offered with an "Update" button instead of replacing the page under you. The number of unread messages shows in the tab title.
 - Notifications about new mail while the app is open in the background (Settings → Notifications, per browser): the browser's permission is asked only when you press the button, and the notification says just "New message" (or "New messages: N") unless you choose to show the sender and the subject.
 - Four more interface languages: German, French, Spanish and Armenian (Settings → Language, or the language of the browser). A language is added with one dictionary file ([docs/translating.md](docs/translating.md)); the dictionaries are loaded only when used. The English interface is now American English ("canceled"). **The new translations have not been reviewed by native speakers yet.**
@@ -33,6 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The "Show as it is" button under a message in the dark theme.
 
 ### Changed
+- In the dark theme the application now decides for each message whether to turn it dark or to show it as written on a light sheet: a mail that is already dark, has a picture behind its text, or is mostly a picture stays as written. (The "Show as it is" button is gone.)
+- In the folded sidebar (icons only) the labels and the advanced search are icons too, the "Labels" icon folds and unfolds the label dots, and the "Compose" icon is larger.
 - The Content-Security-Policy now says `worker-src 'self'` (it was `'none'`): only the application's own service worker may run. If a reverse proxy rewrites `Cache-Control` for `/sw.js`, keep it uncached.
 - The list of labels in the sidebar folds and unfolds from its heading (the choice is kept in the browser).
 - The folder panel folds to a rail of icons (button next to the logo, "Collapse the panel") and unfolds again; the choice is kept in this browser. Labels become coloured dots that keep their names. Scrollbars are no longer drawn anywhere (everything still scrolls by wheel, touch and keyboard). The quick reply no longer repeats where the answer goes when it goes to the sender; the warning about another address stays.
