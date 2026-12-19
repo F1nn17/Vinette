@@ -3,7 +3,7 @@ import { lazy, Suspense, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { describeApiError } from '@/shared/api/describe-error';
 import { Chip, IconButton, Select } from '@/shared/ui';
-import { LANGUAGES } from '@/shared/i18n/language';
+import { LANGUAGES, normaliseLanguage } from '@/shared/i18n/language';
 import { setThemePreference, THEME_PREFERENCES, useThemePreference } from '@/shared/theme';
 import {
   UNDO_SEND_CHOICES,
@@ -84,7 +84,7 @@ export function SettingsScreen() {
   }
 
   const data = settings.data;
-  const language = LANGUAGES.find((l) => l === data.language) ?? '';
+  const language = normaliseLanguage(data.language) ?? '';
   const senders = data.trustedImageSenders;
 
   return (

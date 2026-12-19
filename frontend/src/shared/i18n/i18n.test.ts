@@ -1,5 +1,6 @@
 import de from './de.json';
-import en from './en.json';
+import enGB from './en-GB.json';
+import en from './en-US.json';
 import es from './es.json';
 import fr from './fr.json';
 import hy from './hy.json';
@@ -23,7 +24,7 @@ const BANNED = new RegExp(
   'iu',
 );
 
-const dictionaries = { ru, en, de, fr, es, hy } as const;
+const dictionaries = { ru, 'en-US': en, de, fr, es, hy } as const;
 
 describe('interface texts', () => {
   describe.each(Object.entries(dictionaries))('%s', (_language, dictionary) => {
@@ -163,5 +164,26 @@ describe('interface texts', () => {
   it('the hint of the second step says that mail programs connected directly do not ask for it', () => {
     expect(ru.settings.twoFactor.hint).toMatch(/почтовые программы/i);
     expect(en.settings.twoFactor.hint).toMatch(/mail programs/i);
+  });
+
+  describe('British English (an overlay of American English, VIN-252)', () => {
+    const american = new Map(entries(en));
+    const overlay = entries(enGB);
+
+    it('has only keys that American English has, with the same placeholders', () => {
+      const placeholders = (text: string) =>
+        [...new Set([...text.matchAll(/{{\s*(\w+)\s*}}/g)].map((m) => m[1]))].sort();
+      for (const [key, text] of overlay) {
+        expect(american.has(key), key).toBe(true);
+        expect(placeholders(text), key).toEqual(placeholders(american.get(key)!));
+      }
+    });
+
+    it('differs from American English in every text it has, and has no technical vocabulary', () => {
+      for (const [key, text] of overlay) {
+        expect(text, key).not.toBe(american.get(key));
+        expect(BANNED.test(text), key).toBe(false);
+      }
+    });
   });
 });
