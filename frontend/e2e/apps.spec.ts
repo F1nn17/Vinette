@@ -79,6 +79,25 @@ test.describe('import, export and keys for scripts', () => {
     expect(file.suggestedFilename()).toMatch(/\.mbox$/);
   });
 
+  test('the user takes their own settings out as one file, without a password in it', async ({
+    page,
+  }) => {
+    await page.goto('/settings');
+    await expect(page.getByRole('heading', { level: 3, name: 'Ваши настройки' })).toBeVisible();
+
+    const download = page.waitForEvent('download');
+    await page.getByRole('link', { name: 'Скачать мои настройки' }).click();
+    const file = await download;
+
+    expect(file.suggestedFilename()).toBe('vinette-my-data.json');
+    const path = await file.path();
+    const text = (await import('node:fs')).readFileSync(path, 'utf-8');
+    const data = JSON.parse(text) as { format: string; mailbox: string; settings: unknown };
+    expect(data.format).toBe('vinette-user-data');
+    expect(data.mailbox).toBe(accounts.alice.address);
+    expect(text).not.toContain(accounts.alice.password);
+  });
+
   test('a key reads the mailbox but cannot send, and stops when it is taken back', async ({
     page,
   }) => {

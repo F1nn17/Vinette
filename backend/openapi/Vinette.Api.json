@@ -2349,6 +2349,29 @@
         }
       }
     },
+    "/api/v1/settings/export": {
+      "get": {
+        "tags": [
+          "Settings"
+        ],
+        "operationId": "ExportUserData",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/attachments": {
       "post": {
         "tags": [
