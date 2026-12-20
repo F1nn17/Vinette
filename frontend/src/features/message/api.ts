@@ -1,7 +1,7 @@
 import { withActiveAccount } from '@/shared/api/active-account';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiGet, apiRequest } from '@/shared/api/client';
-import { SETTINGS_KEY, type Settings } from '@/features/settings';
+import { SETTINGS_KEY, type Settings } from '@/features/settings/api';
 import type { components } from '@/shared/api/schema';
 
 export type MessageDetail = components['schemas']['MessageDetailDto'];

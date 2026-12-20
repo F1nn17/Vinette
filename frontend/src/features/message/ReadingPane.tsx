@@ -2,7 +2,7 @@ import { ImageOff, MailOpen } from 'lucide-react';
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MessageLabelsMenu } from '@/features/labels';
-import { useSettings } from '@/features/settings';
+import { useSettings } from '@/features/settings/api';
 import { describeApiError, type Translate } from '@/shared/api/describe-error';
 import {
   answersGoElsewhere,
@@ -20,7 +20,7 @@ import { HeadersDialog } from './HeadersDialog';
 import { ImageTrust } from './ImageTrust';
 import { PrintView } from './PrintView';
 import { UnsubscribeNotice } from './UnsubscribeNotice';
-import { useSenderLists } from '@/features/filters';
+import { useSenderLists } from '@/features/filters/sender-lists';
 import { LazySnoozeDialog } from '@/features/snooze';
 import { useToast } from '@/shared/toast';
 import { ConversationStrip } from '@/features/conversations';

@@ -12,6 +12,8 @@ node_modules/
 frontend/dist/
 frontend/coverage/
 frontend/playwright-report/
+frontend/lighthouse-report/
+frontend/.lighthouseci/
 frontend/test-results/
 *.tsbuildinfo
 

@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { useSession } from '@/features/auth';
-import { FiltersScreen } from '@/features/filters';
+import { FiltersScreen } from '@/features/filters/FiltersScreen';
 import { AppShell, NavMenuButton, Sidebar, useLayout } from '@/features/mailbox';
 import { useDocumentTitle } from '@/shared/lib/document-title';
 

@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { useSession } from '@/features/auth';
-import { ContactsScreen } from '@/features/contacts';
+import { ContactsScreen } from '@/features/contacts/ContactsScreen';
 import { AppShell, NavMenuButton, Sidebar, useLayout } from '@/features/mailbox';
 import { useDocumentTitle } from '@/shared/lib/document-title';
 
