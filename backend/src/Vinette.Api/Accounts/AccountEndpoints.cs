@@ -7,6 +7,7 @@ using Vinette.Api.Errors;
 using Vinette.Api.Security;
 using Vinette.Api.Sessions;
 using Vinette.Api.SharedState;
+using Vinette.Api.TwoFactor;
 using Vinette.Core.Mail;
 using Vinette.Core.Sessions;
 
@@ -88,6 +89,8 @@ public static class AccountEndpoints
         ILoginAttempts attempts,
         IMailboxGate gate,
         IAuditLog audit,
+        IOptions<ImapOptions> primary,
+        TwoFactorService twoFactor,
         CancellationToken cancellationToken)
     {
         if (!Available(http, catalog, auth))
@@ -105,7 +108,10 @@ public static class AccountEndpoints
         }
 
         var max = options.Value.MaxPerUser;
-        var key = MailboxKey.Of(login) + MailCredentials.KeySeparator + server.Id;
+        // A mailbox on the main server (Accounts:AllowPrimaryServer, VIN-274) is guessed at with the same password as its sign-in: the failures go to the lock of
+        // the sign-in (the key of the login alone), not to a lock of their own, and a mailbox with the second step on is not connected this way at all.
+        var onPrimary = AccountsPrimaryServerValidator.IsPrimary(server, primary.Value.Host);
+        var key = onPrimary ? MailboxKey.Of(login) : MailboxKey.Of(login) + MailCredentials.KeySeparator + server.Id;
         if ((session.Accounts ?? []).Count >= max)
         {
             return TooMany();
@@ -114,6 +120,12 @@ public static class AccountEndpoints
         if ((session.Accounts ?? []).Any(a => a.ServerId == server.Id && MailboxKey.Same(a.Login, login)))
         {
             return Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "This mailbox is already connected.", extensions: new Dictionary<string, object?> { ["code"] = ErrorCodes.Conflict });
+        }
+
+        if (onPrimary && await twoFactor.IsRequiredAsync(MailboxKey.Of(login), cancellationToken))
+        {
+            audit.Record(new AuditEvent("account.connect", "refused", session.Address, clientIp, Details(server.Id, login)));
+            return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "This mailbox asks for a second step to sign in.", extensions: new Dictionary<string, object?> { ["code"] = ErrorCodes.AccountTwoFactor });
         }
 
         async Task<IResult> ThrottledAsync(TimeSpan retryAfter)

@@ -199,6 +199,7 @@ public sealed class AppTokenApiTests(DovecotFixture dovecot) : IDisposable
     {
         var user = await SignInAsync();
         var token = await CreateTokenAsync(user);
+        outgoing.Sent.Clear();
 
         var send = await AsTokenAsync(user, token, HttpMethod.Post, "/api/v1/messages", new { fromName = "A", to = new[] { new { name = "", address = "x@example.org" } }, subject = "s", text = "t" });
         var settings = await AsTokenAsync(user, token, HttpMethod.Get, "/api/v1/settings");
@@ -222,6 +223,7 @@ public sealed class AppTokenApiTests(DovecotFixture dovecot) : IDisposable
     {
         var user = await SignInAsync();
         var token = await CreateTokenAsync(user, "send");
+        outgoing.Sent.Clear();
 
         var send = await AsTokenAsync(user, token, HttpMethod.Post, "/api/v1/messages", new { fromName = "A", to = new[] { new { name = "", address = "x@example.org" } }, subject = "s", text = "t" });
         var folder = await AsTokenAsync(user, token, HttpMethod.Post, "/api/v1/folders", new { name = "Nope" });
@@ -336,6 +338,53 @@ public sealed class AppTokenApiTests(DovecotFixture dovecot) : IDisposable
 
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, status);
+    }
+
+    [Fact]
+    public async Task Changing_The_Password_Ends_The_Tokens_Unless_They_Are_Kept()
+    {
+        var user = await SignInAsync();
+        var token = await CreateTokenAsync(user);
+
+        var (changed, _) = await AsUserAsync(user, HttpMethod.Post, "/api/v1/auth/password", new { currentPassword = user.Password, newPassword = "changed-here-123" });
+        var after = await AsTokenAsync(user, token, HttpMethod.Get, "/api/v1/folders");
+        var left = await Factory.Services.GetRequiredService<IAppTokenStore>().ListAsync(user.Address, Token);
+
+        Assert.True(changed is HttpStatusCode.OK or HttpStatusCode.NoContent);
+        Assert.Equal(HttpStatusCode.Unauthorized, after.Status);
+        Assert.Empty(left);
+    }
+
+    [Fact]
+    public async Task Changing_The_Password_Keeps_The_Tokens_When_Asked()
+    {
+        var user = await SignInAsync();
+        var token = await CreateTokenAsync(user);
+
+        var (changed, _) = await AsUserAsync(user, HttpMethod.Post, "/api/v1/auth/password", new { currentPassword = user.Password, newPassword = "changed-here-123", keepAppTokens = true });
+        var after = await AsTokenAsync(user, token, HttpMethod.Get, "/api/v1/folders");
+
+        Assert.True(changed is HttpStatusCode.OK or HttpStatusCode.NoContent);
+        Assert.Equal(HttpStatusCode.OK, after.Status);
+    }
+
+    [Fact]
+    public async Task Creating_A_Token_Or_A_Webhook_Sends_The_Owner_A_Notice_Without_Secrets()
+    {
+        var user = await SignInAsync();
+
+        var token = await CreateTokenAsync(user);
+        var id = (await Factory.Services.GetRequiredService<IAppTokenStore>().ListAsync(user.Address, Token)).Single().Id;
+        var created = Assert.Single(outgoing.Sent);
+        _ = await AsUserAsync(user, HttpMethod.Put, $"/api/v1/tokens/{id}/webhook", new { url = "https://hooks.example.org/in/secret-path-123", includeSender = false, includeSubject = false });
+
+        Assert.Equal(2, outgoing.Sent.Count);
+        foreach (var message in outgoing.Sent)
+        {
+            Assert.Equal(user.Address, Assert.Single(message.To).Address);
+            Assert.DoesNotContain(token[^32..], message.Text ?? string.Empty, StringComparison.Ordinal);
+            Assert.DoesNotContain("secret-path-123", message.Text ?? string.Empty, StringComparison.Ordinal);
+        }
     }
 
     [Fact]

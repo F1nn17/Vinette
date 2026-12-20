@@ -331,7 +331,12 @@
         "password_too_weak": "La contraseña nueva es demasiado corta o igual a la anterior. Hazla más larga.",
         "password_refused": "El sistema de correo no aceptó esta contraseña. Prueba con otra, más larga y más difícil.",
         "password_change_unavailable": "No se pudo cambiar la contraseña ahora y no se cambió nada. Inténtalo más tarde."
-      }
+      },
+      "keepKeys": {
+        "label": "Conservar las claves para scripts",
+        "hint": "Claves: {{names}}. Si no lo marca, dejarán de funcionar y sus scripts necesitarán claves nuevas. Es más seguro si cambia la contraseña por una sospecha."
+      },
+      "keysEnded": "Las claves para scripts se han revocado: {{names}}. Sus scripts necesitan claves nuevas."
     },
     "identities": {
       "hint": "También puedes enviar correo desde estas direcciones y elegir una en el propio mensaje. Qué direcciones se permiten depende del administrador de tu correo."
@@ -573,6 +578,11 @@
         "noCertificate": "El archivo no contiene un certificado con clave privada.",
         "generic": "No se pudo añadir el certificado."
       }
+    },
+    "tokensNotice": {
+      "keys": "Estas claves para scripts siguen funcionando: {{names}}. Si cambió la contraseña o activó el segundo paso por una sospecha, revoque las claves.",
+      "sites": "Los avisos de correo nuevo se envían a: {{sites}}.",
+      "link": "Ver las claves"
     }
   },
   "account": {
@@ -1406,7 +1416,8 @@
       "rejected": "El buzón no aceptó la dirección o la contraseña. Revísalas e inténtalo de nuevo.",
       "tooMany": "Ya está conectado el máximo de buzones. Desconecta uno para añadir otro.",
       "already": "Este buzón ya está conectado.",
-      "check": "Revisa la dirección y la contraseña: ambas deben estar completas."
+      "check": "Revisa la dirección y la contraseña: ambas deben estar completas.",
+      "secondStep": "Este buzón pide un segundo paso para iniciar sesión, así que no se puede añadir aquí. Inicie sesión en él por separado."
     }
   },
   "pwa": {

@@ -331,7 +331,12 @@
         "password_too_weak": "Le nouveau mot de passe est trop court ou identique à l’ancien. Choisissez-en un plus long.",
         "password_refused": "Le système de messagerie n’a pas accepté ce mot de passe. Essayez-en un autre, plus long et plus difficile.",
         "password_change_unavailable": "Le mot de passe n’a pas pu être changé pour le moment et rien n’a été modifié. Réessayez plus tard."
-      }
+      },
+      "keepKeys": {
+        "label": "Conserver les clés pour les scripts",
+        "hint": "Clés : {{names}}. Si vous ne cochez pas, elles cessent de fonctionner et vos scripts auront besoin de nouvelles clés. C’est plus sûr si vous changez le mot de passe par précaution."
+      },
+      "keysEnded": "Les clés pour les scripts ont été révoquées : {{names}}. Vos scripts ont besoin de nouvelles clés."
     },
     "identities": {
       "hint": "Vous pouvez aussi envoyer des messages depuis ces adresses et en choisir une dans le message lui-même. Les adresses autorisées dépendent de l’administrateur de votre messagerie."
@@ -573,6 +578,11 @@
         "noCertificate": "Le fichier ne contient aucun certificat avec clé privée.",
         "generic": "Impossible d’ajouter le certificat."
       }
+    },
+    "tokensNotice": {
+      "keys": "Ces clés pour les scripts continuent de fonctionner : {{names}}. Si vous avez changé le mot de passe ou activé la seconde étape par précaution, révoquez les clés.",
+      "sites": "Les avis de nouveaux messages sont envoyés à : {{sites}}.",
+      "link": "Voir les clés"
     }
   },
   "account": {
@@ -1406,7 +1416,8 @@
       "rejected": "La boîte mail n’a pas accepté l’adresse ou le mot de passe. Vérifiez-les et réessayez.",
       "tooMany": "Le nombre maximal de boîtes mail est connecté. Déconnectez-en une pour en ajouter une autre.",
       "already": "Cette boîte mail est déjà connectée.",
-      "check": "Vérifiez l’adresse et le mot de passe : les deux doivent être entièrement remplis."
+      "check": "Vérifiez l’adresse et le mot de passe : les deux doivent être entièrement remplis.",
+      "secondStep": "Cette boîte demande une seconde étape pour se connecter ; elle ne peut pas être ajoutée ici. Connectez-vous-y séparément."
     }
   },
   "pwa": {

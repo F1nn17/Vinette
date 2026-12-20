@@ -11,8 +11,9 @@ export const APP_TOKENS_KEY = ['app-tokens'] as const;
 const BASE = '/api/v1/tokens';
 
 /** The keys for scripts and programs the user has made (never their secrets: those are shown once, when a key is made). */
-export function useAppTokens() {
+export function useAppTokens(enabled = true) {
   return useQuery({
+    enabled,
     queryKey: APP_TOKENS_KEY,
     queryFn: ({ signal }) => apiGet<AppTokens>(BASE, signal),
     retry: false,

@@ -88,4 +88,17 @@ describe('AddAccountDialog', () => {
     expect(screen.getByLabelText('Пароль')).toHaveValue('');
     expect(onAdded).not.toHaveBeenCalled();
   });
+
+  it('tells that a mailbox with a second sign-in step is not added here, and what to do', async () => {
+    vi.stubGlobal('fetch', reply(403, { code: 'account_two_factor', title: 'x' }));
+    const user = userEvent.setup();
+    const onAdded = show();
+
+    await user.type(screen.getByLabelText('Адрес ящика или логин'), 'bob');
+    await user.type(screen.getByLabelText('Пароль'), 'secret');
+    await user.click(screen.getByRole('button', { name: 'Добавить' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Войдите в него отдельно');
+    expect(onAdded).not.toHaveBeenCalled();
+  });
 });

@@ -41,6 +41,8 @@ beforeEach(() => {
       if (input === '/api/v1/auth/2fa' && (init?.method ?? 'GET') === 'GET')
         return Promise.resolve(json(status));
       // The notice about forwarding asks the filters; where they are not set up, it shows nothing.
+      // So does the one about keys for scripts (it asks who may have them); here they are not switched on.
+      if (input === '/api/v1/me') return Promise.resolve(json({ canUseAppTokens: false }));
       if (input === '/api/v1/filters')
         return Promise.resolve(json({ code: 'filters_disabled', title: 'x' }, { status: 404 }));
       const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};

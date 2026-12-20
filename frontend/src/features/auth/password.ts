@@ -101,7 +101,7 @@ export function useCanUseTwoFactor(): boolean {
  */
 export function useChangePassword() {
   return useMutation({
-    mutationFn: (body: { currentPassword: string; newPassword: string }) =>
+    mutationFn: (body: { currentPassword: string; newPassword: string; keepAppTokens?: boolean }) =>
       apiPost<void>('/api/v1/auth/password', body),
   });
 }

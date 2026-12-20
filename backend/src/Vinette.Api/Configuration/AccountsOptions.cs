@@ -18,6 +18,13 @@ public sealed class AccountsOptions : IValidatableObject
     /// <summary>The servers a mailbox may be connected on.</summary>
     public List<AccountServer> Servers { get; set; } = [];
 
+    /// <summary>
+    /// Allows a server of the list to be the main mail server too (VIN-274). Off by default and refused at start otherwise: a second mailbox on the main server is
+    /// checked against the same password store, so it would be a way to guess the passwords of that server's mailboxes without the sign-in's second step.
+    /// With it on, failures to connect such a mailbox count against the same login as the sign-in, and a mailbox that has the second step on cannot be connected.
+    /// </summary>
+    public bool AllowPrimaryServer { get; set; }
+
     /// <summary>The most extra mailboxes one user may connect.</summary>
     [Range(1, 10)]
     public int MaxPerUser { get; set; } = 3;
@@ -47,6 +54,43 @@ public sealed class AccountsOptions : IValidatableObject
                 yield return new ValidationResult($"Accounts:Servers: the id '{server.Id}' is used twice.", [nameof(Servers)]);
             }
         }
+    }
+}
+
+/// <summary>Refuses, at start, a server of <c>Accounts:Servers</c> that is the main mail server (<c>Imap:Host</c>) unless <c>Accounts:AllowPrimaryServer</c> says so (VIN-274).</summary>
+public sealed class AccountsPrimaryServerValidator(Microsoft.Extensions.Options.IOptions<ImapOptions> imap) : Microsoft.Extensions.Options.IValidateOptions<AccountsOptions>
+{
+    public Microsoft.Extensions.Options.ValidateOptionsResult Validate(string? name, AccountsOptions options)
+    {
+        if (!options.Enabled || options.AllowPrimaryServer)
+        {
+            return Microsoft.Extensions.Options.ValidateOptionsResult.Success;
+        }
+
+        var failures = options.Servers
+            .Where(server => IsPrimary(server, imap.Value.Host))
+            .Select(server => $"Accounts:Servers: '{server.Id}' is the main mail server (Imap:Host). Remove it, or set Accounts:AllowPrimaryServer to true.")
+            .ToList();
+        return failures.Count == 0 ? Microsoft.Extensions.Options.ValidateOptionsResult.Success : Microsoft.Extensions.Options.ValidateOptionsResult.Fail(failures);
+    }
+
+    /// <summary>Whether the IMAP host of <paramref name="server"/> is <paramref name="primaryHost"/>: the same name without regard to case, after IDN conversion.</summary>
+    public static bool IsPrimary(AccountServer server, string primaryHost)
+    {
+        static string Normal(string host)
+        {
+            var trimmed = host.Trim().TrimEnd('.');
+            try
+            {
+                return new System.Globalization.IdnMapping().GetAscii(trimmed).ToLowerInvariant();
+            }
+            catch (ArgumentException)
+            {
+                return trimmed.ToLowerInvariant();
+            }
+        }
+
+        return !string.IsNullOrWhiteSpace(server.ImapHost) && !string.IsNullOrWhiteSpace(primaryHost) && Normal(server.ImapHost) == Normal(primaryHost);
     }
 }
 
