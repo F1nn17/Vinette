@@ -455,6 +455,31 @@ public sealed class AppTokenApiTests(DovecotFixture dovecot) : IDisposable
     }
 
     [Fact]
+    public async Task More_Than_A_Page_Of_Mail_Between_Two_Rounds_Is_Announced_Once_Each_Against_A_Real_Server()
+    {
+        var user = await SignInAsync("01-plain-ascii.eml");
+        _ = await CreateTokenAsync(user);
+        var id = (await Factory.Services.GetRequiredService<IAppTokenStore>().ListAsync(user.Address, Token)).Single().Id;
+        _ = await AsUserAsync(user, HttpMethod.Put, $"/api/v1/tokens/{id}/webhook", new { url = "https://hooks.example.org/in", includeSender = false, includeSubject = false });
+        var runner = Factory.Services.GetRequiredService<WebhookRunner>();
+        await runner.RunOnceAsync(Token); // the first look
+
+        await dovecot.FillInboxAsync(new MailAccount(user.Address, user.Password), 250, Token); // 2.5 pages of the inbox arrive between two rounds
+        for (var round = 0; round < 8 && sender.Calls.Count < 250; round++)
+        {
+            await runner.RunOnceAsync(Token);
+        }
+
+        Assert.Equal(250, sender.Calls.Count);
+        Assert.Equal(250, sender.Calls.Select(c => c.Headers[WebhookPayload.DeliveryHeader]).Distinct().Count());
+        var uids = sender.Calls.Select(c => MessageId.Parse(JsonElement.Parse(c.Body).GetProperty("messageId").GetString()!, null).Uid).ToList();
+        Assert.Equal(uids.Order(), uids); // in the order they arrived
+        Assert.Equal(250, uids.Distinct().Count());
+        await runner.RunOnceAsync(Token);
+        Assert.Equal(250, sender.Calls.Count); // and not again
+    }
+
+    [Fact]
     public async Task A_Webhook_That_Keeps_Failing_Is_Switched_Off()
     {
         var user = await SignInAsync("01-plain-ascii.eml");

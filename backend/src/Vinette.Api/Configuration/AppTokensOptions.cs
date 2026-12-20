@@ -107,17 +107,39 @@ public sealed class WebhooksOptions
     /// <summary>How long one call may take (default 10 seconds).</summary>
     public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(10);
 
-    /// <summary>How many times one message is tried to be announced before it is given up (default 3, with a pause that doubles).</summary>
+    /// <summary>
+    /// How many times one message is tried to be announced before it is given up (default 6). The first try is made at once; each next one waits twice as long as the one before
+    /// (<see cref="RetryBackoff"/>, at most <see cref="MaxRetryBackoff"/>), so the default keeps a message for about half an hour; the call is not held up between the tries.
+    /// </summary>
     [Range(1, 10)]
-    public int MaxAttempts { get; set; } = 3;
+    public int MaxAttempts { get; set; } = 6;
 
-    /// <summary>After this many messages in a row that could not be announced, the webhook is switched off (default 10); the user sees it in the settings.</summary>
+    /// <summary>The pause before the second try of a message (default 1 minute); it doubles for each next one.</summary>
+    [Range(typeof(TimeSpan), "00:00:01", "01:00:00")]
+    public TimeSpan RetryBackoff { get; set; } = TimeSpan.FromMinutes(1);
+
+    /// <summary>The longest pause between two tries (default 1 hour).</summary>
+    [Range(typeof(TimeSpan), "00:00:01", "1.00:00:00")]
+    public TimeSpan MaxRetryBackoff { get; set; } = TimeSpan.FromHours(1);
+
+    /// <summary>After this many messages in a row that could not be announced (all the tries spent), the webhook is switched off (default 10); the user sees it in the settings.</summary>
     [Range(1, 1000)]
     public int DisableAfterFailures { get; set; } = 10;
 
-    /// <summary>The most messages announced in one round for one webhook (default 20); a burst beyond it is announced in the next rounds.</summary>
+    /// <summary>The most messages announced in one round for one webhook (default 50); a burst beyond it is announced in the next rounds.</summary>
     [Range(1, 200)]
-    public int MaxPerRound { get; set; } = 20;
+    public int MaxPerRound { get; set; } = 50;
+
+    /// <summary>
+    /// The most announcements that wait for one webhook (default 1000). When the receiver is slow or down and the queue is full, the mailbox is not looked at beyond it: the messages
+    /// that did not fit are queued when there is room again, none is lost.
+    /// </summary>
+    [Range(10, 10000)]
+    public int MaxQueued { get; set; } = 1000;
+
+    /// <summary>An announcement that has waited this long is dropped (default 24 hours): news of yesterday's mail is no news.</summary>
+    [Range(typeof(TimeSpan), "00:01:00", "30.00:00:00")]
+    public TimeSpan MaxEventAge { get; set; } = TimeSpan.FromHours(24);
 
     /// <summary>The ports a webhook may use (default 443).</summary>
     public List<int> AllowedPorts { get; set; } = [443];

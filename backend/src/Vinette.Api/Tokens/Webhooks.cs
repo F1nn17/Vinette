@@ -117,24 +117,32 @@ public static class WebhookPayload
     public const string SignatureHeader = "X-Vinette-Signature";
     public const string EventHeader = "X-Vinette-Event";
     public const string DeliveryHeader = "X-Vinette-Delivery";
+    public const string AttemptHeader = "X-Vinette-Attempt";
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
 
     /// <summary>The body: the event, the mailbox, the folder, the message id, when it arrived; the sender and the subject only if the user asked for them.</summary>
-    public static string Body(string deliveryId, string mailbox, MessageListItem item, bool includeSender, bool includeSubject) =>
+    public static string Body(string deliveryId, string mailbox, MessageId id, DateTimeOffset date, string? from, string? subject) =>
         JsonSerializer.Serialize(
             new
             {
                 @event = "message.new",
                 delivery = deliveryId,
                 mailbox,
-                folder = item.Id.Folder,
-                messageId = item.Id.ToString(),
-                date = item.Date,
-                from = includeSender ? item.From?.Address : null,
-                subject = includeSubject ? item.Subject : null,
+                folder = id.Folder,
+                messageId = id.ToString(),
+                date,
+                from,
+                subject,
             },
             Json);
+
+    /// <summary>
+    /// The identifier of the announcement of one message: the same for every try, on every instance, so a receiver that gets a call twice (a try whose answer was lost, an instance that died
+    /// after calling) can tell. It names the webhook generation, the folder numbering and the message, and nothing else.
+    /// </summary>
+    public static string DeliveryId(string connectionId, long stamp, uint uidValidity, uint uid) =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Create(CultureInfo.InvariantCulture, $"{connectionId}|{stamp}|{uidValidity}|{uid}"))))[..16];
 
     /// <summary>The signature header: <c>t=&lt;unix seconds&gt;,v1=&lt;hex HMAC-SHA256 of "t.body" with the secret&gt;</c>. A receiver checks it and the age of <c>t</c>.</summary>
     public static string Sign(string secret, string body, DateTimeOffset now)
@@ -146,11 +154,15 @@ public static class WebhookPayload
 }
 
 /// <summary>
-/// One round of the webhooks (VIN-234, VIN-255): for every token that has a live webhook, looks at its inbox, and announces the messages that arrived since the last round. The position
-/// (the last message announced) is kept in <see cref="INotificationCursors"/>: in Redis it is shared by every instance, so a message is announced by one of them, and it outlives a restart,
-/// so mail that arrived while the server was down is announced afterwards (without Redis it is in memory and a restart starts from what is in the inbox then). A message is claimed by moving
-/// the position past it before it is announced; one whose announcement fails after the allowed attempts is given up, and after <see cref="WebhooksOptions.DisableAfterFailures"/> such
-/// messages in a row (counted by the instance that tried) the webhook is switched off.
+/// One round of the webhooks (VIN-234, VIN-255, VIN-286): for every token that has a live webhook, (1) looks at its inbox and queues an announcement for every message that arrived since the
+/// last round, however many there are (the inbox is read in pages after the position, not just the newest ones), then (2) delivers the announcements that are due. The position and the queue
+/// are kept in <see cref="INotificationCursors"/>: in Redis they are shared by every instance, so a message is queued by one of them and called for by one of them, and they outlive a restart,
+/// so mail that arrived while the server was down is announced afterwards (without Redis they are in memory and a restart starts from what is in the inbox then). Queueing a message and moving
+/// the position past it is one step, and a message stays in the queue until its call is answered or given up, so a crash between the two loses nothing: at worst the call is made again, with the same
+/// delivery identifier. A call that fails is made again later with a pause that doubles (<see cref="WebhooksOptions.RetryBackoff"/>); one that fails <see cref="WebhooksOptions.MaxAttempts"/> times is given up,
+/// and after <see cref="WebhooksOptions.DisableAfterFailures"/> such messages in a row the webhook is switched off. The queue holds at most <see cref="WebhooksOptions.MaxQueued"/> announcements: when
+/// it is full the mailbox is simply not read further, and the rest is queued when there is room. Everything belongs to the generation of the webhook (when it was set): a late round of a webhook that was
+/// replaced, switched off or removed finds nothing of its own to change.
 /// </summary>
 public sealed partial class WebhookRunner(
     IAppTokenStore store,
@@ -165,19 +177,20 @@ public sealed partial class WebhookRunner(
     TimeProvider time,
     ILogger<WebhookRunner> logger)
 {
-    private readonly Dictionary<string, int> failures = new(StringComparer.Ordinal);
+    /// <summary>How many webhooks are looked at and called at the same time in one round.</summary>
+    internal const int MaxParallelPolls = 8;
+
+    private const string Folder = "INBOX";
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "A webhook round failed ({Reason})")]
     private partial void RoundFailed(string reason);
 
-    /// <summary>Forgets what is known of a token (its webhook was changed or removed). If the shared state cannot be reached the position is left to expire: a changed webhook never uses it (it belongs to the webhook it was made for).</summary>
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Webhook announcements that waited too long were dropped ({Count})")]
+    private partial void AnnouncementsExpired(int count);
+
+    /// <summary>Forgets what is known of a token (its webhook was changed or removed): the position and the queue. If the shared state cannot be reached they are left to expire: a changed webhook never uses them (they belong to the webhook they were made for).</summary>
     public async Task ForgetAsync(string connectionId, CancellationToken cancellationToken)
     {
-        lock (failures)
-        {
-            _ = failures.Remove(connectionId);
-        }
-
         try
         {
             await cursors.ForgetAsync(connectionId, cancellationToken).ConfigureAwait(false);
@@ -195,68 +208,152 @@ public sealed partial class WebhookRunner(
             return;
         }
 
-        foreach (var token in await store.ListWithWebhooksAsync(cancellationToken).ConfigureAwait(false))
+        // One endpoint that does not answer costs a message MaxAttempts x Timeout and a webhook DisableAfterFailures messages, minutes in all: the others must not wait for it.
+        var due = (await store.ListWithWebhooksAsync(cancellationToken).ConfigureAwait(false))
+            .Where(token => token.Webhook is { DisabledAt: null } && token.ExpiresAt > time.GetUtcNow())
+            .ToList();
+        await Parallel.ForEachAsync(due, new ParallelOptions { MaxDegreeOfParallelism = MaxParallelPolls, CancellationToken = cancellationToken }, async (token, ct) =>
         {
-            if (token.Webhook is not { DisabledAt: null } || token.ExpiresAt <= time.GetUtcNow())
-            {
-                continue;
-            }
-
             try
             {
-                await PollAsync(token, cancellationToken).ConfigureAwait(false);
+                await PollAsync(token, ct).ConfigureAwait(false);
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
-                // The mailbox or the shared state could not be read now (server down, password changed): tried again in the next round. Nothing about the mailbox goes into the log.
+                // The mailbox or the shared state could not be read now (server down, password changed): tried again in the next round. Nothing about the mailbox goes into the log
                 RoundFailed(exception.GetType().Name);
             }
-        }
+        }).ConfigureAwait(false);
     }
 
     private async Task PollAsync(AppTokenRecord token, CancellationToken cancellationToken)
     {
+        try
+        {
+            await QueueNewMessagesAsync(token, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // The mailbox cannot be read now: what is already queued is still delivered below (unless it needs the mailbox too).
+            RoundFailed(exception.GetType().Name);
+        }
+
+        await DeliverDueAsync(token, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Queues an announcement for every message after the position, oldest first, a page at a time; moves the position with them.</summary>
+    private async Task QueueNewMessagesAsync(AppTokenRecord token, CancellationToken cancellationToken)
+    {
         var webhook = token.Webhook!;
         var connection = tokens.ConnectionIdOf(token);
         var credentials = tokens.ToMailCredentials(token);
-        var page = await gateway.ExecuteAsync(
+        var newestPage = await gateway.ExecuteAsync(
             credentials,
-            (session, ct) => session.ListMessagesAsync(new MessageListQuery("INBOX", null, MessageListQuery.MaxLimit, NewestFirst: true, IncludePreview: false), ct),
+            (session, ct) => session.ListMessagesAsync(new MessageListQuery(Folder, null, 1, NewestFirst: true, IncludePreview: false), ct),
             cancellationToken).ConfigureAwait(false);
-        var newest = page.Items.Count == 0 ? 0 : page.Items.Max(i => i.Id.Uid);
+        var newest = newestPage.Items.Count == 0 ? 0 : newestPage.Items.Max(i => i.Id.Uid);
         var stamp = webhook.CreatedAt.UtcTicks;
-        if (await cursors.GetAsync(connection, cancellationToken).ConfigureAwait(false) is not { } last || last.Stamp != stamp || last.Validity != page.UidValidity)
+        if (await cursors.GetAsync(connection, cancellationToken).ConfigureAwait(false) is not { } position || position.Stamp != stamp || position.Validity != newestPage.UidValidity)
         {
             // The first look (or the webhook was set again, or the numbering of the folder changed): what is there now is the starting point, not news.
-            await cursors.StartAsync(connection, new NotificationCursor(stamp, page.UidValidity, newest), cancellationToken).ConfigureAwait(false);
+            await cursors.StartAsync(connection, new NotificationCursor(stamp, newestPage.UidValidity, newest), cancellationToken).ConfigureAwait(false);
             return;
         }
 
-        var fresh = page.Items.Where(i => i.Id.Uid > last.Uid).OrderBy(i => i.Id.Uid).Take(options.Value.MaxPerRound).ToList();
-        if (fresh.Count == 0)
+        // The page that is read ends where the queue would be full: a full queue (a receiver that is down) stops the reading, it does not lose messages.
+        while (newest > position.Uid)
         {
-            return;
-        }
-
-        var address = WebhookAddress.Validate(webhook.Url, options.Value.AllowedPorts);
-        var secret = protector.Unprotect(webhook.ProtectedSecret);
-        foreach (var item in fresh)
-        {
-            // Claim the message before announcing it: of two instances that see it, only the one that moves the position announces.
-            if (!await cursors.AdvanceAsync(connection, last, item.Id.Uid, cancellationToken).ConfigureAwait(false))
+            var after = position.Uid == 0 ? (MessageCursor?)null : new MessageCursor(position.Validity, position.Uid);
+            var page = await gateway.ExecuteAsync(
+                credentials,
+                (session, ct) => session.ListMessagesAsync(new MessageListQuery(Folder, after, MessageListQuery.MaxLimit, NewestFirst: false, IncludePreview: false), ct),
+                cancellationToken).ConfigureAwait(false);
+            var now = time.GetUtcNow();
+            var announcements = page.Items
+                .Where(i => i.Id.Uid > position.Uid)
+                .OrderBy(i => i.Id.Uid)
+                .Select(i => new QueuedNotification(i.Id.Uid, 0, i.Date.ToUnixTimeMilliseconds(), now.ToUnixTimeMilliseconds()))
+                .ToList();
+            if (announcements.Count == 0 || page.UidValidity != position.Validity)
             {
                 return;
             }
 
-            last = last with { Uid = item.Id.Uid };
-            var delivered = address is not null && await DeliverAsync(token, webhook, address, secret, item, cancellationToken).ConfigureAwait(false);
-            int count;
-            lock (failures)
+            // Claim the messages before announcing them: of two instances that see them, only the one that moves the position queues them.
+            var queued = await cursors.EnqueueAsync(connection, position, announcements, options.Value.MaxQueued, now, cancellationToken).ConfigureAwait(false);
+            if (queued <= 0)
             {
-                failures[connection] = count = delivered ? 0 : failures.GetValueOrDefault(connection) + 1;
+                return;
             }
 
-            if (!delivered && count >= options.Value.DisableAfterFailures)
+            position = position with { Uid = announcements[queued - 1].Uid };
+            if (queued < announcements.Count || page.Next is null)
+            {
+                return;
+            }
+        }
+    }
+
+    /// <summary>Calls the webhook for the announcements that are due (at most <see cref="WebhooksOptions.MaxPerRound"/>), oldest first.</summary>
+    private async Task DeliverDueAsync(AppTokenRecord token, CancellationToken cancellationToken)
+    {
+        var webhook = token.Webhook!;
+        var connection = tokens.ConnectionIdOf(token);
+        var stamp = webhook.CreatedAt.UtcTicks;
+        var settings = options.Value;
+        var started = time.GetUtcNow();
+        var lease = settings.PollInterval * 2 + settings.Timeout;
+        if (await cursors.ClaimAsync(connection, stamp, started, lease, settings.MaxEventAge, settings.MaxPerRound, cancellationToken).ConfigureAwait(false) is not { } claim)
+        {
+            return;
+        }
+
+        if (claim.Expired > 0)
+        {
+            AnnouncementsExpired(claim.Expired);
+        }
+
+        if (claim.Events.Count == 0 || await cursors.GetAsync(connection, cancellationToken).ConfigureAwait(false) is not { } position || position.Stamp != stamp)
+        {
+            return;
+        }
+
+        var address = WebhookAddress.Validate(webhook.Url, settings.AllowedPorts);
+        var secret = protector.Unprotect(webhook.ProtectedSecret);
+        var needsMessage = webhook.IncludeSender || webhook.IncludeSubject;
+        var messages = needsMessage ? await ReadMessagesAsync(tokens.ToMailCredentials(token), position.Validity, claim.Events, cancellationToken).ConfigureAwait(false) : [];
+        foreach (var announcement in claim.Events)
+        {
+            // What is claimed is ours until the lease runs out; past that another instance may take it, so do not start a call that could end after it.
+            if (time.GetUtcNow() + settings.Timeout >= started + lease)
+            {
+                return;
+            }
+
+            // The webhook may have been replaced or switched off while the earlier calls were made: its successor starts afresh.
+            if (await cursors.GetAsync(connection, cancellationToken).ConfigureAwait(false) is not { } current || current.Stamp != stamp)
+            {
+                return;
+            }
+
+            MessageListItem? message = null;
+            if (needsMessage && !messages.TryGetValue(announcement.Uid, out message))
+            {
+                // Deleted before it was announced: there is nothing to say about it.
+                _ = await cursors.CompleteAsync(connection, stamp, announcement, cancellationToken).ConfigureAwait(false);
+                continue;
+            }
+
+            var delivered = address is not null && await DeliverAsync(token, webhook, address, secret, position.Validity, announcement, message, cancellationToken).ConfigureAwait(false);
+            if (delivered)
+            {
+                _ = await cursors.CompleteAsync(connection, stamp, announcement, cancellationToken).ConfigureAwait(false);
+            }
+            else if (address is not null && announcement.Attempt + 1 < settings.MaxAttempts)
+            {
+                _ = await cursors.RetryAsync(connection, stamp, announcement, time.GetUtcNow() + PauseAfter(announcement.Attempt + 1), cancellationToken).ConfigureAwait(false);
+            }
+            else if (await cursors.GiveUpAsync(connection, stamp, announcement, cancellationToken).ConfigureAwait(false) >= settings.DisableAfterFailures)
             {
                 _ = await store.UpdateAsync(token.Address, token.Id, t => SwitchOff(t, webhook.CreatedAt, time.GetUtcNow()), cancellationToken).ConfigureAwait(false);
                 audit.Record(new AuditEvent("webhook.disabled", "succeeded", token.Address, null, new Dictionary<string, string> { ["token"] = token.Id }));
@@ -266,38 +363,75 @@ public sealed partial class WebhookRunner(
         }
     }
 
+    /// <summary>The pause before the next try of a message whose <paramref name="failedAttempts"/>-th try has just failed: <see cref="WebhooksOptions.RetryBackoff"/>, doubling, up to <see cref="WebhooksOptions.MaxRetryBackoff"/>.</summary>
+    internal TimeSpan PauseAfter(int failedAttempts)
+    {
+        var settings = options.Value;
+        var pause = settings.RetryBackoff;
+        for (var i = 1; i < failedAttempts && pause < settings.MaxRetryBackoff; i++)
+        {
+            pause *= 2;
+        }
+
+        return pause < settings.MaxRetryBackoff ? pause : settings.MaxRetryBackoff;
+    }
+
+    /// <summary>The messages of the announcements, for a webhook that tells the sender or the subject: found by reading the inbox from the oldest of them. A message that is gone is simply missing.</summary>
+    private async Task<Dictionary<uint, MessageListItem>> ReadMessagesAsync(MailCredentials credentials, uint validity, IReadOnlyList<QueuedNotification> announcements, CancellationToken cancellationToken)
+    {
+        var wanted = announcements.Select(a => a.Uid).ToHashSet();
+        var lowest = wanted.Min();
+        var highest = wanted.Max();
+        var found = new Dictionary<uint, MessageListItem>();
+        var after = lowest <= 1 ? (MessageCursor?)null : new MessageCursor(validity, lowest - 1);
+        for (var pages = 0; pages < 10 && found.Count < wanted.Count; pages++)
+        {
+            var start = after;
+            var page = await gateway.ExecuteAsync(
+                credentials,
+                (session, ct) => session.ListMessagesAsync(new MessageListQuery(Folder, start, MessageListQuery.MaxLimit, NewestFirst: false, IncludePreview: false), ct),
+                cancellationToken).ConfigureAwait(false);
+            foreach (var item in page.Items.Where(i => wanted.Contains(i.Id.Uid)))
+            {
+                found[item.Id.Uid] = item;
+            }
+
+            if (page.Next is null || page.Items.Count == 0 || page.Items[^1].Id.Uid >= highest)
+            {
+                break;
+            }
+
+            after = page.Next;
+        }
+
+        return found;
+    }
+
     /// <summary>
     /// Switches off the webhook that failed, and only that one: the user may have set a new one (a new <c>CreatedAt</c>) while the old one was failing, and a late switch-off must not turn it off (N-01, VIN-276).
     /// </summary>
     internal static AppTokenRecord SwitchOff(AppTokenRecord token, DateTimeOffset failedWebhookCreatedAt, DateTimeOffset now) =>
         token.Webhook is { } current && current.CreatedAt == failedWebhookCreatedAt ? token with { Webhook = current with { DisabledAt = now } } : token;
 
-    private async Task<bool> DeliverAsync(AppTokenRecord token, AppTokenWebhook webhook, Uri address, string secret, MessageListItem item, CancellationToken cancellationToken)
+    /// <summary>One try: the same body and delivery identifier every time (the signature and its time are made anew), the number of the try in a header.</summary>
+    private async Task<bool> DeliverAsync(AppTokenRecord token, AppTokenWebhook webhook, Uri address, string secret, uint validity, QueuedNotification announcement, MessageListItem? message, CancellationToken cancellationToken)
     {
-        var delivery = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(8));
-        var body = WebhookPayload.Body(delivery, token.Address, item, webhook.IncludeSender, webhook.IncludeSubject);
-        var pause = TimeSpan.FromSeconds(1);
-        for (var attempt = 1; attempt <= options.Value.MaxAttempts; attempt++)
+        var delivery = WebhookPayload.DeliveryId(tokens.ConnectionIdOf(token), webhook.CreatedAt.UtcTicks, validity, announcement.Uid);
+        var body = WebhookPayload.Body(
+            delivery,
+            token.Address,
+            new MessageId(Folder, validity, announcement.Uid),
+            DateTimeOffset.FromUnixTimeMilliseconds(announcement.ArrivedMs),
+            webhook.IncludeSender ? message?.From?.Address : null,
+            webhook.IncludeSubject ? message?.Subject : null);
+        var headers = new Dictionary<string, string>
         {
-            var headers = new Dictionary<string, string>
-            {
-                [WebhookPayload.SignatureHeader] = WebhookPayload.Sign(secret, body, time.GetUtcNow()),
-                [WebhookPayload.EventHeader] = "message.new",
-                [WebhookPayload.DeliveryHeader] = delivery,
-            };
-            if (await sender.SendAsync(address, body, headers, cancellationToken).ConfigureAwait(false))
-            {
-                return true;
-            }
-
-            if (attempt < options.Value.MaxAttempts)
-            {
-                await Task.Delay(pause, time, cancellationToken).ConfigureAwait(false);
-                pause *= 2;
-            }
-        }
-
-        return false;
+            [WebhookPayload.SignatureHeader] = WebhookPayload.Sign(secret, body, time.GetUtcNow()),
+            [WebhookPayload.EventHeader] = "message.new",
+            [WebhookPayload.DeliveryHeader] = delivery,
+            [WebhookPayload.AttemptHeader] = (announcement.Attempt + 1).ToString(CultureInfo.InvariantCulture),
+        };
+        return await sender.SendAsync(address, body, headers, cancellationToken).ConfigureAwait(false);
     }
 }
 
