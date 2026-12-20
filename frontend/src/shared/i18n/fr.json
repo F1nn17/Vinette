@@ -487,8 +487,12 @@
       "import": "Importer des messages dans ce dossier",
       "importing": "Import en cours…",
       "progress": "Envoi du fichier",
-      "importHint": "Choisissez un fichier de messages, un seul message ou un zip de messages. Les messages présents deux fois dans le fichier sont ignorés.",
-      "result": "Ajoutés : {{imported}}, ignorés : {{skipped}}, illisibles : {{failed}}."
+      "importHint": "Choisissez un fichier de messages, un seul message ou un zip de messages. Les messages déjà présents dans le dossier ou en double dans le fichier sont ignorés : vous pouvez donc réimporter le même fichier sans risque.",
+      "result": "Ajoutés : {{imported}}, ignorés : {{skipped}}, illisibles : {{failed}}.",
+      "resultDuplicates": "Déjà dans le dossier : {{duplicates}}.",
+      "stoppedTimeout": "L’importation a pris trop de temps et s’est arrêtée. Ce qui a été ajouté reste dans le dossier ; importez de nouveau le même fichier pour n’ajouter que ce qui manque.",
+      "stoppedUnpacked": "Le fichier se décompresse en un volume supérieur à la limite autorisée, l’importation s’est donc arrêtée. Ce qui a été ajouté reste dans le dossier ; découpez le fichier en fichiers plus petits.",
+      "stoppedUnreadable": "Le reste du fichier n’a pas pu être lu, l’importation s’est donc arrêtée. Ce qui a été ajouté reste dans le dossier."
     },
     "userData": {
       "title": "Mes réglages et mes données",
@@ -683,6 +687,7 @@
     "import_invalid": "Ce fichier ne ressemble pas à des messages. Choisissez un fichier de messages (mbox, un seul message ou un zip de messages).",
     "export_too_large": "Le dossier est trop volumineux pour être exporté d’un seul coup. Déplacez une partie des messages dans un autre dossier et réessayez.",
     "transfer_busy": "Un autre import ou export de vos messages est encore en cours. Attendez qu’il se termine et réessayez.",
+    "transfer_capacity": "De nombreux imports et exports sont en cours. Patientez un instant et réessayez.",
     "app_tokens_disabled": "Les clés d’accès pour scripts et programmes sont désactivées ici.",
     "webhooks_disabled": "L’annonce des nouveaux messages à une adresse web est désactivée ici.",
     "webhook_address_refused": "Cette adresse web ne peut pas être utilisée. Elle doit être une adresse sécurisée d’un site public, et non une adresse d’un réseau privé.",

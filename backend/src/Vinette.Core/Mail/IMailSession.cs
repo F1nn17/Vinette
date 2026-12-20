@@ -199,6 +199,13 @@ public interface IMailSession : IAsyncDisposable
     Task<MessageId?> AppendMessageAsync(string folder, ReadOnlyMemory<byte> message, bool seen, bool draft, DateTimeOffset sentAt, CancellationToken cancellationToken);
 
     /// <summary>
+    /// The Message-IDs of the mails already in a folder, so that putting the same file in again (an import) can leave out what is there (VIN-277). Null when the
+    /// session cannot say or the folder holds more than <paramref name="limit"/> mails (then the check is not made); ids are the header's value without the angle brackets.
+    /// </summary>
+    /// <exception cref="MailFolderNotFoundException">There is no such folder.</exception>
+    Task<IReadOnlySet<string>?> ListMessageIdsAsync(string folder, int limit, CancellationToken cancellationToken) => Task.FromResult<IReadOnlySet<string>?>(null);
+
+    /// <summary>
     /// Watches the inbox and reports what the server says about it (IMAP IDLE; on a server without it, a check every few seconds),
     /// until <paramref name="cancellationToken"/> is cancelled or the connection breaks (which throws). The server is asked to
     /// end an IDLE and start a new one every <paramref name="restartAfter"/>, as servers drop an IDLE that lasts too long. While it

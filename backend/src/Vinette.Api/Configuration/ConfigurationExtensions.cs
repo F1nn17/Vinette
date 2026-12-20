@@ -48,6 +48,7 @@ public static class ConfigurationExtensions
         services.AddSingleton<Vinette.Api.Pgp.IWkdKeyFinder, Vinette.Api.Pgp.WkdKeyFinder>();
         services.AddSingleton<Vinette.Api.Pgp.WkdLimiter>();
         AddValidated<TransferOptions>(services, configuration, TransferOptions.SectionName);
+        services.AddSingleton<Vinette.Api.Mail.TransferGate>();
         AddValidated<AppTokensOptions>(services, configuration, AppTokensOptions.SectionName);
         AddValidated<WebhooksOptions>(services, configuration, WebhooksOptions.SectionName);
         AddValidated<SharedMailboxesOptions>(services, configuration, SharedMailboxesOptions.SectionName);

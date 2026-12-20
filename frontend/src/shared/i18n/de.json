@@ -484,8 +484,12 @@
       "import": "Nachrichten in diesen Ordner importieren",
       "importing": "Import läuft …",
       "progress": "Datei wird gesendet",
-      "importHint": "Wählen Sie eine Datei mit Nachrichten, eine einzelne Nachricht oder ein Zip mit Nachrichten. Nachrichten, die in der Datei doppelt vorkommen, werden übersprungen.",
-      "result": "Hinzugefügt: {{imported}}, übersprungen: {{skipped}}, nicht lesbar: {{failed}}."
+      "importHint": "Wählen Sie eine Datei mit Nachrichten, eine einzelne Nachricht oder ein Zip mit Nachrichten. Nachrichten, die bereits im Ordner sind oder in der Datei doppelt vorkommen, werden übersprungen – dieselbe Datei können Sie deshalb gefahrlos erneut hinzufügen.",
+      "result": "Hinzugefügt: {{imported}}, übersprungen: {{skipped}}, nicht lesbar: {{failed}}.",
+      "resultDuplicates": "Bereits im Ordner: {{duplicates}}.",
+      "stoppedTimeout": "Der Import hat zu lange gedauert und wurde angehalten. Was hinzugefügt wurde, bleibt im Ordner; fügen Sie dieselbe Datei erneut hinzu, um nur das Fehlende zu ergänzen.",
+      "stoppedUnpacked": "Die Datei wird größer entpackt, als erlaubt ist, deshalb wurde der Import angehalten. Was hinzugefügt wurde, bleibt im Ordner; teilen Sie die Datei in kleinere auf.",
+      "stoppedUnreadable": "Der Rest der Datei konnte nicht gelesen werden, deshalb wurde der Import angehalten. Was hinzugefügt wurde, bleibt im Ordner."
     },
     "userData": {
       "title": "Meine Einstellungen und Daten",
@@ -675,6 +679,7 @@
     "import_invalid": "Diese Datei sieht nicht nach Nachrichten aus. Wählen Sie eine Datei mit Nachrichten (mbox, eine einzelne Nachricht oder ein Zip mit Nachrichten).",
     "export_too_large": "Der Ordner ist zu groß, um ihn auf einmal herunterzuladen. Verschieben Sie einen Teil der Nachrichten in einen anderen Ordner und versuchen Sie es erneut.",
     "transfer_busy": "Ein anderer Import oder Export Ihrer Nachrichten läuft noch. Warten Sie, bis er beendet ist, und versuchen Sie es erneut.",
+    "transfer_capacity": "Zurzeit laufen viele Importe und Exporte. Warten Sie einen Moment und versuchen Sie es erneut.",
     "app_tokens_disabled": "Zugangsschlüssel für Skripte und Programme sind hier ausgeschaltet.",
     "webhooks_disabled": "Benachrichtigungen über neue Nachrichten an eine Webadresse sind hier ausgeschaltet.",
     "webhook_address_refused": "Diese Webadresse kann nicht verwendet werden. Sie muss eine gesicherte Adresse einer öffentlichen Seite sein, keine Adresse in einem privaten Netz.",
