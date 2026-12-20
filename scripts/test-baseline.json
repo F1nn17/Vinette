@@ -1,0 +1,7 @@
+{
+  "frontend (vitest)": 1733,
+  "Vinette.Api.Tests": 1282,
+  "Vinette.Core.Tests": 591,
+  "Vinette.Mail.Tests": 1261,
+  "e2e (playwright)": 120
+}

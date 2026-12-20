@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { defineConfig, devices } from '@playwright/test';
 
 /**
@@ -9,6 +10,13 @@ const external = process.env.VINETTE_E2E_URL;
 const backendUrl = 'http://localhost:5080';
 const frontendUrl = 'http://localhost:5173';
 
+// Scenarios in quarantine (e2e/quarantine.json, checked by scripts/check-quarantine.mjs): skipped, each with an owner and an expiry date.
+const quarantined = (
+  JSON.parse(readFileSync(new URL('./e2e/quarantine.json', import.meta.url), 'utf8')) as {
+    entries: { test: string }[];
+  }
+).entries.map((entry) => entry.test.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+
 export default defineConfig({
   testDir: './e2e',
   // One worker: the scenarios share one backend and one mail server, and Dovecot delays logins per address.
@@ -16,8 +24,11 @@ export default defineConfig({
   timeout: 60_000,
   expect: { timeout: 15_000 },
   forbidOnly: !!process.env.CI,
+  grepInvert: quarantined.length > 0 ? new RegExp(quarantined.join('|')) : undefined,
   retries: process.env.CI ? 1 : 0,
-  reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : [['list']],
+  reporter: process.env.CI
+    ? [['list'], ['html', { open: 'never' }], ['json', { outputFile: 'test-results/report.json' }]]
+    : [['list']],
   use: {
     baseURL: external ?? frontendUrl,
     // The application follows the browser's language until the user chooses one; the scenarios read Russian texts.

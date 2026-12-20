@@ -34,3 +34,4 @@ appsettings.Local.json
 
 # make package
 artifacts/
+backend/**/StrykerOutput/

@@ -44,3 +44,12 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "dotnet/aspnet"
         update-types: ["version-update:semver-major"]
+
+  # The images of the compose files (dev mail, Radicale, GreenMail) are pinned by exact version (scripts/check-pins.mjs): Dependabot moves them.
+  - package-ecosystem: docker-compose
+    directory: /deploy/docker
+    schedule:
+      interval: weekly
+    groups:
+      compose-minor-and-patch:
+        update-types: [minor, patch]

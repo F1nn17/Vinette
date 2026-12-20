@@ -1,0 +1,13 @@
+{
+  "backend": {
+    "Vinette.Api": 66.65,
+    "Vinette.Core": 67.93,
+    "Vinette.Mail": 51.73
+  },
+  "frontend": {
+    "lines": 90.89,
+    "statements": 89.17,
+    "branches": 84.44,
+    "functions": 84.55
+  }
+}

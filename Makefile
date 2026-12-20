@@ -15,6 +15,8 @@ VERSION  ?= $(shell sed -n 's:.*<VersionPrefix>\(.*\)</VersionPrefix>.*:\1:p' $(
 PYTHON ?= $(shell command -v python3 2>/dev/null || command -v python 2>/dev/null)
 SEED_ARGS ?=
 LOAD_ARGS ?=
+# Extra arguments for the test host of `make test-integration` (CI passes the TRX report here).
+TEST_ARGS ?=
 
 # pnpm is pinned by "packageManager" in frontend/package.json and resolved through corepack.
 export COREPACK_ENABLE_DOWNLOAD_PROMPT := 0
@@ -22,7 +24,7 @@ DOTNET := cd $(BACKEND) && dotnet
 PNPM := cd $(FRONTEND) && corepack pnpm
 
 .DEFAULT_GOAL := help
-.PHONY: help setup dev dev-backend dev-frontend dev-mail dev-mail-check dev-mail-down seed seed-reset load-test build test test-integration e2e lint check-version check-bundle check-licenses third-party-licenses format check api-types docker scan-image package clean
+.PHONY: help setup dev dev-backend dev-frontend dev-mail dev-mail-check dev-mail-down seed seed-reset load-test build test coverage test-integration e2e lint check-version check-bundle check-licenses check-pins check-quarantine third-party-licenses format check api-types docker scan-image package clean
 
 help: ## Show available targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -64,6 +66,16 @@ test: ## Run backend and frontend unit tests (no Docker needed)
 	$(PNPM) test
 	node --test "scripts/*.test.mjs"
 
+# What `check` runs, with coverage and reports (VIN-280): the TRX and JUnit files, the summary of executed / skipped / retried tests (fails when a suite ran
+# nothing or fewer tests than its floor, scripts/test-baseline.json) and the coverage ratchet (fails below scripts/coverage-baseline.json). CI runs it as
+# its own job; the numbers only go up: `node scripts/coverage-ratchet.mjs --update` and `node scripts/test-report.mjs ... --update` write new floors.
+coverage: ## Unit tests with coverage and reports; fails below the coverage floor (scripts/coverage-baseline.json)
+	rm -rf $(BACKEND)/TestResults $(FRONTEND)/coverage $(FRONTEND)/test-results/junit.xml
+	$(DOTNET) test --solution $(SLN) --no-restore -- --filter-not-trait "Category=Integration" --coverlet --coverlet-output-format cobertura --report-trx
+	$(PNPM) test:coverage
+	node scripts/test-report.mjs --trx $(BACKEND)/TestResults --junit $(FRONTEND)/test-results/junit.xml
+	node scripts/coverage-ratchet.mjs --backend $(BACKEND)/TestResults --frontend $(FRONTEND)/coverage
+
 # Only the projects that have integration tests, and no ignoring of "no test ran" (exit code 8): if every integration test disappeared (a renamed
 # trait, a broken filter), the job must fail instead of passing with nothing run.
 test-integration: ## Run backend integration tests against a real Dovecot in Docker (Testcontainers)
@@ -72,8 +84,8 @@ test-integration: ## Run backend integration tests against a real Dovecot in Doc
 	@# Built once first: two builds side by side race on the files of the projects they share (Vinette.Mail), and one of them fails.
 	$(DOTNET) build $(SLN) --no-restore
 	@status=0; \
-	$(DOTNET) test --project tests/Vinette.Mail.Tests --no-build -- --filter-trait "Category=Integration" & mail=$$!; \
-	$(DOTNET) test --project tests/Vinette.Api.Tests --no-build -- --filter-trait "Category=Integration" & api=$$!; \
+	$(DOTNET) test --project tests/Vinette.Mail.Tests --no-build -- --filter-trait "Category=Integration" $(TEST_ARGS) & mail=$$!; \
+	$(DOTNET) test --project tests/Vinette.Api.Tests --no-build -- --filter-trait "Category=Integration" $(TEST_ARGS) & api=$$!; \
 	wait $$mail || status=1; wait $$api || status=1; exit $$status
 
 # The long fuzz and chaos tests (VIN-283, VIN-284): tens of thousands of rounds, minutes of work. Not part of make check; nightly in CI (long-tests.yml).
@@ -91,12 +103,18 @@ ifneq ($(E2E_MAIL),0)
 endif
 	$(PNPM) e2e
 
-lint: check-version check-licenses ## Check code style, static analysis, versions and dependency licenses
+lint: check-version check-licenses check-pins check-quarantine ## Check code style, static analysis, versions and dependency licenses
 	$(DOTNET) format $(SLN) --verify-no-changes --no-restore
 	$(PNPM) lint
 
 check-bundle: ## The built front end is within its size budget (run after build; budgets: docs/performance.md)
 	node scripts/check-bundle-size.mjs
+
+check-pins: ## Actions, base images and dev images are pinned (commit SHA, digest, exact tag)
+	node scripts/check-pins.mjs
+
+check-quarantine: ## No unstable e2e scenario is in quarantine without an owner, or past its expiry date
+	node scripts/check-quarantine.mjs
 
 check-version: ## Backend, frontend and Helm chart versions must match (Directory.Build.props is the source)
 	node scripts/check-version.mjs
