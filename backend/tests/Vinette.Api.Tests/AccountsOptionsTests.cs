@@ -111,4 +111,28 @@ public sealed class AccountsOptionsTests
         local.SmtpSecurity = ConnectionSecurity.None;
         Assert.Empty(Problems(new AccountsOptions { Enabled = true, Servers = [local] }));
     }
+
+    private static Microsoft.Extensions.Options.ValidateOptionsResult Primary(AccountsOptions options, string host = "imap.example.org") =>
+        new AccountsPrimaryServerValidator(Options.Create(new ImapOptions { Host = host })).Validate(null, options);
+
+    [Theory]
+    [InlineData("imap.example.org")]
+    [InlineData("IMAP.Example.ORG")]
+    [InlineData("imap.example.org.")]
+    public void A_Server_That_Is_The_Main_Server_Is_Refused_At_Start(string host)
+    {
+        var result = Primary(new AccountsOptions { Enabled = true, Servers = [Server(), Server("other", "imap.other.example")] }, host);
+
+        Assert.True(result.Failed);
+        Assert.Contains("'work'", result.FailureMessage, StringComparison.Ordinal);
+        Assert.DoesNotContain("'other'", result.FailureMessage, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_Main_Server_Is_Allowed_On_Purpose_And_Other_Servers_Always()
+    {
+        Assert.True(Primary(new AccountsOptions { Enabled = true, AllowPrimaryServer = true, Servers = [Server()] }).Succeeded);
+        Assert.True(Primary(new AccountsOptions { Enabled = true, Servers = [Server(imap: "imap.other.example")] }).Succeeded);
+        Assert.True(Primary(new AccountsOptions { Servers = [Server()] }).Succeeded);
+    }
 }

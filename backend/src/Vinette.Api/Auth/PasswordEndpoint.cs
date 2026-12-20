@@ -114,8 +114,26 @@ public static partial class AuthEndpoints
                 await mail.ReleaseAsync(id, cancellationToken);
             }
 
-            // Tokens for scripts (VIN-234) hold the old password: they are given the new one, so that the scripts go on working.
-            await http.RequestServices.GetRequiredService<Vinette.Api.Tokens.AppTokenService>().RekeyAsync(address, body.NewPassword, cancellationToken);
+            // Tokens for scripts (VIN-234) hold the old password. By default they end with the change (VIN-273: a token made by someone who knew the old password must not
+            // outlive the change that shuts them out); when the user asked to keep them, they are given the new password so that the scripts go on working.
+            var appTokens = http.RequestServices.GetRequiredService<Vinette.Api.Tokens.AppTokenService>();
+            var tokensEnded = 0;
+            if (body.KeepAppTokens)
+            {
+                await appTokens.RekeyAsync(address, body.NewPassword, cancellationToken);
+            }
+            else
+            {
+                var ids = await appTokens.RevokeAllAsync(address, cancellationToken);
+                tokensEnded = ids.Count;
+                var runner = http.RequestServices.GetRequiredService<Vinette.Api.Tokens.WebhookRunner>();
+                foreach (var connection in ids)
+                {
+                    await mail.ReleaseAsync(connection, cancellationToken);
+                    await runner.ForgetAsync(connection, cancellationToken);
+                }
+            }
+
             await sessions.EndAsync(current.Id, cancellationToken);
             var session = await sessions.CreateAsync(address, body.NewPassword, current.RememberMe, clientIp, cancellationToken);
             SessionCookie.Write(http.Response, session.Id, current.RememberMe, sessionOptions.Value, time);
@@ -125,6 +143,7 @@ public static partial class AuthEndpoints
             {
                 ["sessionsEnded"] = (ended.Count + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
                 ["scheduledReturned"] = returned.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                ["tokensEnded"] = tokensEnded.ToString(System.Globalization.CultureInfo.InvariantCulture),
             }));
             return Results.NoContent();
         }

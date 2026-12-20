@@ -329,7 +329,12 @@
         "password_too_weak": "Das neue Passwort ist zu kurz oder entspricht dem alten. Wählen Sie ein längeres.",
         "password_refused": "Das Mailsystem hat dieses Passwort nicht akzeptiert. Versuchen Sie ein anderes, längeres und schwierigeres.",
         "password_change_unavailable": "Das Passwort konnte jetzt nicht geändert werden, und es wurde nichts geändert. Versuchen Sie es später erneut."
-      }
+      },
+      "keepKeys": {
+        "label": "Schlüssel für Skripte behalten",
+        "hint": "Schlüssel: {{names}}. Ohne Haken funktionieren sie nicht mehr, und Ihre Skripte brauchen neue. Das ist sicherer, wenn Sie das Passwort aus Misstrauen ändern."
+      },
+      "keysEnded": "Die Schlüssel für Skripte wurden beendet: {{names}}. Ihre Skripte brauchen neue Schlüssel."
     },
     "identities": {
       "hint": "Sie können auch von diesen Adressen aus senden und in der Nachricht selbst eine auswählen. Welche Adressen erlaubt sind, entscheidet die Administration Ihres Mailsystems."
@@ -565,6 +570,11 @@
         "noCertificate": "Die Datei enthält kein Zertifikat mit privatem Schlüssel.",
         "generic": "Das Zertifikat konnte nicht hinzugefügt werden."
       }
+    },
+    "tokensNotice": {
+      "keys": "Diese Schlüssel für Skripte funktionieren weiter: {{names}}. Wenn Sie das Passwort geändert oder den zweiten Schritt aus Misstrauen eingeschaltet haben, beenden Sie die Schlüssel.",
+      "sites": "Meldungen über neue Nachrichten gehen an: {{sites}}.",
+      "link": "Schlüssel ansehen"
     }
   },
   "account": {
@@ -1383,7 +1393,8 @@
       "rejected": "Das Postfach hat die Adresse oder das Passwort nicht akzeptiert. Prüfen Sie beides und versuchen Sie es erneut.",
       "tooMany": "Die Höchstzahl an Postfächern ist verbunden. Trennen Sie eines, um ein weiteres hinzuzufügen.",
       "already": "Dieses Postfach ist bereits verbunden.",
-      "check": "Prüfen Sie Adresse und Passwort: Beides muss vollständig ausgefüllt sein."
+      "check": "Prüfen Sie Adresse und Passwort: Beides muss vollständig ausgefüllt sein.",
+      "secondStep": "Dieses Postfach verlangt einen zweiten Schritt bei der Anmeldung und kann hier nicht hinzugefügt werden. Melden Sie sich dort separat an."
     }
   },
   "pwa": {

@@ -17,6 +17,7 @@ export interface AddAccountDialogProps {
 function failureText(error: unknown, t: ReturnType<typeof useTranslation>['t']): string {
   if (error instanceof ApiError) {
     if (error.code === 'account_rejected') return t('accounts.errors.rejected');
+    if (error.code === 'account_two_factor') return t('accounts.errors.secondStep');
     if (error.code === 'too_many_accounts') return t('accounts.errors.tooMany');
     if (error.code === 'conflict') return t('accounts.errors.already');
     if (error.code === 'bad_request' || error.code === 'validation_failed')
