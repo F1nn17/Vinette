@@ -60,6 +60,7 @@ export function describeApiError(error: unknown, t: Translate): string {
       case 'import_invalid':
       case 'export_too_large':
       case 'transfer_busy':
+      case 'transfer_capacity':
       case 'app_tokens_disabled':
       case 'webhooks_disabled':
       case 'webhook_address_refused':

@@ -27,6 +27,7 @@ public sealed class ExtraAccountsIntegrationTests(DovecotFixture dovecot) : IDis
         b.UseSetting("Imap:Port", dovecot.ImapPort.ToString(System.Globalization.CultureInfo.InvariantCulture));
         b.UseSetting("Imap:Security", "None");
         b.UseSetting("Accounts:Enabled", "true");
+        b.UseSetting("Accounts:AllowPrimaryServer", "true");
         b.UseSetting("Accounts:Servers:0:Id", "other");
         b.UseSetting("Accounts:Servers:0:Name", "Other mail");
         b.UseSetting("Accounts:Servers:0:ImapHost", dovecot.Host);

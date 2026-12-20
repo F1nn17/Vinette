@@ -12,6 +12,7 @@ using Vinette.Api.Auth;
 using Vinette.Core;
 using Vinette.Core.Authentication;
 using Vinette.Core.Mail;
+using Vinette.Core.TwoFactor;
 
 namespace Vinette.Api.Tests;
 
@@ -140,6 +141,15 @@ public sealed class ExtraAccountsApiTests : IDisposable
     }
 
     private readonly string directory = Path.Combine(Path.GetTempPath(), "vinette-accounts-api-" + Guid.NewGuid().ToString("N"));
+    private sealed class SecondStepStore(string mailbox) : ITwoFactorStore
+    {
+        public Task<TwoFactorRecord> GetAsync(string key, CancellationToken cancellationToken) =>
+            Task.FromResult(MailboxKey.Same(key, mailbox) ? new TwoFactorRecord { ProtectedTotpSecret = "x" } : TwoFactorRecord.Empty);
+
+        public Task<TwoFactorRecord> UpdateAsync(string key, Func<TwoFactorRecord, TwoFactorRecord> change, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+    }
+
     private readonly FakeFactory factoryDouble = new();
     private readonly FakeGateway gateway = new();
     private readonly FakeOutgoing outgoing = new();
@@ -148,9 +158,17 @@ public sealed class ExtraAccountsApiTests : IDisposable
 
     public ExtraAccountsApiTests() => factory = Build();
 
-    private WebApplicationFactory<Program> Build(bool enabled = true, int max = 3, int? maxFailures = null) =>
+    private WebApplicationFactory<Program> Build(bool enabled = true, int max = 3, int? maxFailures = null, bool primary = false) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
+            if (primary)
+            {
+                // The first server of the list is the main server too, which is only allowed on purpose (VIN-274).
+                b.UseSetting("Imap:Host", "IMAP.work.example");
+                b.UseSetting("Accounts:AllowPrimaryServer", "true");
+                b.UseSetting("TwoFactor:Enabled", "true");
+            }
+
             b.UseSetting("Attachments:Path", Path.Combine(directory, "files"));
             b.UseSetting("Settings:Path", Path.Combine(directory, "settings"));
             b.UseSetting("Scheduling:Enabled", "false");
@@ -185,6 +203,11 @@ public sealed class ExtraAccountsApiTests : IDisposable
                 services.AddSingleton<IOutgoingMail>(outgoing);
                 services.RemoveAll<IAuditLog>();
                 services.AddSingleton<IAuditLog>(audit);
+                if (primary)
+                {
+                    services.RemoveAll<ITwoFactorStore>();
+                    services.AddSingleton<ITwoFactorStore>(new SecondStepStore("guarded@work.example"));
+                }
             });
         });
 
@@ -304,6 +327,36 @@ public sealed class ExtraAccountsApiTests : IDisposable
 
         Assert.Equal(HttpStatusCode.TooManyRequests, statuses[^1]);
         Assert.True(factoryDouble.Opened.Count <= 3, "the foreign server is not bothered once the lock holds");
+    }
+
+    [Fact]
+    public async Task On_The_Main_Server_A_Wrong_Password_Counts_Against_The_Sign_In_Of_That_Mailbox()
+    {
+        using var shared = Build(maxFailures: 3, primary: true);
+        var user = await SignInAsync(shared);
+
+        for (var i = 0; i < 3; i++)
+        {
+            _ = await CallAsync(user, HttpMethod.Post, "/api/v1/accounts", new { serverId = "work", login = "victim@work.example", password = "wrong" });
+        }
+
+        var attempts = shared.Services.GetRequiredService<Vinette.Api.SharedState.ILoginAttempts>();
+        Assert.NotNull(await attempts.GetRetryAfterAsync("victim@work.example", null, Token));
+    }
+
+    [Fact]
+    public async Task On_The_Main_Server_A_Mailbox_With_A_Second_Step_Is_Not_Connected()
+    {
+        using var shared = Build(primary: true);
+        var user = await SignInAsync(shared);
+
+        var (guarded, body, _) = await CallAsync(user, HttpMethod.Post, "/api/v1/accounts", new { serverId = "work", login = "Guarded@work.example", password = "secret-work-pw" });
+        var (plain, _, _) = await CallAsync(user, HttpMethod.Post, "/api/v1/accounts", new { serverId = "work", login = "plain@work.example", password = "secret-work-pw" });
+
+        Assert.Equal(HttpStatusCode.Forbidden, guarded);
+        Assert.Equal("account_two_factor", body.GetProperty("code").GetString());
+        Assert.Equal(HttpStatusCode.Created, plain);
+        Assert.DoesNotContain(factoryDouble.Opened, c => c.Address.StartsWith("Guarded", StringComparison.Ordinal));
     }
 
     [Fact]

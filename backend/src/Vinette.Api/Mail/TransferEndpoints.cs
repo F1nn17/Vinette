@@ -1,7 +1,8 @@
-using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO.Compression;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
+using Microsoft.AspNetCore.Server.Kestrel.Core.Features;
 using Microsoft.Extensions.Options;
 using Vinette.Api.Audit;
 using Vinette.Api.Configuration;
@@ -13,21 +14,21 @@ namespace Vinette.Api.Mail;
 
 /// <summary>What an import did.</summary>
 /// <param name="Imported">How many mails were put into the folder.</param>
-/// <param name="Skipped">How many were left out on purpose: too large, over the limit of one import, or the same mail twice in the file.</param>
-/// <param name="Failed">How many could not be put in: not a mail, or the mail server refused it.</param>
-public sealed record ImportResult(int Imported, int Skipped, int Failed);
+/// <param name="Skipped">How many were left out on purpose: too large, over the limit of one import, the same mail twice in the file, or already in the folder.</param>
+/// <param name="Failed">How many could not be put in: not a mail, not readable in the zip, or the mail server refused it.</param>
+/// <param name="Duplicates">Of the skipped mails, how many were in the folder already (the file was put in before): putting the same file in again adds only what is missing.</param>
+/// <param name="Stopped">Why the import ended before the end of the file (<c>timeout</c>, <c>unpacked_limit</c>, <c>unreadable</c>); null when it read all of it. What was done before is counted above and stays in the folder.</param>
+public sealed record ImportResult(int Imported, int Skipped, int Failed, int Duplicates = 0, string? Stopped = null);
 
 /// <summary>
-/// Taking a folder out and putting mail in (VIN-232, ADR-0030): <c>GET /folders/{folder}/export?format=mbox|zip</c> and <c>POST /folders/{folder}/import</c> (the body is the file
+/// Taking a folder out and putting mail in (VIN-232, VIN-277, ADR-0030): <c>GET /folders/{folder}/export?format=mbox|zip</c> and <c>POST /folders/{folder}/import</c> (the body is the file
 /// itself: an <c>.mbox</c> file, one mail (<c>.eml</c>) or a zip of mails). Mail is untrusted content: it is moved as the bytes it is and never parsed as markup, an export is always a
-/// download, an import is bounded in size, in number and in unpacked size, and an upload that is not mail is refused. One import or export per mailbox at a time.
+/// download, an import is bounded in size, in number and in unpacked size (counted as read), and an upload that is not mail is refused. One import or export per mailbox at a time
+/// (across instances) and a bounded number at once on one instance (<see cref="TransferGate"/>); what is refused is told when to come back (<c>Retry-After</c>).
 /// </summary>
 public static class TransferEndpoints
 {
-    private const int Batch = 25;
     private const int PageSize = 100;
-
-    private static readonly ConcurrentDictionary<string, byte> Running = new(StringComparer.Ordinal);
 
     public static IEndpointRouteBuilder MapTransfer(this IEndpointRouteBuilder api)
     {
@@ -55,22 +56,13 @@ public static class TransferEndpoints
     private static IResult Problem(int status, string title, string code) =>
         Results.Problem(statusCode: status, title: title, extensions: new Dictionary<string, object?> { ["code"] = code });
 
-    private static bool TryStart(string mailbox, out IDisposable? release)
+    /// <summary>429 when the mailbox is busy, 503 when this instance is full; both say when to come back.</summary>
+    private static IResult Refused(HttpContext http, TransferRefusal refusal, TransferOptions limits)
     {
-        var key = MailboxKey.Of(mailbox);
-        if (!Running.TryAdd(key, 0))
-        {
-            release = null;
-            return false;
-        }
-
-        release = new Release(key);
-        return true;
-    }
-
-    private sealed class Release(string key) : IDisposable
-    {
-        public void Dispose() => Running.TryRemove(key, out _);
+        http.Response.Headers.RetryAfter = limits.RetryAfterSeconds.ToString(CultureInfo.InvariantCulture);
+        return refusal == TransferRefusal.Busy
+            ? Problem(StatusCodes.Status429TooManyRequests, "A transfer of this mailbox is already running.", ErrorCodes.TransferBusy)
+            : Problem(StatusCodes.Status503ServiceUnavailable, "The server is moving as much mail as it can. Try again in a moment.", ErrorCodes.TransferCapacity);
     }
 
     // ---- export ---------------------------------------------------------------------------------------------------------------------------------------
@@ -81,6 +73,7 @@ public static class TransferEndpoints
         HttpContext http,
         IMailGateway gateway,
         SessionService sessions,
+        TransferGate gate,
         IOptions<TransferOptions> options,
         IAuditLog audit,
         CancellationToken cancellationToken)
@@ -98,13 +91,19 @@ public static class TransferEndpoints
         }
 
         var credentials = http.GetMailCredentials(sessions);
-        if (!TryStart(credentials.Address, out var release))
+        var (lease, refusal) = await gate.EnterAsync(credentials.Address, cancellationToken);
+        if (lease is null)
         {
-            return Problem(StatusCodes.Status429TooManyRequests, "A transfer of this mailbox is already running.", ErrorCodes.TransferBusy);
+            return Refused(http, refusal, limits);
         }
 
-        using (release)
+        await using (lease)
         {
+            // One limit of time for the whole export, and the shared lock of the mailbox: a transfer that is cut off or has lost its lock stops reading at once.
+            using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(limits.TransferTimeoutMinutes));
+            using var work = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token, lease.Lost);
+            var token = work.Token;
+
             // First the list (cheap, no bodies): the folder must exist, fit the limits and is then read in the same order as it was counted.
             var items = new List<MessageListItem>();
             MessageCursor? after = null;
@@ -113,8 +112,8 @@ public static class TransferEndpoints
             {
                 var page = await gateway.ExecuteAsync(
                     credentials,
-                    (session, token) => session.ListMessagesAsync(new MessageListQuery(folder, after, PageSize, NewestFirst: false, IncludePreview: false), token),
-                    cancellationToken);
+                    (session, t) => session.ListMessagesAsync(new MessageListQuery(folder, after, PageSize, NewestFirst: false, IncludePreview: false), t),
+                    token);
                 foreach (var item in page.Items)
                 {
                     items.Add(item);
@@ -137,53 +136,68 @@ public static class TransferEndpoints
             http.Response.Headers["Referrer-Policy"] = "no-referrer";
             http.Response.ContentType = zip ? "application/zip" : "application/mbox";
             http.Response.Headers.ContentDisposition = TransferNames.Attachment(name);
+
+            // A client that takes the download slower than this is cut off: it would hold a slot (and the mailbox) for as long as it likes.
+            if (limits.ExportMinBytesPerSecond > 0 && http.Features.Get<IHttpMinResponseDataRateFeature>() is { } rate)
+            {
+                rate.MinDataRate = new MinDataRate(limits.ExportMinBytesPerSecond, TimeSpan.FromSeconds(30));
+            }
+
             var exported = 0;
             var skipped = 0;
+            var outcome = "succeeded";
             var body = http.Response.Body;
+            ZipArchive? archive = zip ? new ZipArchive(body, ZipArchiveMode.Create, leaveOpen: true) : null;
+            try
             {
-                ZipArchive? archive = zip ? new ZipArchive(body, ZipArchiveMode.Create, leaveOpen: true) : null;
-                try
+                var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var item in items)
                 {
-                    var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                    foreach (var item in items)
+                    // One mail at a time: what is held is this mail and the buffers of the stream, whatever the size of the folder. The body is awaited,
+                    // so a slow client slows the loop (backpressure) instead of piling mail up in memory.
+                    MessageSource source;
+                    try
                     {
-                        MessageSource source;
-                        try
-                        {
-                            source = await gateway.ExecuteAsync(credentials, (session, token) => session.GetMessageAsync(item.Id, token), cancellationToken);
-                        }
-                        catch (Exception exception) when (exception is MailMessageTooLargeException or MailMessageNotFoundException)
-                        {
-                            skipped++;
-                            continue;
-                        }
-
-                        if (archive is null)
-                        {
-                            await Mbox.WriteAsync(body, source.Content, item.Date, source.Seen, cancellationToken);
-                        }
-                        else
-                        {
-                            var entryName = TransferNames.EntryName(exported + 1, item.Subject, used);
-                            var entry = archive.CreateEntry(entryName, CompressionLevel.Fastest);
-                            entry.LastWriteTime = item.Date;
-                            await using var target = await entry.OpenAsync(cancellationToken);
-                            await target.WriteAsync(source.Content, cancellationToken);
-                        }
-
-                        exported++;
+                        source = await gateway.ExecuteAsync(credentials, (session, t) => session.GetMessageAsync(item.Id, t), token);
                     }
+                    catch (Exception exception) when (exception is MailMessageTooLargeException or MailMessageNotFoundException)
+                    {
+                        skipped++;
+                        continue;
+                    }
+
+                    if (archive is null)
+                    {
+                        await Mbox.WriteAsync(body, source.Content, item.Date, source.Seen, token);
+                    }
+                    else
+                    {
+                        var entryName = TransferNames.EntryName(exported + 1, item.Subject, used);
+                        var entry = archive.CreateEntry(entryName, CompressionLevel.Fastest);
+                        entry.LastWriteTime = item.Date;
+                        await using var target = await entry.OpenAsync(token);
+                        await target.WriteAsync(source.Content, token);
+                    }
+
+                    exported++;
                 }
-                finally
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                // The time ran out or the lock was lost halfway: what was sent is a cut file. The connection is dropped so that the client sees a failed download,
+                // not a complete-looking file that ends early.
+                outcome = "failed";
+                http.Abort();
+            }
+            finally
+            {
+                if (archive is not null && outcome == "succeeded")
                 {
-                    if (archive is not null)
-                    {
-                        await archive.DisposeAsync();
-                    }
+                    await archive.DisposeAsync();
                 }
             }
 
-            audit.Record(new AuditEvent("folder.export", "succeeded", credentials.Address, http.Connection.RemoteIpAddress?.ToString(), new Dictionary<string, string>
+            audit.Record(new AuditEvent("folder.export", outcome, credentials.Address, http.Connection.RemoteIpAddress?.ToString(), new Dictionary<string, string>
             {
                 ["format"] = zip ? "zip" : "mbox",
                 ["messages"] = exported.ToString(CultureInfo.InvariantCulture),
@@ -195,14 +209,13 @@ public static class TransferEndpoints
 
     // ---- import ---------------------------------------------------------------------------------------------------------------------------------------
 
-    private sealed record Incoming(byte[] Content, DateTimeOffset? Date, bool Seen, bool TooLarge);
-
     private static async Task<IResult> ImportAsync(
         string folder,
         HttpContext http,
         IMailGateway gateway,
         SessionService sessions,
         IMessageParser parser,
+        TransferGate gate,
         IOptions<TransferOptions> options,
         IAuditLog audit,
         CancellationToken cancellationToken)
@@ -224,297 +237,172 @@ public static class TransferEndpoints
         }
 
         var credentials = http.GetMailCredentials(sessions);
-        if (!TryStart(credentials.Address, out var release))
+        var (lease, refusal) = await gate.EnterAsync(credentials.Address, cancellationToken);
+        if (lease is null)
         {
-            return Problem(StatusCodes.Status429TooManyRequests, "A transfer of this mailbox is already running.", ErrorCodes.TransferBusy);
+            return Refused(http, refusal, limits);
         }
 
-        using (release)
+        await using (lease)
         {
-            await using var file = await SpoolAsync(http.Request.Body, limits.MaxImportBytes, cancellationToken);
-            if (file is null)
+            // The room for the upload is taken from what the instance has before a byte is read: a full disk is a 503 now, not a failure halfway.
+            if (http.Request.ContentLength is { } announced && !lease.TryReserve(announced))
+            {
+                return Refused(http, TransferRefusal.Capacity, limits);
+            }
+
+            var spool = await SpoolAsync(http.Request.Body, limits.MaxImportBytes, lease, cancellationToken);
+            if (spool.Outcome == SpoolOutcome.NoRoom)
+            {
+                return Refused(http, TransferRefusal.Capacity, limits);
+            }
+
+            if (spool.File is not { } file)
             {
                 return Problem(StatusCodes.Status413PayloadTooLarge, "The file is too large.", ErrorCodes.ImportTooLarge);
             }
 
-            var kind = Detect(file);
-            if (kind == Kind.Unknown)
+            await using (file)
             {
-                return Problem(StatusCodes.Status400BadRequest, "The file is not an mbox file, a mail or a zip of mails.", ErrorCodes.ImportInvalid);
-            }
-
-            var imported = 0;
-            var skipped = 0;
-            var failed = 0;
-            var seenIds = new HashSet<string>(StringComparer.Ordinal);
-            var pending = new List<(byte[] Content, DateTimeOffset Date, bool Seen)>();
-            var total = 0;
-
-            async Task FlushAsync()
-            {
-                if (pending.Count == 0)
+                var kind = ImportEngine.Detect(file);
+                if (kind == ImportKind.Unknown)
                 {
-                    return;
+                    return Problem(StatusCodes.Status400BadRequest, "The file is not an mbox file, a mail or a zip of mails.", ErrorCodes.ImportInvalid);
                 }
 
-                var batch = pending.ToArray();
-                pending.Clear();
-                var outcome = await gateway.ExecuteAsync(
-                    credentials,
-                    async (session, token) =>
-                    {
-                        var done = 0;
-                        var bad = 0;
-                        foreach (var (content, date, seen) in batch)
+                var progress = new ImportProgress();
+                try
+                {
+                    // The mails the folder has already, so that the same file put in twice adds only what is missing. Null: not asked for, too many to ask, or not told.
+                    IReadOnlySet<string>? existing = limits.DedupeScanMessages > 0
+                        ? await gateway.ExecuteAsync(credentials, (session, t) => session.ListMessageIdsAsync(folder, limits.DedupeScanMessages, t), cancellationToken)
+                        : null;
+
+                    using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(limits.TransferTimeoutMinutes));
+                    using var stop = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token, lease.Lost);
+                    await ImportEngine.RunAsync(
+                        file,
+                        kind,
+                        limits,
+                        parser,
+                        existing,
+                        (batch, token) => gateway.ExecuteAsync(
+                            credentials,
+                            async (session, t) =>
+                            {
+                                var done = 0;
+                                var bad = 0;
+                                foreach (var (content, date, seen) in batch)
+                                {
+                                    try
+                                    {
+                                        _ = await session.AppendMessageAsync(folder, content, seen, draft: false, date, t);
+                                        done++;
+                                    }
+                                    catch (Exception exception) when (exception is not (OperationCanceledException or MailFolderNotFoundException or MailUnavailableException or MailBusyException or MailAccessRevokedException))
+                                    {
+                                        bad++;
+                                    }
+                                }
+
+                                return (Done: done, Failed: bad);
+                            },
+                            token,
+                            safeToRepeat: false),
+                        progress,
+                        stop.Token,
+                        cancellationToken);
+                }
+                catch (Exception exception) when (exception is FormatException or InvalidDataException)
+                {
+                    return Problem(StatusCodes.Status400BadRequest, "The file is not an mbox file, a mail or a zip of mails.", ErrorCodes.ImportInvalid);
+                }
+                finally
+                {
+                    audit.Record(new AuditEvent(
+                        "folder.import",
+                        progress.Failed == 0 && progress.Imported > 0 && progress.Stopped is null ? "succeeded" : progress.Imported > 0 ? "partial" : "failed",
+                        credentials.Address,
+                        http.Connection.RemoteIpAddress?.ToString(),
+                        new Dictionary<string, string>
                         {
-                            try
-                            {
-                                _ = await session.AppendMessageAsync(folder, content, seen, draft: false, date, token);
-                                done++;
-                            }
-                            catch (Exception exception) when (exception is not (OperationCanceledException or MailFolderNotFoundException or MailUnavailableException or MailBusyException or MailAccessRevokedException))
-                            {
-                                bad++;
-                            }
-                        }
-
-                        return (done, bad);
-                    },
-                    cancellationToken,
-                    safeToRepeat: false);
-                imported += outcome.done;
-                failed += outcome.bad;
-            }
-
-            try
-            {
-                await foreach (var incoming in ReadAsync(file, kind, limits, cancellationToken))
-                {
-                    total++;
-                    if (total > limits.MaxImportMessages)
-                    {
-                        skipped++;
-                        continue;
-                    }
-
-                    if (incoming.TooLarge)
-                    {
-                        skipped++;
-                        continue;
-                    }
-
-                    var headers = await ReadHeadersAsync(parser, incoming.Content, cancellationToken);
-                    if (headers is null)
-                    {
-                        failed++;
-                        continue;
-                    }
-
-                    // The same mail twice in one file (same Message-ID) is put in once.
-                    if (headers.MessageId is { Length: > 0 } id && !seenIds.Add(id))
-                    {
-                        skipped++;
-                        continue;
-                    }
-
-                    pending.Add((incoming.Content, incoming.Date ?? headers.Date ?? DateTimeOffset.UtcNow, incoming.Seen));
-                    if (pending.Count >= Batch)
-                    {
-                        await FlushAsync();
-                    }
+                            ["imported"] = progress.Imported.ToString(CultureInfo.InvariantCulture),
+                            ["skipped"] = progress.Skipped.ToString(CultureInfo.InvariantCulture),
+                            ["failed"] = progress.Failed.ToString(CultureInfo.InvariantCulture),
+                            ["duplicates"] = progress.Duplicates.ToString(CultureInfo.InvariantCulture),
+                            ["stopped"] = progress.Stopped ?? string.Empty,
+                        }));
                 }
 
-                await FlushAsync();
-            }
-            catch (FormatException)
-            {
-                return Problem(StatusCodes.Status400BadRequest, "The file is not an mbox file, a mail or a zip of mails.", ErrorCodes.ImportInvalid);
-            }
-            catch (InvalidDataException)
-            {
-                return Problem(StatusCodes.Status400BadRequest, "The file is not an mbox file, a mail or a zip of mails.", ErrorCodes.ImportInvalid);
-            }
-            finally
-            {
-                audit.Record(new AuditEvent("folder.import", failed == 0 && imported > 0 ? "succeeded" : imported > 0 ? "partial" : "failed", credentials.Address, http.Connection.RemoteIpAddress?.ToString(), new Dictionary<string, string>
+                if (progress.Total == 0)
                 {
-                    ["imported"] = imported.ToString(CultureInfo.InvariantCulture),
-                    ["skipped"] = skipped.ToString(CultureInfo.InvariantCulture),
-                    ["failed"] = failed.ToString(CultureInfo.InvariantCulture),
-                }));
-            }
+                    return Problem(StatusCodes.Status400BadRequest, "The file holds no mail.", ErrorCodes.ImportInvalid);
+                }
 
-            if (total == 0)
-            {
-                return Problem(StatusCodes.Status400BadRequest, "The file holds no mail.", ErrorCodes.ImportInvalid);
+                return Results.Ok(new ImportResult(progress.Imported, progress.Skipped, progress.Failed, progress.Duplicates, progress.Stopped));
             }
-
-            return Results.Ok(new ImportResult(imported, skipped, failed));
         }
     }
 
-    private sealed record MailHead(string? MessageId, DateTimeOffset? Date);
-
-    /// <summary>The Message-ID and the date of a mail; null when it has no header lines at all (it is not a mail).</summary>
-    private static async Task<MailHead?> ReadHeadersAsync(IMessageParser parser, byte[] content, CancellationToken cancellationToken)
+    private enum SpoolOutcome
     {
-        using var stream = new MemoryStream(content, writable: false);
-        var headers = await parser.ReadHeadersAsync(stream, cancellationToken);
-        if (headers.Count == 0)
-        {
-            return null;
-        }
-
-        var id = headers.FirstOrDefault(h => h.Name.Equals("Message-ID", StringComparison.OrdinalIgnoreCase))?.Value.Trim();
-        DateTimeOffset? date = headers.FirstOrDefault(h => h.Name.Equals("Date", StringComparison.OrdinalIgnoreCase))?.Value is { } text
-            && DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsed)
-            ? parsed
-            : null;
-        return new MailHead(id, date);
+        Kept,
+        TooLarge,
+        NoRoom,
     }
 
-    private enum Kind
-    {
-        Unknown,
-        Mbox,
-        Zip,
-        Eml,
-    }
+    private readonly record struct Spooled(SpoolOutcome Outcome, FileStream? File);
 
-    /// <summary>Keeps the upload in a temporary file (deleted when it is closed) so that a zip can be read; null when it is longer than the limit.</summary>
-    private static async Task<FileStream?> SpoolAsync(Stream body, long limit, CancellationToken cancellationToken)
+    /// <summary>
+    /// Keeps the upload in a temporary file (deleted when it is closed) so that a zip can be read. The bytes are counted against the limit of one file and
+    /// against the room this instance has for uploads (<see cref="TransferGate.TransferLease.TryReserve"/>).
+    /// </summary>
+    private static async Task<Spooled> SpoolAsync(Stream body, long limit, TransferGate.TransferLease lease, CancellationToken cancellationToken)
     {
         var file = new FileStream(Path.Combine(Path.GetTempPath(), "vinette-import-" + Guid.NewGuid().ToString("N")), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 81920, FileOptions.DeleteOnClose | FileOptions.Asynchronous);
         try
         {
-            var buffer = new byte[81920];
-            long total = 0;
-            int read;
-            while ((read = await body.ReadAsync(buffer, cancellationToken)) > 0)
+            var buffer = System.Buffers.ArrayPool<byte>.Shared.Rent(81920);
+            try
             {
-                total += read;
-                if (total > limit)
+                long total = 0;
+                int read;
+                while ((read = await body.ReadAsync(buffer.AsMemory(0, 81920), cancellationToken)) > 0)
                 {
-                    await file.DisposeAsync();
-                    return null;
-                }
+                    total += read;
+                    if (total > limit)
+                    {
+                        await file.DisposeAsync();
+                        return new Spooled(SpoolOutcome.TooLarge, null);
+                    }
 
-                await file.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+                    // The length was announced and reserved; a body without a length (or longer than it said) is reserved as it comes.
+                    if (total > lease.ReservedBytes && !lease.TryReserve(total - lease.ReservedBytes))
+                    {
+                        await file.DisposeAsync();
+                        return new Spooled(SpoolOutcome.NoRoom, null);
+                    }
+
+                    await file.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+                }
+            }
+            finally
+            {
+                System.Buffers.ArrayPool<byte>.Shared.Return(buffer);
             }
 
             file.Position = 0;
-            return file;
+            return new Spooled(SpoolOutcome.Kept, file);
         }
-        catch (BadHttpRequestException exception) when (exception.StatusCode == StatusCodes.Status413PayloadTooLarge)
+        catch (Microsoft.AspNetCore.Http.BadHttpRequestException exception) when (exception.StatusCode == StatusCodes.Status413PayloadTooLarge)
         {
             await file.DisposeAsync();
-            return null;
+            return new Spooled(SpoolOutcome.TooLarge, null);
         }
         catch
         {
             await file.DisposeAsync();
             throw;
-        }
-    }
-
-    private static Kind Detect(FileStream file)
-    {
-        var head = new byte[512];
-        var read = file.Read(head, 0, head.Length);
-        file.Position = 0;
-        if (read >= 4 && head[0] == 'P' && head[1] == 'K' && head[2] == 3 && head[3] == 4)
-        {
-            return Kind.Zip;
-        }
-
-        var text = System.Text.Encoding.Latin1.GetString(head, 0, read).TrimStart('\r', '\n', ' ');
-        if (text.StartsWith("From ", StringComparison.Ordinal))
-        {
-            return Kind.Mbox;
-        }
-
-        // A single mail: header lines ("Name: value") first. Binary files, scripts and pages do not look like that.
-        var first = text.Split('\n').FirstOrDefault()?.TrimEnd('\r') ?? string.Empty;
-        var colon = first.IndexOf(':', StringComparison.Ordinal);
-        return colon > 0 && first[..colon].All(c => c is > ' ' and < (char)127 and not ':') && read > 0 ? Kind.Eml : Kind.Unknown;
-    }
-
-    private static async IAsyncEnumerable<Incoming> ReadAsync(FileStream file, Kind kind, TransferOptions limits, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
-    {
-        switch (kind)
-        {
-            case Kind.Mbox:
-                await foreach (var message in Mbox.ReadAsync(file, limits.MaxMessageBytes, cancellationToken))
-                {
-                    yield return new Incoming(message.Content, message.Date, message.Seen, message.TooLarge);
-                }
-
-                break;
-            case Kind.Eml:
-                {
-                    if (file.Length > limits.MaxMessageBytes)
-                    {
-                        yield return new Incoming([], null, false, true);
-                        break;
-                    }
-
-                    using var memory = new MemoryStream();
-                    await file.CopyToAsync(memory, cancellationToken);
-                    yield return new Incoming(memory.ToArray(), null, false, false);
-                    break;
-                }
-
-            case Kind.Zip:
-                {
-                    using var archive = new ZipArchive(file, ZipArchiveMode.Read, leaveOpen: true);
-                    if (archive.Entries.Count > limits.MaxZipEntries)
-                    {
-                        throw new InvalidDataException("The zip holds too many files.");
-                    }
-
-                    long unpacked = 0;
-                    foreach (var entry in archive.Entries)
-                    {
-                        // Names are never used (nothing is unpacked to disk); folders and files that are not mail by name are passed over.
-                        if (entry.Length == 0 && entry.FullName.EndsWith('/') || !entry.Name.EndsWith(".eml", StringComparison.OrdinalIgnoreCase))
-                        {
-                            continue;
-                        }
-
-                        if (entry.Length > limits.MaxMessageBytes)
-                        {
-                            yield return new Incoming([], null, false, true);
-                            continue;
-                        }
-
-                        unpacked += entry.Length;
-                        if (unpacked > limits.MaxImportBytes * 4)
-                        {
-                            throw new InvalidDataException("The zip unpacks to too much.");
-                        }
-
-                        // The size in the zip is the writer's word: what is read is counted, not trusted.
-                        await using var source = await entry.OpenAsync(cancellationToken);
-                        using var memory = new MemoryStream();
-                        var buffer = new byte[81920];
-                        var oversize = false;
-                        int read;
-                        while ((read = await source.ReadAsync(buffer, cancellationToken)) > 0)
-                        {
-                            if (memory.Length + read > limits.MaxMessageBytes)
-                            {
-                                oversize = true;
-                                break;
-                            }
-
-                            memory.Write(buffer, 0, read);
-                        }
-
-                        yield return oversize ? new Incoming([], null, false, true) : new Incoming(memory.ToArray(), entry.LastWriteTime, false, false);
-                    }
-
-                    break;
-                }
         }
     }
 }

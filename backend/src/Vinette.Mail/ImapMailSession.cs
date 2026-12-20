@@ -566,7 +566,10 @@ internal sealed class ImapMailSession(ImapClient client, bool previewExtension =
         }
 
         MimeKit.MimeMessage parsed;
-        using (var stream = new MemoryStream(message.ToArray(), writable: false))
+        // No copy of the bytes when they are an array already (an import holds a mail of several MB at a time).
+        using (var stream = System.Runtime.InteropServices.MemoryMarshal.TryGetArray(message, out var segment) && segment.Array is { } array
+            ? new MemoryStream(array, segment.Offset, segment.Count, writable: false)
+            : new MemoryStream(message.ToArray(), writable: false))
         {
             parsed = await MimeKit.MimeMessage.LoadAsync(stream, cancellationToken).ConfigureAwait(false);
         }
@@ -590,6 +593,34 @@ internal sealed class ImapMailSession(ImapClient client, bool previewExtension =
         // The id of a message names the folder's UIDVALIDITY too; the answer to APPEND may not carry it, so the folder is looked at.
         _ = await folder.OpenAsync(FolderAccess.ReadOnly, cancellationToken).ConfigureAwait(false);
         return new MessageId(IsInboxPath(folderPath) ? "INBOX" : folderPath, (uint)folder.UidValidity, appended.Id);
+    }
+
+    public async Task<IReadOnlySet<string>?> ListMessageIdsAsync(string folderPath, int limit, CancellationToken cancellationToken)
+    {
+        var (folder, _) = await OpenAsync(folderPath, cancellationToken).ConfigureAwait(false);
+        if (folder.Count > limit)
+        {
+            return null;
+        }
+
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+
+        // In chunks, so that a big folder is not one huge answer; only the envelope is asked for, never a body.
+        const int chunk = 500;
+        for (var first = 0; first < folder.Count; first += chunk)
+        {
+            var last = Math.Min(folder.Count, first + chunk) - 1;
+            var fetched = await folder.FetchAsync(first, last, MessageSummaryItems.Envelope, cancellationToken).ConfigureAwait(false);
+            foreach (var message in fetched)
+            {
+                if (message.Envelope?.MessageId?.Trim().Trim('<', '>') is { Length: > 0 } id)
+                {
+                    ids.Add(id);
+                }
+            }
+        }
+
+        return ids;
     }
 
     public async Task<int> DeleteMessagesPermanentlyAsync(IReadOnlyList<MessageId> ids, CancellationToken cancellationToken)

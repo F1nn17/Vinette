@@ -331,7 +331,12 @@
         "password_too_weak": "La contraseña nueva es demasiado corta o igual a la anterior. Hazla más larga.",
         "password_refused": "El sistema de correo no aceptó esta contraseña. Prueba con otra, más larga y más difícil.",
         "password_change_unavailable": "No se pudo cambiar la contraseña ahora y no se cambió nada. Inténtalo más tarde."
-      }
+      },
+      "keepKeys": {
+        "label": "Conservar las claves para scripts",
+        "hint": "Claves: {{names}}. Si no lo marca, dejarán de funcionar y sus scripts necesitarán claves nuevas. Es más seguro si cambia la contraseña por una sospecha."
+      },
+      "keysEnded": "Las claves para scripts se han revocado: {{names}}. Sus scripts necesitan claves nuevas."
     },
     "identities": {
       "hint": "También puedes enviar correo desde estas direcciones y elegir una en el propio mensaje. Qué direcciones se permiten depende del administrador de tu correo."
@@ -482,8 +487,12 @@
       "import": "Importar mensajes a esta carpeta",
       "importing": "Importando…",
       "progress": "Enviando el archivo",
-      "importHint": "Elija un archivo de mensajes, un solo mensaje o un zip de mensajes. Los mensajes repetidos en el archivo se omiten.",
-      "result": "Añadidos: {{imported}}, omitidos: {{skipped}}, ilegibles: {{failed}}."
+      "importHint": "Elija un archivo de mensajes, un solo mensaje o un zip de mensajes. Los mensajes que ya están en la carpeta o que se repiten en el archivo se omiten, así que puede volver a cargar el mismo archivo sin riesgo.",
+      "result": "Añadidos: {{imported}}, omitidos: {{skipped}}, ilegibles: {{failed}}.",
+      "resultDuplicates": "Ya estaban en la carpeta: {{duplicates}}.",
+      "stoppedTimeout": "La importación tardó demasiado y se detuvo. Lo que se añadió se queda en la carpeta; cargue de nuevo el mismo archivo para añadir solo lo que falta.",
+      "stoppedUnpacked": "El archivo se descomprime en más de lo permitido, por eso la importación se detuvo. Lo que se añadió se queda en la carpeta; divida el archivo en otros más pequeños.",
+      "stoppedUnreadable": "No se pudo leer el resto del archivo, por eso la importación se detuvo. Lo que se añadió se queda en la carpeta."
     },
     "userData": {
       "title": "Mis ajustes y datos",
@@ -569,6 +578,11 @@
         "noCertificate": "El archivo no contiene un certificado con clave privada.",
         "generic": "No se pudo añadir el certificado."
       }
+    },
+    "tokensNotice": {
+      "keys": "Estas claves para scripts siguen funcionando: {{names}}. Si cambió la contraseña o activó el segundo paso por una sospecha, revoque las claves.",
+      "sites": "Los avisos de correo nuevo se envían a: {{sites}}.",
+      "link": "Ver las claves"
     }
   },
   "account": {
@@ -673,6 +687,7 @@
     "import_invalid": "Este archivo no parece contener mensajes. Elija un archivo de mensajes (mbox, un solo mensaje o un zip de mensajes).",
     "export_too_large": "La carpeta es demasiado grande para exportarla de una vez. Mueva parte de los mensajes a otra carpeta e inténtelo de nuevo.",
     "transfer_busy": "Otra importación o exportación de sus mensajes sigue en curso. Espere a que termine e inténtelo de nuevo.",
+    "transfer_capacity": "Hay muchas importaciones y exportaciones en curso. Espere un momento e inténtelo de nuevo.",
     "app_tokens_disabled": "Las claves de acceso para scripts y programas están desactivadas aquí.",
     "webhooks_disabled": "El aviso de mensajes nuevos a una dirección web está desactivado aquí.",
     "webhook_address_refused": "No se puede usar esta dirección web. Debe ser una dirección segura de un sitio público, no una dirección dentro de una red privada.",
@@ -1401,7 +1416,8 @@
       "rejected": "El buzón no aceptó la dirección o la contraseña. Revísalas e inténtalo de nuevo.",
       "tooMany": "Ya está conectado el máximo de buzones. Desconecta uno para añadir otro.",
       "already": "Este buzón ya está conectado.",
-      "check": "Revisa la dirección y la contraseña: ambas deben estar completas."
+      "check": "Revisa la dirección y la contraseña: ambas deben estar completas.",
+      "secondStep": "Este buzón pide un segundo paso para iniciar sesión, así que no se puede añadir aquí. Inicie sesión en él por separado."
     }
   },
   "pwa": {

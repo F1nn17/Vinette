@@ -23,6 +23,9 @@ public static class ErrorCodes
     /// <summary>An import or export of this mailbox is already running (429).</summary>
     public const string TransferBusy = "transfer_busy";
 
+    /// <summary>This instance runs as many imports and exports as it may, or has no room for another upload (503, with Retry-After).</summary>
+    public const string TransferCapacity = "transfer_capacity";
+
     /// <summary>Tokens for scripts are off (<c>AppTokens:Enabled</c>), or the sign-in is through the organization (404).</summary>
     public const string AppTokensDisabled = "app_tokens_disabled";
 
@@ -56,6 +59,9 @@ public static class ErrorCodes
 
     /// <summary>The mail server of the extra account does not accept the login or the password (401).</summary>
     public const string AccountRejected = "account_rejected";
+
+    /// <summary>The mailbox is on the main mail server and has the second sign-in step on in Vinette, so it cannot be connected as an extra mailbox (403).</summary>
+    public const string AccountTwoFactor = "account_two_factor";
 
     /// <summary>The mailbox is not available for what was asked (contacts, calendar, filters, scheduled sending… are of the main mailbox only) (400).</summary>
     public const string NotForThisMailbox = "not_for_this_mailbox";

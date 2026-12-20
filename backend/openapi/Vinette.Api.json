@@ -7249,6 +7249,9 @@
             "maxLength": 1024,
             "minLength": 0,
             "type": "string"
+          },
+          "keepAppTokens": {
+            "type": "boolean"
           }
         }
       },
@@ -8361,6 +8364,21 @@
               "string"
             ],
             "format": "int32"
+          },
+          "duplicates": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32",
+            "default": 0
+          },
+          "stopped": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
