@@ -18,7 +18,7 @@ header() {
 token=$(curl -fsS -c "$jar" "$url/api/v1/csrf" | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
 [ -n "$token" ] || { echo "no CSRF token" >&2; exit 1; }
 curl -fsS -o /dev/null -b "$jar" -c "$jar" -X POST "$url/api/v1/auth/login" \
-  -H "Cookie: $(header)" -H "Content-Type: application/json" -H "X-CSRF-Token: $token" \
+  -H "Cookie: $(header)" -H "Origin: $url" -H "Content-Type: application/json" -H "X-CSRF-Token: $token" \
   -d "{\"address\":\"$address\",\"password\":\"$password\",\"rememberMe\":false}" || { echo "sign-in failed" >&2; exit 1; }
 
 header
