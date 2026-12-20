@@ -191,11 +191,12 @@ public static class SieveScript
 
         try
         {
+            // A null where the validator expects text (the settings line is not covered by the hash) is just another way for the script not to be ours.
             var json = Convert.FromBase64String(text[(first + 1 + SettingsPrefix.Length)..second]);
             var settings = JsonSerializer.Deserialize<FilterSettings>(json, Json);
             return settings is { Rules: not null, Vacation: not null, Forwarding: not null } && FilterValidator.Check(settings) is null ? settings : null;
         }
-        catch (Exception exception) when (exception is FormatException or JsonException or ArgumentException)
+        catch (Exception exception) when (exception is FormatException or JsonException or ArgumentException or NullReferenceException)
         {
             return null;
         }
