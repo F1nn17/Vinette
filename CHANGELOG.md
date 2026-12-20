@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `AppTokens:ExpiredSweepInterval` (default 10 minutes, 1 minute to 1 hour): access keys that have run out are now removed in the background, together with the encrypted copy of the mailbox password they held, within about that time after their end (and at start), instead of staying until the next key was made in that mailbox.
 - Calendar guests: the event window has a "Guests" field (up to 20 addresses). When you save, Vinette asks "Send invitations?" and mails each guest a meeting invitation (`text/calendar`, with a copy in "Sent"); changing the event sends an update, and removing a guest or deleting the event sends a cancellation if you agree. Only the organizer changes the list; each guest's answer is shown in the window. A guest's reply message has "Apply the answer to the calendar" ([ADR-0026](docs/adr/0026-calendar-caldav.md)).
 - Calendar: several calendars of one CalDAV account are listed in the calendar panel with a color and an on/off switch, and a new event goes to the calendar you choose.
 - Calendar: the week and month grids can be used from the keyboard — arrows move between days, Home and End to the start and end of the week, Page Up and Page Down to the previous or next month (week).
@@ -47,6 +48,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The "Show as it is" button under a message in the dark theme.
 
 ### Changed
+- Access keys for scripts (`AppTokens:Enabled`) now refuse to run next to other instances: the application does not start with `AppTokens:Enabled=true` and `Shared:Store=Redis`, and the Helm chart refuses `config.AppTokens__Enabled` with more than one pod or Redis shared state. The key files are not safe against two writers (a revoked key could come back); a safe store follows. With one instance nothing changes.
+- The limits of access keys (requests per key, wrong keys per address, password tries when making a key) are counted in one place for all instances when `Shared:Store=Redis`; if Redis cannot be reached the request is answered with a short "try again" instead of being let through. `429` answers now say in `Retry-After` how many seconds are left of the minute.
 - In the dark theme the application now decides for each message whether to turn it dark or to show it as written on a light sheet: a mail that is already dark, has a picture behind its text, or is mostly a picture stays as written. (The "Show as it is" button is gone.)
 - In the folded sidebar (icons only) the labels and the advanced search are icons too, the "Labels" icon folds and unfolds the label dots, and the "Compose" icon is larger.
 - The Content-Security-Policy now says `worker-src 'self'` (it was `'none'`): only the application's own service worker may run. If a reverse proxy rewrites `Cache-Control` for `/sw.js`, keep it uncached.
