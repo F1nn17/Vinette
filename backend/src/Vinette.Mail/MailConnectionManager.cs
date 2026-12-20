@@ -18,6 +18,8 @@ public sealed class MailConnectionManager(
     private static readonly TimeSpan PermitPoll = TimeSpan.FromMilliseconds(50);
     private readonly IConnectionPermits permits = connectionPermits ?? NoConnectionPermits.Instance;
     private readonly MailConnectionLimits limits = connectionLimits ?? MailConnectionLimits.Default;
+    // A SemaphoreSlim whose wait handle is never asked for holds nothing unmanaged; releases may still come from commands that end after the manager.
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2213:Disposable fields should be disposed", Justification = "No wait handle is created; a late Release must not hit a disposed semaphore.")]
     private readonly SemaphoreSlim totalSlots = new((connectionLimits ?? MailConnectionLimits.Default).MaxTotal);
     private readonly ConcurrentDictionary<string, SemaphoreSlim> userSlots = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, Connection> connections = new(StringComparer.Ordinal);

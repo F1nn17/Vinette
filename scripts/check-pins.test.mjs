@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { looseComposeImages, unpinnedActions, unpinnedFroms } from './check-pins.mjs';
+
+const sha = 'a'.repeat(40);
+
+test('an action has to be a commit SHA', () => {
+  const text = `steps:\n  - uses: actions/checkout@${sha} # v7\n  - uses: actions/cache@v4\n  - uses: ./local\n    uses: x/y@main\n`;
+  assert.deepEqual(unpinnedActions(text), ['actions/cache@v4', 'x/y@main']);
+});
+
+test('a FROM needs a digest unless it is a stage of the same file', () => {
+  const text = `FROM --platform=$BUILDPLATFORM node:24@sha256:abc AS a\nFROM node:24 AS b\nFROM a AS c\nFROM scratch\nfrom ubuntu:x`;
+  assert.deepEqual(unpinnedFroms(text), ['node:24', 'ubuntu:x']);
+});
+
+test('a compose image needs an exact tag', () => {
+  const text = `services:\n  a:\n    image: foo/bar:1.2.3\n  b:\n    image: foo/baz:latest\n  c:\n    image: foo/qux\n  d:\n    image: host:5000/x:2@sha256:abc\n`;
+  assert.deepEqual(looseComposeImages(text), ['foo/baz:latest', 'foo/qux']);
+});
