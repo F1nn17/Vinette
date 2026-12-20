@@ -58,5 +58,17 @@ export default defineConfig({
     include: ['src/**/*.test.{ts,tsx}'],
     // Vitest replaces CSS with nothing; the contrast test reads the design tokens from their file (tokens-contrast.test.ts).
     css: { include: [/styles\/tokens\.css/] },
+    // Only with `pnpm test:coverage` (CI): the numbers go to scripts/coverage-ratchet.mjs, which fails when they fall below the floor (VIN-280).
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.{ts,tsx}'],
+      exclude: [
+        'src/**/*.test.{ts,tsx}',
+        'src/test-setup.ts',
+        'src/shared/api/schema.d.ts',
+        'src/**/*.d.ts',
+      ],
+      reporter: ['json-summary', 'lcov', 'text-summary'],
+    },
   },
 });
