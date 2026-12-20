@@ -28,6 +28,10 @@ public sealed class CalendarOptions : IValidatableObject
     [Range(1, 50_000)]
     public int MaxEvents { get; set; } = 5000;
 
+    /// <summary>The steps all repeating events together may take to answer one view (default 2 000 000, well under a second); a view that needs more shows what was found so far.</summary>
+    [Range(1000, 1_000_000_000)]
+    public long MaxExpansionSteps { get; set; } = 2_000_000;
+
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
         if (!Enabled)
