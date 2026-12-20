@@ -162,6 +162,22 @@ public sealed class AppTokenService(
         return [.. gone.Select(id => "tok-" + part + id)];
     }
 
+    /// <summary>
+    /// Ends every token of a mailbox (the password was changed here and the user did not ask to keep them, VIN-273); returns the connection ids to let go and the webhook ones
+    /// to forget. Nothing but ids is returned.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> RevokeAllAsync(string address, CancellationToken cancellationToken)
+    {
+        var part = store.MailboxPart(address);
+        var gone = await store.RemoveWhereAsync(address, _ => true, cancellationToken).ConfigureAwait(false);
+        foreach (var id in gone)
+        {
+            audit.Record(new AuditEvent("token.revoke", "succeeded", address, null, new Dictionary<string, string> { ["token"] = id, ["reason"] = "password_changed" }));
+        }
+
+        return [.. gone.Select(id => "tok-" + part + id)];
+    }
+
     /// <summary>Gives the tokens of a mailbox a new password (it was changed here), so that the scripts that use them go on working.</summary>
     public async Task RekeyAsync(string address, string newPassword, CancellationToken cancellationToken)
     {

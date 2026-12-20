@@ -91,7 +91,7 @@ public static class TokenEndpoints
         return Results.Ok(new TokensResponse(items, webhooks.Value.Enabled, (int)tokens.Settings.MaxLifetime.TotalDays));
     }
 
-    private static async Task<IResult> CreateAsync(CreateTokenBody body, HttpContext http, AppTokenService tokens, SessionService sessions, IOptions<AuthOptions> auth, IAuditLog audit, CancellationToken cancellationToken)
+    private static async Task<IResult> CreateAsync(CreateTokenBody body, HttpContext http, AppTokenService tokens, SessionService sessions, IOptions<AuthOptions> auth, IAuditLog audit, IOutgoingMail outgoing, Vinette.Api.SharedState.ISendLimiter limiter, CancellationToken cancellationToken)
     {
         if (Manager(http, tokens, auth) is not { } session)
         {
@@ -130,6 +130,7 @@ public static class TokenEndpoints
             ["scope"] = record.Scope.ToString(),
             ["days"] = days.ToString(CultureInfo.InvariantCulture),
         }));
+        await TokenNotices.TokenCreatedAsync(record.Name, ToDto(record).Scope, days, sessions.ToMailCredentials(session), outgoing, limiter, cancellationToken);
         http.Response.Headers.CacheControl = "no-store";
         return Results.Created($"/api/v1/tokens/{record.Id}", new CreatedTokenResponse(text, ToDto(record)));
     }
@@ -154,7 +155,7 @@ public static class TokenEndpoints
         return Results.NoContent();
     }
 
-    private static async Task<IResult> SetWebhookAsync(string id, WebhookBody body, HttpContext http, AppTokenService tokens, IAppTokenStore store, ICredentialProtector protector, WebhookRunner runner, IOptions<AuthOptions> auth, IOptions<WebhooksOptions> webhooks, IAuditLog audit, CancellationToken cancellationToken)
+    private static async Task<IResult> SetWebhookAsync(string id, WebhookBody body, HttpContext http, AppTokenService tokens, IAppTokenStore store, ICredentialProtector protector, WebhookRunner runner, IOptions<AuthOptions> auth, IOptions<WebhooksOptions> webhooks, IAuditLog audit, SessionService sessions, IOutgoingMail outgoing, Vinette.Api.SharedState.ISendLimiter limiter, CancellationToken cancellationToken)
     {
         if (Manager(http, tokens, auth) is not { } session)
         {
@@ -185,6 +186,7 @@ public static class TokenEndpoints
 
         await runner.ForgetAsync(tokens.ConnectionIdOf(updated), cancellationToken);
         audit.Record(new AuditEvent("webhook.set", "succeeded", session.Address, http.Connection.RemoteIpAddress?.ToString(), new Dictionary<string, string> { ["token"] = id, ["host"] = address.IdnHost }));
+        await TokenNotices.WebhookSetAsync(updated.Name, address.IdnHost, sessions.ToMailCredentials(session), outgoing, limiter, cancellationToken);
         http.Response.Headers.CacheControl = "no-store";
         return Results.Ok(new WebhookSetResponse(secret, ToDto(updated)));
     }

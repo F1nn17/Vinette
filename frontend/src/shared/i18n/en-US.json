@@ -329,7 +329,12 @@
         "password_too_weak": "The new password is too short or the same as the old one. Make it longer.",
         "password_refused": "The mail system did not accept this password. Try another, longer and harder one.",
         "password_change_unavailable": "The password could not be changed now and nothing was changed. Try again later."
-      }
+      },
+      "keepKeys": {
+        "label": "Keep the keys for scripts",
+        "hint": "Keys: {{names}}. If you leave this off, they stop working and your scripts need new ones. That is safer if you are changing the password because of a suspicion."
+      },
+      "keysEnded": "The keys for scripts were ended: {{names}}. Your scripts need new keys."
     },
     "identities": {
       "hint": "You can send mail from these addresses too and choose one in the message itself. Which addresses are allowed is up to your mail administrator."
@@ -565,6 +570,11 @@
         "noCertificate": "The file holds no identity with a private key.",
         "generic": "Could not add the identity."
       }
+    },
+    "tokensNotice": {
+      "keys": "These keys for scripts keep working: {{names}}. If you changed the password or turned on the second step because of a suspicion, end the keys.",
+      "sites": "News of new mail is sent to: {{sites}}.",
+      "link": "See the keys"
     }
   },
   "account": {
@@ -1383,7 +1393,8 @@
       "rejected": "The mailbox did not accept the address or the password. Check them and try again.",
       "tooMany": "The most mailboxes are connected. Disconnect one to add another.",
       "already": "This mailbox is already connected.",
-      "check": "Check the address and the password: both must be filled in completely."
+      "check": "Check the address and the password: both must be filled in completely.",
+      "secondStep": "This mailbox asks for a second step to sign in, so it cannot be added here. Sign in to it separately."
     }
   },
   "pwa": {

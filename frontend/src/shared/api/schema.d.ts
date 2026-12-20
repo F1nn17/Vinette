@@ -1572,6 +1572,7 @@ export interface components {
         ChangePasswordBody: {
             currentPassword: string;
             newPassword: string;
+            keepAppTokens?: boolean;
         };
         ConfirmPasswordBody: {
             currentPassword: string;

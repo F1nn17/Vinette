@@ -7249,6 +7249,9 @@
             "maxLength": 1024,
             "minLength": 0,
             "type": "string"
+          },
+          "keepAppTokens": {
+            "type": "boolean"
           }
         }
       },
