@@ -9,13 +9,11 @@ import type { components } from '@/shared/api/schema';
 import { Confirm } from '@/features/mailbox';
 import { useActiveAccount } from '@/shared/api/active-account';
 import { SCHEDULED_KEY } from '@/features/scheduled/api';
-import {
-  SignaturesEditor,
-  useIdentities,
-  useReplyTemplates,
-  useSignatures,
-  useUndoSendSeconds,
-} from '@/features/settings';
+import { useUndoSendSeconds } from '@/features/settings/api';
+import { useIdentities } from '@/features/settings/identities';
+import { SignaturesEditor } from '@/features/settings/SignaturesEditor';
+import { useSignatures } from '@/features/settings/signatures';
+import { useReplyTemplates } from '@/features/settings/templates';
 import { Button, Dialog } from '@/shared/ui';
 import { useToast } from '@/shared/toast';
 import { EMPTY_COMPOSE, type ComposeValues } from './compose-values';

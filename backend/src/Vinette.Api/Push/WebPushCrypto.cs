@@ -88,6 +88,7 @@ public static class WebPushCrypto
     }
 
     /// <summary>The same with the sender's key and the salt given (the test vector of RFC 8291 appendix A needs them).</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5390:Do not hard-code encryption key", Justification = "The content key is derived with HKDF from the ECDH secret, the auth secret and the salt (RFC 8291); nothing is hard-coded.")]
     internal static byte[] Encrypt(byte[] plaintext, byte[] userAgentPublicKey, byte[] authSecret, ECDiffieHellman applicationServerKey, byte[] salt)
     {
         ArgumentNullException.ThrowIfNull(plaintext);

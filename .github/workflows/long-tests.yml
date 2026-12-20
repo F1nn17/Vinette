@@ -1,0 +1,32 @@
+name: Long tests
+
+# Nightly (VIN-283, VIN-284): the fuzz tests with tens of thousands of rounds and the chaos tests that take minutes. They are not part of `make check` or the pull
+# request CI, which has to stay quick; a failure here names the seed and round, and is turned into a regression test that does run with every change.
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  long:
+    name: Long tests (Category=Long)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          global-json-file: backend/global.json
+
+      - name: Restore
+        working-directory: backend
+        run: dotnet restore Vinette.sln
+
+      - name: Long tests
+        run: make test-long

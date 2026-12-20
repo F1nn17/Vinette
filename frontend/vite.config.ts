@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath, URL } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import { visualizer } from 'rollup-plugin-visualizer';
 import { defineConfig, type Plugin } from 'vite';
 
 /**
@@ -34,7 +35,15 @@ function serviceWorkerVersion(): Plugin {
 const backend = process.env.VINETTE_BACKEND_URL ?? 'http://localhost:5080';
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), serviceWorkerVersion()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    serviceWorkerVersion(),
+    // ANALYZE=1 pnpm build: what is in each file, as JSON (dist/stats.json) for scripts/bundle-composition.mjs.
+    ...(process.env.ANALYZE
+      ? [visualizer({ template: 'raw-data', filename: 'dist/stats.json', gzipSize: true })]
+      : []),
+  ],
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
@@ -58,5 +67,17 @@ export default defineConfig({
     include: ['src/**/*.test.{ts,tsx}'],
     // Vitest replaces CSS with nothing; the contrast test reads the design tokens from their file (tokens-contrast.test.ts).
     css: { include: [/styles\/tokens\.css/] },
+    // Only with `pnpm test:coverage` (CI): the numbers go to scripts/coverage-ratchet.mjs, which fails when they fall below the floor (VIN-280).
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.{ts,tsx}'],
+      exclude: [
+        'src/**/*.test.{ts,tsx}',
+        'src/test-setup.ts',
+        'src/shared/api/schema.d.ts',
+        'src/**/*.d.ts',
+      ],
+      reporter: ['json-summary', 'lcov', 'text-summary'],
+    },
   },
 });

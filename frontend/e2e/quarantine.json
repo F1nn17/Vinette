@@ -1,0 +1,4 @@
+{
+  "_": "Scenarios that are not run for now because they fail at random (VIN-282, docs/testing.md). Every entry needs an owner, a reason, a tracking task and an expiry date (YYYY-MM-DD) at most 30 days ahead: an expired entry fails `make lint`, so the scenario is fixed or removed, not forgotten. `test` is a part of the full title of the scenario (file, describe, name).",
+  "entries": []
+}

@@ -3,4 +3,6 @@ coverage
 pnpm-lock.yaml
 src/shared/api/schema.d.ts
 playwright-report
+lighthouse-report
+.lighthouseci
 test-results
