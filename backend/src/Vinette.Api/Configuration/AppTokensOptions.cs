@@ -1,4 +1,6 @@
 using System.ComponentModel.DataAnnotations;
+using Microsoft.Extensions.Options;
+using Vinette.Api.SharedState;
 
 namespace Vinette.Api.Configuration;
 
@@ -28,6 +30,34 @@ public sealed class AppTokensOptions
     /// <summary>The most wrong tokens one client address may present in a minute before it gets 429 for the rest of the minute (default 30).</summary>
     [Range(1, 10_000)]
     public int MaxFailuresPerMinutePerIp { get; set; } = 30;
+
+    /// <summary>
+    /// How often tokens that have run out are removed together with the encrypted password they hold (default 10 minutes; 1 minute to 1 hour). The sweep also runs at start. A token
+    /// is refused the moment it runs out; this is about the stored copy of the password, which is gone at most this long (plus one minute) after the end of the token.
+    /// </summary>
+    [Range(typeof(TimeSpan), "00:01:00", "01:00:00")]
+    public TimeSpan ExpiredSweepInterval { get; set; } = TimeSpan.FromMinutes(10);
+}
+
+/// <summary>
+/// Tokens keep their records in files with only in-process locks (VIN-275, N-01 of the audit of 2026-12-20): two instances on a shared volume can overwrite each other's change, so a
+/// revoked token could come back. Until the store is transactional (VIN-276), <c>AppTokens:Enabled</c> is refused whenever the instance is part of a group, which is what
+/// <c>Shared:Store=Redis</c> says. The Helm chart refuses the same together with <c>replicaCount</c> above 1.
+/// </summary>
+public sealed class AppTokensOptionsValidator(IOptions<SharedStateOptions> shared) : IValidateOptions<AppTokensOptions>
+{
+    public ValidateOptionsResult Validate(string? name, AppTokensOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        if (options.Enabled && shared.Value.Store == SharedStoreKind.Redis)
+        {
+            return ValidateOptionsResult.Fail(
+                "AppTokens:Enabled cannot be used together with Shared:Store=Redis (several instances): the token files are not safe against two writers, so a revoked token could come back. "
+                + "Run one instance with tokens, or switch tokens off (docs/admin-guide.md, ADR-0030).");
+        }
+
+        return ValidateOptionsResult.Success;
+    }
 }
 
 /// <summary>

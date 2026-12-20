@@ -14,9 +14,11 @@ public static class AppTokenAuth
 
     internal static void Set(HttpContext context, PresentedToken token) => context.Items[ItemKey] = token;
 
-    internal static void MarkRateLimited(HttpContext context) => context.Items[LimitedKey] = true;
+    internal static void MarkRateLimited(HttpContext context, int retryAfterSeconds) => context.Items[LimitedKey] = retryAfterSeconds;
 
     internal static bool IsRateLimited(HttpContext context) => context.Items.ContainsKey(LimitedKey);
+
+    internal static int RetryAfterOf(HttpContext context) => context.Items.TryGetValue(LimitedKey, out var value) && value is int seconds ? seconds : 60;
 
     /// <summary>The endpoints (by name) a token may call. Anything else is refused: a new endpoint is closed to tokens until it is named here.</summary>
     internal static readonly HashSet<string> ReadEndpoints = new(StringComparer.Ordinal)
@@ -54,9 +56,10 @@ public sealed class AppTokenScopeMiddleware(RequestDelegate next)
             return;
         }
 
-        if (!tokens.AllowRequest(presented.Session.Id))
+        var decision = await tokens.AllowRequestAsync(presented.Session.Id, context.RequestAborted);
+        if (!decision.Allowed)
         {
-            context.Response.Headers.RetryAfter = "60";
+            context.Response.Headers.RetryAfter = decision.RetryAfterSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
             await RejectAsync(context, problems, StatusCodes.Status429TooManyRequests, "Too many requests with this token. Try again in a minute.", ErrorCodes.TokenRateLimited);
             return;
         }
