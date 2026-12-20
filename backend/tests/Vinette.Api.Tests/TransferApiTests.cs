@@ -3,7 +3,9 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
 using Vinette.Api.Auth;
+using Vinette.Api.Mail;
 using Vinette.TestSupport;
 
 namespace Vinette.Api.Tests;
@@ -25,6 +27,8 @@ public sealed class TransferApiTests(DovecotFixture dovecot) : IDisposable
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
+    private string lastAddress = string.Empty;
+
     public void Dispose() => Factory.Dispose();
 
     private async Task<(HttpClient Client, string Session)> SignInAsync(params string[] fixtures)
@@ -35,6 +39,7 @@ public sealed class TransferApiTests(DovecotFixture dovecot) : IDisposable
             await dovecot.SaveFixtureAsync(account, "INBOX", fixture, Token);
         }
 
+        lastAddress = account.Address;
         var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
         var login = await CsrfClient.PostJsonAsync(client, "/api/v1/auth/login", new { address = account.Address, password = account.Password, rememberMe = false }, Token);
         var session = login.Headers.GetValues("Set-Cookie").Single(v => v.StartsWith(SessionCookie.Name + "=", StringComparison.Ordinal)).Split(';')[0];
@@ -204,5 +209,93 @@ public sealed class TransferApiTests(DovecotFixture dovecot) : IDisposable
         Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
         Assert.Equal(HttpStatusCode.OK, other.StatusCode);
         Assert.Empty(await other.Content.ReadAsByteArrayAsync(Token));
+    }
+
+    private static byte[] ZipOf(int count, int bodyBytes)
+    {
+        using var stream = new MemoryStream();
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            for (var i = 0; i < count; i++)
+            {
+                using var entry = archive.CreateEntry($"m{i}.eml").Open();
+                entry.Write(Encoding.ASCII.GetBytes($"From: a@example.org\r\nTo: b@example.org\r\nSubject: part {i}\r\nMessage-ID: <part{i}@example.org>\r\nDate: Mon, 12 Oct 2026 09:00:00 +0000\r\n\r\n" + new string('x', bodyBytes) + "\r\n"));
+            }
+        }
+
+        return stream.ToArray();
+    }
+
+    [Fact]
+    public async Task The_Same_File_Put_In_Twice_Adds_Only_What_Is_Missing_And_Says_So()
+    {
+        var (client, session) = await SignInAsync();
+        var file = ZipOf(4, 500);
+
+        using var first = await ImportAsync(client, session, "INBOX", file);
+        using var second = await ImportAsync(client, session, "INBOX", file);
+
+        var one = JsonElement.Parse(await first.Content.ReadAsStringAsync(Token));
+        var two = JsonElement.Parse(await second.Content.ReadAsStringAsync(Token));
+        Assert.Equal(4, one.GetProperty("imported").GetInt32());
+        Assert.Equal(0, two.GetProperty("imported").GetInt32());
+        Assert.Equal(4, two.GetProperty("skipped").GetInt32());
+        Assert.Equal(4, two.GetProperty("duplicates").GetInt32());
+        Assert.Equal(4, (await ListAsync(client, session, "INBOX")).Length);
+    }
+
+    [Fact]
+    public async Task A_Zip_That_Unpacks_To_Too_Much_Is_Put_In_As_Far_As_The_Budget_Goes_And_Says_Where_It_Stopped()
+    {
+        using var small = Factory.WithWebHostBuilder(b => b.UseSetting("Transfer:MaxUnpackedBytes", "70000"));
+        var account = await dovecot.CreateAccountAsync("xfer" + Guid.NewGuid().ToString("N")[..10], Token);
+        var client = small.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
+        var login = await CsrfClient.PostJsonAsync(client, "/api/v1/auth/login", new { address = account.Address, password = account.Password, rememberMe = false }, Token);
+        var session = login.Headers.GetValues("Set-Cookie").Single(v => v.StartsWith(SessionCookie.Name + "=", StringComparison.Ordinal)).Split(';')[0][(SessionCookie.Name.Length + 1)..];
+
+        using var import = await ImportAsync(client, session, "INBOX", ZipOf(6, 30_000));
+        var result = JsonElement.Parse(await import.Content.ReadAsStringAsync(Token));
+
+        Assert.Equal(HttpStatusCode.OK, import.StatusCode);
+        Assert.Equal("unpacked_limit", result.GetProperty("stopped").GetString());
+        Assert.Equal(2, result.GetProperty("imported").GetInt32());
+        Assert.Equal(2, (await ListAsync(client, session, "INBOX")).Length);
+    }
+
+    [Fact]
+    public async Task A_Busy_Mailbox_Is_429_And_A_Full_Instance_Is_503_Both_With_Retry_After()
+    {
+        var (client, session) = await SignInAsync();
+        var gate = Factory.Services.GetRequiredService<TransferGate>();
+        var mailbox = lastAddress;
+
+        var (held, _) = await gate.EnterAsync(mailbox, Token);
+        using var busy = await ImportAsync(client, session, "INBOX", ZipOf(1, 10));
+        using var busyExport = await GetAsync(client, session, "/api/v1/folders/INBOX/export");
+        await held!.DisposeAsync();
+
+        var others = new List<TransferGate.TransferLease>();
+        for (var i = 0; i < 3; i++)
+        {
+            others.Add((await gate.EnterAsync($"other{i}@vinette.test", Token)).Lease!);
+        }
+
+        using var full = await ImportAsync(client, session, "INBOX", ZipOf(1, 10));
+        foreach (var lease in others)
+        {
+            await lease.DisposeAsync();
+        }
+
+        using var freed = await ImportAsync(client, session, "INBOX", ZipOf(1, 10));
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, busy.StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, busyExport.StatusCode);
+        Assert.Equal("transfer_busy", JsonElement.Parse(await busy.Content.ReadAsStringAsync(Token)).GetProperty("code").GetString());
+        Assert.True(busy.Headers.RetryAfter is not null);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, full.StatusCode);
+        Assert.Equal("transfer_capacity", JsonElement.Parse(await full.Content.ReadAsStringAsync(Token)).GetProperty("code").GetString());
+        Assert.True(full.Headers.RetryAfter is not null);
+        Assert.Equal(HttpStatusCode.OK, freed.StatusCode);
+        Assert.Equal(0, gate.SpooledBytes);
     }
 }

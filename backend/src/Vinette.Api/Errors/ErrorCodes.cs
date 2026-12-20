@@ -23,6 +23,9 @@ public static class ErrorCodes
     /// <summary>An import or export of this mailbox is already running (429).</summary>
     public const string TransferBusy = "transfer_busy";
 
+    /// <summary>This instance runs as many imports and exports as it may, or has no room for another upload (503, with Retry-After).</summary>
+    public const string TransferCapacity = "transfer_capacity";
+
     /// <summary>Tokens for scripts are off (<c>AppTokens:Enabled</c>), or the sign-in is through the organization (404).</summary>
     public const string AppTokensDisabled = "app_tokens_disabled";
 
