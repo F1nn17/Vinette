@@ -7,11 +7,18 @@ passwords from anywhere would lock sign-in for everybody. A chart that exposes t
 {{- if and (gt (int .Values.replicaCount) 1) (not .Values.acceptMultipleReplicas) }}
 {{- fail "replicaCount above 1 needs a decision: sessions must be in Redis, the volume must be shared (ReadWriteMany, with an atomic create-new: POSIX or NFS), the clocks must agree, and for the limits of sign-in and sending, the number of scheduled messages and the settings to be the same on every pod set config.Shared__Store=Redis (needs the Redis connection: Redis__ConnectionString). Read docs/helm.md, ADR-0007, ADR-0009 and ADR-0011, then set acceptMultipleReplicas=true to go on." }}
 {{- end }}
-{{- /* Access keys for scripts keep their records in files that only one instance may write (VIN-275, ADR-0030): with more than one pod, or with Redis for the shared
-state (which says there are several instances), the application would not start with AppTokens__Enabled, so the chart refuses it too. acceptMultipleReplicas does not lift it. */}}
+{{- /* Access keys for scripts in files (the default) may be written by one instance only (VIN-275, ADR-0030): with more than one pod, or with Redis for the shared state
+(which says there are several instances), the application would not start with AppTokens__Enabled, so the chart refuses it too. acceptMultipleReplicas does not lift it.
+With config.AppTokens__Store=Redis (VIN-276, ADR-0032) every change is checked against the version of the document in Redis, which lifts it; the limits must be shared too
+(config.Shared__Store=Redis, as the application checks), and the Redis connection is needed (Redis__ConnectionString). */}}
 {{- $keys := lower (toString (.Values.config).AppTokens__Enabled) }}
-{{- if and (eq $keys "true") (or (gt (int .Values.replicaCount) 1) (eq (toString (.Values.config).Shared__Store) "Redis")) }}
-{{- fail "config.AppTokens__Enabled cannot be used with replicaCount above 1 or config.Shared__Store=Redis: the files of the access keys are not safe against two writers, so a revoked key could come back. Run one pod with the keys, or switch them off (docs/admin-guide.md, ADR-0030)." }}
+{{- $keysInRedis := eq (toString (.Values.config).AppTokens__Store) "Redis" }}
+{{- $sharedInRedis := eq (toString (.Values.config).Shared__Store) "Redis" }}
+{{- if and (eq $keys "true") (not $keysInRedis) (or (gt (int .Values.replicaCount) 1) $sharedInRedis) }}
+{{- fail "config.AppTokens__Enabled cannot be used with replicaCount above 1 or config.Shared__Store=Redis unless the keys are kept in Redis: set config.AppTokens__Store=Redis (and config.Shared__Store=Redis), or run one pod with the keys, or switch them off. Files are not safe against two writers, so a revoked key could come back (docs/admin-guide.md, ADR-0030, ADR-0032)." }}
+{{- end }}
+{{- if and (eq $keys "true") $keysInRedis (not $sharedInRedis) }}
+{{- fail "config.AppTokens__Store=Redis needs config.Shared__Store=Redis: the limits of the keys must be counted in one place for every pod (docs/admin-guide.md, ADR-0032)." }}
 {{- end }}
 {{- /* Keys that must be encrypted need the certificate. */}}
 {{- if and .Values.dataProtection.requireKeyProtection (not .Values.dataProtection.certificate.existingSecret) }}

@@ -315,6 +315,46 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  lighthouse:
+    name: Lighthouse (optional, report only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Not a gate (VIN-279): there are no thresholds yet; the report is kept as an artifact and read by a person.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+
+      - name: Enable corepack
+        run: corepack enable
+
+      - name: Build the front end
+        working-directory: frontend
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+
+      # The tool is not a dependency of the project (one of its packages has a licence the policy does not allow, even for tools):
+      # a pinned version is started for this job only. The mobile profile is the default of Lighthouse; the sign-in page is
+      # measured because the static output has no server behind it.
+      - name: Measure the sign-in page (mobile profile)
+        working-directory: frontend
+        run: npx --yes @lhci/cli@0.18.0 collect --config=lighthouserc.json && npx --yes @lhci/cli@0.18.0 upload --config=lighthouserc.json
+
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: lighthouse-report
+          path: frontend/lighthouse-report
+          if-no-files-found: ignore
+          retention-days: 14
+
   helm:
     name: Helm chart (lint and install in kind)
     runs-on: ubuntu-latest
@@ -347,7 +387,7 @@ jobs:
           if $base --set networkPolicy.enabled=true >/dev/null 2>&1; then echo "networkPolicy.enabled was accepted without networkPolicy.from" >&2; exit 1; fi
           $base --set networkPolicy.enabled=true --set 'networkPolicy.from[0].namespaceSelector.matchLabels.team=edge' | grep -q 'kind: NetworkPolicy'
 
-      # Access keys for scripts keep their records in files that two instances must not write (VIN-275): the chart refuses them next to several pods or Redis state.
+      # Access keys for scripts in files must not be written by two instances (VIN-275): the chart refuses them next to several pods or Redis state, unless the keys are kept in Redis (VIN-276).
       - name: Access keys refuse several pods
         run: |
           base="helm template vinette deploy/helm/vinette --set mail.imap.host=mail.invalid"
@@ -356,6 +396,8 @@ jobs:
           if $base --set replicaCount=2 --set acceptMultipleReplicas=true --set config.AppTokens__Enabled=true >/dev/null 2>&1; then echo "AppTokens__Enabled (a bool) was accepted with replicaCount=2" >&2; exit 1; fi
           $base --set-string config.AppTokens__Enabled=true | grep -q 'VINETTE_AppTokens__Enabled'
           $base --set replicaCount=2 --set acceptMultipleReplicas=true --set-string config.Shared__Store=Redis >/dev/null
+          $base --set replicaCount=2 --set acceptMultipleReplicas=true --set-string config.Shared__Store=Redis --set-string config.AppTokens__Enabled=true --set-string config.AppTokens__Store=Redis | grep -q 'VINETTE_AppTokens__Store'
+          if $base --set replicaCount=2 --set acceptMultipleReplicas=true --set-string config.AppTokens__Enabled=true --set-string config.AppTokens__Store=Redis >/dev/null 2>&1; then echo "AppTokens__Store=Redis was accepted without Shared__Store=Redis" >&2; exit 1; fi
 
       # Keys that must be encrypted need the certificate; with the Secret named the chart installs and passes the setting on.
       - name: Required key protection needs the certificate

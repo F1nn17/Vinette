@@ -1,7 +1,7 @@
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { useSession } from '@/features/auth';
-import { useSettings } from '@/features/settings';
+import { useSettings } from '@/features/settings/api';
 import {
   ComposeScreen,
   REPLY_MODES,

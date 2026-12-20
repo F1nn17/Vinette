@@ -1,12 +1,8 @@
 import { Navigate, type RouteObject } from 'react-router';
 import { RedirectIfSignedIn, RequireAuth } from '@/features/auth';
-import { ContactsPage } from './routes/ContactsPage';
-import { FiltersPage } from './routes/FiltersPage';
 import { LoginPage } from './routes/LoginPage';
 import { MailboxPage } from './routes/MailboxPage';
 import { RealtimeLayout } from './routes/RealtimeLayout';
-import { ScheduledPage } from './routes/ScheduledPage';
-import { SettingsPage } from './routes/SettingsPage';
 
 export const appRoutes: RouteObject[] = [
   { path: '/', element: <Navigate to="/mail/inbox" replace /> },
@@ -28,15 +24,35 @@ export const appRoutes: RouteObject[] = [
           // The results of a search across folders: a saved one by its id, or `new` with the parameters in the address.
           { path: '/mail/@search/:searchId/:messageId?', element: <MailboxPage /> },
           // The messages put off with "Send later": the queue of the application, not a folder of the mailbox.
-          { path: '/mail/@scheduled/:id?', element: <ScheduledPage /> },
-          { path: '/contacts', element: <ContactsPage /> },
-          // The calendar is large and not needed at the start: it is loaded when the screen is first opened.
+          {
+            path: '/mail/@scheduled/:id?',
+            lazy: async () => ({
+              Component: (await import('./routes/SecondaryPages')).ScheduledPage,
+            }),
+          },
+          {
+            path: '/contacts',
+            lazy: async () => ({
+              Component: (await import('./routes/SecondaryPages')).ContactsPage,
+            }),
+          },
+          // The calendar and the screens of contacts, filters, settings and the queue are not needed at the start (VIN-279): each is loaded when the screen is first opened.
           {
             path: '/calendar',
             lazy: async () => ({ Component: (await import('./routes/CalendarPage')).CalendarPage }),
           },
-          { path: '/filters', element: <FiltersPage /> },
-          { path: '/settings', element: <SettingsPage /> },
+          {
+            path: '/filters',
+            lazy: async () => ({
+              Component: (await import('./routes/SecondaryPages')).FiltersPage,
+            }),
+          },
+          {
+            path: '/settings',
+            lazy: async () => ({
+              Component: (await import('./routes/SecondaryPages')).SettingsPage,
+            }),
+          },
           // The editor is heavy and only the compose screen needs it: it is loaded when the screen is first opened.
           {
             path: '/compose',

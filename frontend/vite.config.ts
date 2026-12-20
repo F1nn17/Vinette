@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath, URL } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import { visualizer } from 'rollup-plugin-visualizer';
 import { defineConfig, type Plugin } from 'vite';
 
 /**
@@ -34,7 +35,15 @@ function serviceWorkerVersion(): Plugin {
 const backend = process.env.VINETTE_BACKEND_URL ?? 'http://localhost:5080';
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), serviceWorkerVersion()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    serviceWorkerVersion(),
+    // ANALYZE=1 pnpm build: what is in each file, as JSON (dist/stats.json) for scripts/bundle-composition.mjs.
+    ...(process.env.ANALYZE
+      ? [visualizer({ template: 'raw-data', filename: 'dist/stats.json', gzipSize: true })]
+      : []),
+  ],
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },

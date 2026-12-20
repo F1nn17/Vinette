@@ -52,6 +52,7 @@ public sealed class CalDavCalendarBook : ICalendarBook
         var chosen = calendars is null ? all : [.. all.Where(c => calendars.Contains(c.Id, StringComparer.Ordinal))];
         var entries = new List<CalendarEntry>();
         var read = 0;
+        var budget = new ExpansionBudget(settings.MaxExpansionSteps);
         foreach (var calendar in chosen)
         {
             if (read > settings.MaxEvents)
@@ -59,7 +60,7 @@ public sealed class CalDavCalendarBook : ICalendarBook
                 break;
             }
 
-            read = await ReadRangeAsync(credentials, calendar, rangeStart, rangeEnd, zone, max, entries, read, cancellationToken).ConfigureAwait(false);
+            read = await ReadRangeAsync(credentials, calendar, rangeStart, rangeEnd, zone, max, entries, read, budget, cancellationToken).ConfigureAwait(false);
         }
 
         entries.Sort((a, b) => a.Occurrence.Start.CompareTo(b.Occurrence.Start));
@@ -67,7 +68,7 @@ public sealed class CalDavCalendarBook : ICalendarBook
     }
 
     /// <summary>Reads the times of one calendar into <paramref name="entries"/>; returns how many resources have been read in all.</summary>
-    private async Task<int> ReadRangeAsync(MailCredentials credentials, CalendarRef calendarRef, DateTimeOffset rangeStart, DateTimeOffset rangeEnd, TimeZoneInfo zone, int max, List<CalendarEntry> entries, int read, CancellationToken cancellationToken)
+    private async Task<int> ReadRangeAsync(MailCredentials credentials, CalendarRef calendarRef, DateTimeOffset rangeStart, DateTimeOffset rangeEnd, TimeZoneInfo zone, int max, List<CalendarEntry> entries, int read, ExpansionBudget budget, CancellationToken cancellationToken)
     {
         var calendar = calendarRef.Url;
         var body = $"""<?xml version="1.0" encoding="utf-8"?><C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><D:getetag/><C:calendar-data/></D:prop><C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:time-range start="{Stamp(rangeStart)}" end="{Stamp(rangeEnd)}"/></C:comp-filter></C:comp-filter></C:filter></C:calendar-query>""";
@@ -95,7 +96,7 @@ public sealed class CalDavCalendarBook : ICalendarBook
             }
 
             var etag = response.Prop(Dav + "getetag");
-            entries.AddRange(ICalCodec.Expand(file.Events, rangeStart, rangeEnd, max).Select(o => new CalendarEntry(IdOf(calendarRef, id), etag, o, calendarRef.Id)));
+            entries.AddRange(ICalCodec.Expand(file.Events, rangeStart, rangeEnd, max, budget).Select(o => new CalendarEntry(IdOf(calendarRef, id), etag, o, calendarRef.Id)));
         }
 
         return read;
