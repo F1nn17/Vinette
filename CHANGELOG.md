@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Vinette sends you a short notice by mail whenever an access key or a notice web address is created for your mailbox, so a key made by someone else in your session does not go unseen. The notice names the key and what it may do, never the key itself.
 - Calendar guests: the event window has a "Guests" field (up to 20 addresses). When you save, Vinette asks "Send invitations?" and mails each guest a meeting invitation (`text/calendar`, with a copy in "Sent"); changing the event sends an update, and removing a guest or deleting the event sends a cancellation if you agree. Only the organizer changes the list; each guest's answer is shown in the window. A guest's reply message has "Apply the answer to the calendar" ([ADR-0026](docs/adr/0026-calendar-caldav.md)).
 - Calendar: several calendars of one CalDAV account are listed in the calendar panel with a color and an on/off switch, and a new event goes to the calendar you choose.
 - Calendar: the week and month grids can be used from the keyboard — arrows move between days, Home and End to the start and end of the week, Page Up and Page Down to the previous or next month (week).
@@ -47,6 +48,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The "Show as it is" button under a message in the dark theme.
 
 ### Changed
+- Changing your password now ends your access keys for scripts (Settings → "Scripts and programs") by default, because a key keeps your old password until it expires. To keep them, tick "Keep the keys for scripts" when you change the password; the screen then lists the keys and web addresses that keep working. Turning on the second sign-in step also names the keys that still work.
+- Adding another mailbox on the same mail server as your main one (`Accounts:Servers` that points at `Imap:Host`) is refused at start unless the administrator sets `Accounts:AllowPrimaryServer: true`. With it, wrong passwords count against the sign-in limit of that mailbox, and a mailbox that has the second sign-in step on cannot be added this way.
 - In the dark theme the application now decides for each message whether to turn it dark or to show it as written on a light sheet: a mail that is already dark, has a picture behind its text, or is mostly a picture stays as written. (The "Show as it is" button is gone.)
 - In the folded sidebar (icons only) the labels and the advanced search are icons too, the "Labels" icon folds and unfolds the label dots, and the "Compose" icon is larger.
 - The Content-Security-Policy now says `worker-src 'self'` (it was `'none'`): only the application's own service worker may run. If a reverse proxy rewrites `Cache-Control` for `/sw.js`, keep it uncached.
