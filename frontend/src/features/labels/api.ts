@@ -11,7 +11,7 @@ import { describeApiError } from '@/shared/api/describe-error';
 import type { components } from '@/shared/api/schema';
 import { useToast } from '@/shared/toast';
 import { restore, takeSnapshot, type Snapshot } from '@/features/mailbox/batch';
-import { SETTINGS_KEY } from '@/features/settings';
+import { SETTINGS_KEY } from '@/features/settings/api';
 
 export type Label = components['schemas']['LabelDto'];
 type ListPage = components['schemas']['MessageListResponse'];

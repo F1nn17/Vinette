@@ -4,16 +4,16 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 
-/** The budgets, in KB of gzip. Raise one only with a reason written in docs/performance.md. */
+/** The budgets, in KB of gzip. Any change needs a row in the log of docs/performance.md (date, from, to, reason, owner); a test checks it. Budgets are set to what is measured +2 %. */
 export const BUDGET_KB = {
   /** The JavaScript of the first load: the entry chunk named in index.html (and what it loads at once). */
-  entryJs: 259,
+  entryJs: 247,
   /** The biggest chunk that is loaded later (the editor of the compose screen). */
-  lazyJs: 160,
+  lazyJs: 142,
   /** All the JavaScript of the application together. */
   totalJs: 670,
   /** All the CSS. */
-  css: 12,
+  css: 9,
 };
 
 const gzipSize = (path) => gzipSync(readFileSync(path), { level: 9 }).length;

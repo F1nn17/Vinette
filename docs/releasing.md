@@ -59,3 +59,22 @@ git tag v0.1.0-rc.1 && git push origin v0.1.0-rc.1      # запускает «R
 ## Лицензии при выпуске
 
 `THIRD-PARTY-LICENSES.md` (то, что входит в поставку, и лицензии) создаёт `make third-party-licenses`; `make check-licenses` (а значит, и CI) падает, если файл устарел или появилась несовместимая лицензия. Образ и архив несут LICENSE, NOTICE, этот список и текст лицензии шрифта Golos Text (SIL OFL 1.1, `licenses/`).
+
+## Защита ветки `main` (рекомендация для владельца, VIN-282)
+
+Настройки репозитория агенты не меняют: это список для владельца. Settings → Branches → правило для `main` (или Rulesets):
+
+- **Require a pull request before merging**; одно одобрение, если есть второй человек; **Dismiss stale approvals**.
+- **Require status checks to pass**, **Require branches to be up to date**, и в списке обязательных проверок — **только `CI result`** (задание `gate` в `ci.yml`). Оно падает, если любое из заданий CI упало, отменено или не запускалось. Обязательную проверку, которую «пропустили», GitHub считает пройденной; `CI result` превращает «не запустилось» в красный. Если добавлять отдельные проверки, то ещё `CodeQL` (оба языка).
+- **Require conversation resolution**, **Require linear history** (squash-слияние, как и принято).
+- **Block force pushes** и **Restrict deletions** для `main`; **Require signed commits** — по желанию, когда у всех настроены подписи.
+- Теги `v*` — отдельное правило: создавать и удалять только владелец (**Restrict creations** / **Restrict deletions**); релиз и так допускается только с `main` ([допуск](#что-делает-рабочий-процесс)).
+- Среда `release` (Settings → Environments), если выпуск подписывается через OIDC: **Required reviewers** — владелец.
+- В Settings → Actions → General: **Workflow permissions — Read repository contents**, «Allow GitHub Actions to create and approve pull requests» выключено; **Require approval for all outside collaborators**.
+- Security → включить **Dependabot alerts**, **Secret scanning** и **Push protection**.
+
+Недельный OpenSSF Scorecard (`scorecard.yml`) показывает, чего из этого не хватает; результат — во вкладке Security и в сводке задания, на слияние он не влияет.
+
+## Что проверяет CI, кроме `make check`
+
+Подробности и пороги — [testing.md](testing.md). Коротко: покрытие с «храповиком» и отчёт о числе тестов (`coverage`), сквозная проверка «все задания прошли» (`CI result`), закрепление действий и образов (`make check-pins`), структурный отчёт NuGet (падает и тогда, когда источник уязвимостей не ответил), еженедельно — мутационное тестирование ядра, Scorecard, а по запросу и раз в неделю — Schemathesis и ZAP.

@@ -1,9 +1,21 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { BUDGET_KB, exceeded, firstLoad, measure } from './bundle-size.mjs';
+
+const performanceDoc = readFileSync(new URL('../docs/performance.md', import.meta.url), 'utf8');
+
+/** The rows of the budget log in docs/performance.md: | date | budget | from | to | reason | owner |. */
+export function budgetLog(markdown) {
+  const section = markdown.split(/^## Журнал бюджетов\s*$/m)[1]?.split(/^## /m)[0] ?? '';
+  return section
+    .split('\n')
+    .map((line) => line.split('|').map((cell) => cell.trim()))
+    .filter((cells) => /^\d{4}-\d{2}-\d{2}$/.test(cells[1] ?? ''))
+    .map(([, date, name, from, to, reason, owner]) => ({ date, name, from: Number(from), to: Number(to), reason, owner }));
+}
 
 /** A dist directory with an entry chunk, a lazy chunk and a stylesheet; the content is random so that it does not compress away. */
 function dist({ entryKb = 10, lazyKb = 20, cssKb = 2 } = {}) {
@@ -51,5 +63,24 @@ test('nothing is over the budget for a small build, and what is over is named', 
 });
 
 test('the budgets are the ones the documentation states', () => {
-  assert.deepEqual(BUDGET_KB, { entryJs: 259, lazyJs: 160, totalJs: 670, css: 12 });
+  assert.deepEqual(BUDGET_KB, { entryJs: 247, lazyJs: 142, totalJs: 670, css: 9 });
+});
+
+test('every budget change has a row in the log of docs/performance.md with a reason and an owner', () => {
+  const log = budgetLog(performanceDoc);
+  for (const [name, kb] of Object.entries(BUDGET_KB)) {
+    const rows = log.filter((row) => row.name === name);
+    assert.ok(rows.length > 0, `${name}: no row in the budget log`);
+    assert.equal(rows.at(-1).to, kb, `${name}: the budget is ${kb} KB, the last row of the log says ${rows.at(-1).to} KB; add a row`);
+  }
+  for (const row of log) {
+    assert.ok(Object.hasOwn(BUDGET_KB, row.name), `unknown budget ${row.name} in the log`);
+    assert.ok(row.reason.length >= 20, `${row.name} ${row.date}: the reason is missing or too short`);
+    assert.ok(row.owner.length > 0, `${row.name} ${row.date}: the owner is missing`);
+  }
+});
+
+test('the log parser reads rows and ignores the rest', () => {
+  const md = '## Журнал бюджетов\n\n| Дата | Бюджет | Было | Стало | Причина | Кто |\n| --- | --- | --- | --- | --- | --- |\n| 2026-01-02 | css | 12 | 9 | снижение по измеренному | владелец |\n\n## Дальше\n| 2026-01-03 | css | 1 | 2 | x | y |';
+  assert.deepEqual(budgetLog(md), [{ date: '2026-01-02', name: 'css', from: 12, to: 9, reason: 'снижение по измеренному', owner: 'владелец' }]);
 });

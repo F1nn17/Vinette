@@ -1,0 +1,73 @@
+name: Mutation testing
+
+# Stryker.NET on Vinette.Core (VIN-282): it changes the code (a `<` into `<=`, a removed call, a flipped condition) and runs the tests; a change that no test
+# notices is a survivor, and the list of survivors shows what the tests do not really check. Coverage says a line ran; this says a test would notice.
+# Weekly and by hand: a run takes long. The first runs only measure (break threshold 0 in backend/stryker-config.json): the score goes to the job summary and
+# the full report is kept for 30 days; when the score is known, the break threshold is set just below it and then only raised (docs/testing.md).
+on:
+  schedule:
+    - cron: "23 3 * * 0"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/mutation.yml"
+      - "backend/stryker-config.json"
+      - "backend/.config/dotnet-tools.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mutation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  stryker:
+    name: Stryker.NET (Vinette.Core)
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          global-json-file: backend/global.json
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('backend/Directory.Packages.props', 'backend/global.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Restore
+        working-directory: backend
+        run: |
+          dotnet tool restore
+          dotnet restore Vinette.sln
+
+      # A pull request that changes only the setup of this job mutates one file (a check that it works at all); the weekly run mutates the project.
+      - name: Mutate
+        working-directory: backend/src/Vinette.Core
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          extra=()
+          if [ "$EVENT" = "pull_request" ]; then extra=(--mutate "TwoFactor/Totp.cs"); fi
+          dotnet dotnet-stryker --config-file ../../stryker-config.json "${extra[@]}"
+
+      - name: Score in the job summary
+        if: always()
+        run: |
+          report=$(ls backend/src/Vinette.Core/StrykerOutput/*/reports/mutation-report.md 2>/dev/null | tail -1 || true)
+          if [ -n "$report" ]; then { echo '### Mutation testing (Vinette.Core)'; echo; head -c 60000 "$report"; } >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: stryker-report
+          path: backend/src/Vinette.Core/StrykerOutput
+          if-no-files-found: warn
+          retention-days: 30

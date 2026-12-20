@@ -41,10 +41,22 @@ public sealed class AppTokenApiTests(DovecotFixture dovecot) : IDisposable
 
         public List<(Uri Address, string Body, IReadOnlyDictionary<string, string> Headers)> Calls { get; } = [];
 
-        public Task<bool> SendAsync(Uri address, string body, IReadOnlyDictionary<string, string> headers, CancellationToken cancellationToken)
+        /// <summary>Runs before the answer, for a test that makes one address hang.</summary>
+        public Func<Uri, CancellationToken, Task>? Before { get; set; }
+
+        public async Task<bool> SendAsync(Uri address, string body, IReadOnlyDictionary<string, string> headers, CancellationToken cancellationToken)
         {
-            Calls.Add((address, body, headers));
-            return Task.FromResult(Succeed);
+            lock (Calls)
+            {
+                Calls.Add((address, body, headers));
+            }
+
+            if (Before is { } before)
+            {
+                await before(address, cancellationToken);
+            }
+
+            return Succeed;
         }
     }
 
@@ -415,6 +427,44 @@ public sealed class AppTokenApiTests(DovecotFixture dovecot) : IDisposable
         var timestamp = signature.Split(',')[0][2..];
         var expected = Convert.ToHexStringLower(HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), Encoding.UTF8.GetBytes(timestamp + "." + call.Body)));
         Assert.Equal("v1=" + expected, signature.Split(',')[1]);
+    }
+
+    [Fact]
+    public async Task A_Webhook_That_Does_Not_Answer_Does_Not_Hold_Back_The_Others()
+    {
+        // Four webhooks whose servers never answer: a round that goes one after another would be stuck in the first for minutes (attempts x time limit x messages)
+        // and the other three would not even be called. All four must be in flight at the same time.
+        var users = new List<User>();
+        for (var i = 0; i < 4; i++)
+        {
+            var user = await SignInAsync("01-plain-ascii.eml");
+            _ = await CreateTokenAsync(user);
+            var id = (await Factory.Services.GetRequiredService<IAppTokenStore>().ListAsync(user.Address, Token)).Single().Id;
+            _ = await AsUserAsync(user, HttpMethod.Put, $"/api/v1/tokens/{id}/webhook", new { url = $"https://hung{i}.example.org/in", includeSender = false, includeSubject = false });
+            users.Add(user);
+        }
+
+        var runner = Factory.Services.GetRequiredService<WebhookRunner>();
+        await runner.RunOnceAsync(Token); // the first look is the starting point
+        foreach (var user in users)
+        {
+            await dovecot.SaveFixtureAsync(new MailAccount(user.Address, user.Password), "INBOX", "03-koi8r-8bit.eml", Token);
+        }
+
+        sender.Before = (_, ct) => Task.Delay(Timeout.Infinite, ct);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        var round = runner.RunOnceAsync(stop.Token);
+
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(20);
+        while (sender.Calls.Select(c => c.Address.Host).Distinct().Count() < 4 && DateTimeOffset.UtcNow < deadline)
+        {
+            await Task.Delay(100, Token);
+        }
+
+        Assert.Equal(4, sender.Calls.Select(c => c.Address.Host).Distinct().Count());
+        Assert.False(round.IsCompleted, "the hung calls are still waiting: the round is not over");
+        await stop.CancelAsync();
+        _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => round);
     }
 
     [Fact]

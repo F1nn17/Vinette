@@ -32,15 +32,23 @@ jobs:
         with:
           node-version: 24
 
+      # The structured report is read by scripts/check-nuget-audit.mjs: HIGH or CRITICAL fails, and so does a tool that could not ask the advisory source
+      # (the text report used to pass then: an unanswered audit looked like a clean one). The tables are in the job summary.
       - name: NuGet packages (with their dependencies)
         working-directory: backend
         run: |
           dotnet restore Vinette.sln
-          dotnet list Vinette.sln package --vulnerable --include-transitive 2>&1 | tee audit.txt
-          if grep -qE '^\s+> .*\s(High|Critical)\s' audit.txt; then
-            echo "A NuGet package has a HIGH or CRITICAL advisory (see above)" >&2
-            exit 1
-          fi
+          dotnet list Vinette.sln package --vulnerable --include-transitive --format json --output-version 1 > ../nuget-audit.json
+          node ../scripts/check-nuget-audit.mjs ../nuget-audit.json
+
+      - name: Keep the NuGet report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: nuget-audit
+          path: nuget-audit.json
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: npm packages that ship (not the tools)
         working-directory: frontend
@@ -89,6 +97,79 @@ jobs:
       - run: make setup
       - run: make check
 
+  # The unit tests again, with coverage and TRX / JUnit reports (VIN-280, make coverage). It fails when a suite ran no test or fewer than its floor
+  # (scripts/test-baseline.json) and when the coverage of a project falls below scripts/coverage-baseline.json. The numbers are in the job summary.
+  coverage:
+    name: Coverage and test reports
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          global-json-file: backend/global.json
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('backend/Directory.Packages.props', 'backend/global.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+
+      - name: Enable corepack
+        run: corepack enable
+
+      - name: Get pnpm store path
+        id: pnpm-store
+        working-directory: frontend
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: pnpm-store-${{ runner.os }}-${{ hashFiles('frontend/pnpm-lock.yaml') }}
+          restore-keys: pnpm-store-${{ runner.os }}-
+
+      - run: make setup
+      - run: make coverage
+
+      - name: Keep the reports and the coverage
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: coverage-and-reports
+          path: |
+            backend/TestResults
+            frontend/coverage
+            frontend/test-results/junit.xml
+          if-no-files-found: warn
+          retention-days: 14
+
+  # The one check that branch protection has to require (docs/releasing.md): it fails when any job above failed, was cancelled or did not run at
+  # all. A required check that is skipped counts as passed on GitHub; this one turns "did not run" into a failure.
+  gate:
+    name: CI result
+    if: always()
+    needs: [dependencies, check, coverage, integration, e2e, helm, secrets, docker]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job has to have succeeded
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "| \(.key) | \(.value.result) |"' | { echo '### CI result'; echo; echo '| Job | Result |'; echo '| --- | --- |'; cat; } >> "$GITHUB_STEP_SUMMARY"
+          if echo "$NEEDS" | jq -e 'to_entries | all(.value.result == "success")' >/dev/null; then exit 0; fi
+          echo "A job did not succeed (failed, cancelled or skipped):" >&2
+          echo "$NEEDS" | jq -r 'to_entries[] | select(.value.result != "success") | "  \(.key): \(.value.result)"' >&2
+          exit 1
+
   integration:
     name: Integration tests (Dovecot in Docker)
     runs-on: ubuntu-latest
@@ -127,7 +208,22 @@ jobs:
           restore-keys: pnpm-store-${{ runner.os }}-
 
       - run: make setup
-      - run: make test-integration
+      # The TRX reports say how many tests ran (the filter may match nothing; the host may die): the summary below and the floors in
+      # scripts/test-baseline.json turn "ran fewer than before" into a failure (VIN-280).
+      - run: make test-integration TEST_ARGS="--report-trx"
+
+      - name: Summary of the integration tests
+        if: always()
+        run: node scripts/test-report.mjs --trx backend/TestResults --label integration
+
+      - name: Keep the TRX reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: trx-integration
+          path: backend/TestResults/*.trx
+          if-no-files-found: warn
+          retention-days: 14
 
   e2e:
     name: End-to-end tests (Playwright)
@@ -173,6 +269,20 @@ jobs:
 
       - run: make e2e
 
+      # Executed / skipped / retried scenarios in the job summary; right after `make e2e`, because the run against the image below writes its own report.
+      - name: Summary of the end-to-end scenarios
+        if: always()
+        run: node scripts/test-report.mjs --playwright frontend/test-results/report.json
+
+      - name: Keep the report of the scenarios
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: e2e-report-json
+          path: frontend/test-results/report.json
+          if-no-files-found: warn
+          retention-days: 14
+
       # The headers (CSP, HSTS, ...) are sent by the backend, not by the Vite dev server that `make e2e` used: the image is built and the scenarios
       # that need them run against it. The dev mail server that `make e2e` started is still up on this machine, so the container shares its network.
       - name: Build the image
@@ -204,6 +314,46 @@ jobs:
             frontend/test-results
           if-no-files-found: ignore
           retention-days: 7
+
+  lighthouse:
+    name: Lighthouse (optional, report only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Not a gate (VIN-279): there are no thresholds yet; the report is kept as an artifact and read by a person.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+
+      - name: Enable corepack
+        run: corepack enable
+
+      - name: Build the front end
+        working-directory: frontend
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+
+      # The tool is not a dependency of the project (one of its packages has a licence the policy does not allow, even for tools):
+      # a pinned version is started for this job only. The mobile profile is the default of Lighthouse; the sign-in page is
+      # measured because the static output has no server behind it.
+      - name: Measure the sign-in page (mobile profile)
+        working-directory: frontend
+        run: npx --yes @lhci/cli@0.18.0 collect --config=lighthouserc.json && npx --yes @lhci/cli@0.18.0 upload --config=lighthouserc.json
+
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: lighthouse-report
+          path: frontend/lighthouse-report
+          if-no-files-found: ignore
+          retention-days: 14
 
   helm:
     name: Helm chart (lint and install in kind)

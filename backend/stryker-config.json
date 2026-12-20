@@ -1,0 +1,26 @@
+{
+  "$schema": "https://raw.githubusercontent.com/stryker-mutator/stryker-net/master/src/Stryker.Core/Stryker.Core/stryker-config.schema.json",
+  "stryker-config": {
+    "project": "Vinette.Core.csproj",
+    "test-projects": [
+      "../../tests/Vinette.Core.Tests/Vinette.Core.Tests.csproj"
+    ],
+    "reporters": [
+      "markdown",
+      "json",
+      "progress"
+    ],
+    "test-runner": "mtp",
+    "concurrency": 2,
+    "thresholds": {
+      "high": 85,
+      "low": 65,
+      "break": 0
+    },
+    "ignore-mutations": [
+      "string",
+      "regex"
+    ],
+    "disable-bail": false
+  }
+}
