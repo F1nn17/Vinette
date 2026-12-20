@@ -165,6 +165,9 @@ public sealed partial class WebhookRunner(
     TimeProvider time,
     ILogger<WebhookRunner> logger)
 {
+    /// <summary>How many webhooks are looked at and called at the same time in one round.</summary>
+    internal const int MaxParallelPolls = 8;
+
     private readonly Dictionary<string, int> failures = new(StringComparer.Ordinal);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "A webhook round failed ({Reason})")]
@@ -195,23 +198,22 @@ public sealed partial class WebhookRunner(
             return;
         }
 
-        foreach (var token in await store.ListWithWebhooksAsync(cancellationToken).ConfigureAwait(false))
+        // One endpoint that does not answer costs a message MaxAttempts x Timeout and a webhook DisableAfterFailures messages, minutes in all: the others must not wait for it.
+        var due = (await store.ListWithWebhooksAsync(cancellationToken).ConfigureAwait(false))
+            .Where(token => token.Webhook is { DisabledAt: null } && token.ExpiresAt > time.GetUtcNow())
+            .ToList();
+        await Parallel.ForEachAsync(due, new ParallelOptions { MaxDegreeOfParallelism = MaxParallelPolls, CancellationToken = cancellationToken }, async (token, ct) =>
         {
-            if (token.Webhook is not { DisabledAt: null } || token.ExpiresAt <= time.GetUtcNow())
-            {
-                continue;
-            }
-
             try
             {
-                await PollAsync(token, cancellationToken).ConfigureAwait(false);
+                await PollAsync(token, ct).ConfigureAwait(false);
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
-                // The mailbox or the shared state could not be read now (server down, password changed): tried again in the next round. Nothing about the mailbox goes into the log.
+                // The mailbox or the shared state could not be read now (server down, password changed): tried again in the next round. Nothing about the mailbox goes into the log
                 RoundFailed(exception.GetType().Name);
             }
-        }
+        }).ConfigureAwait(false);
     }
 
     private async Task PollAsync(AppTokenRecord token, CancellationToken cancellationToken)
