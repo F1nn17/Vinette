@@ -6,7 +6,7 @@
 # Run Vinette itself with `make dev` and point it at localhost (see backend appsettings.Development.json).
 services:
   greenmail:
-    image: greenmail/standalone:2.1.8
+    image: greenmail/standalone:2.1.18
     restart: unless-stopped
     environment:
       GREENMAIL_OPTS: >-
