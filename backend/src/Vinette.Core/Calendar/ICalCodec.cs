@@ -589,8 +589,9 @@ public static partial class ICalCodec
     /// a meeting stays at the same hour through the change of summer time) and changed occurrences in place of the ones they replace. Called-off events and
     /// occurrences are left out. At most <paramref name="max"/> are returned, the earliest first.
     /// </summary>
-    public static List<CalendarOccurrence> Expand(IEnumerable<CalendarEvent> events, DateTimeOffset from, DateTimeOffset to, int max = 2000)
+    public static List<CalendarOccurrence> Expand(IEnumerable<CalendarEvent> events, DateTimeOffset from, DateTimeOffset to, int max = 2000, ExpansionBudget? budget = null)
     {
+        budget ??= new ExpansionBudget(ExpansionBudget.DefaultSteps);
         var all = events.ToList();
         var replaced = all.Where(e => e.RecurrenceId is not null).Select(e => (e.Uid, At: e.RecurrenceId!.Value)).ToHashSet();
         var result = new List<CalendarOccurrence>();
@@ -615,7 +616,7 @@ public static partial class ICalCodec
             var zone = e.TimeZone is null ? TimeZoneInfo.Utc : FindZone(e.TimeZone) ?? TimeZoneInfo.Utc;
             var first = e.AllDay ? e.Start.UtcDateTime : TimeZoneInfo.ConvertTime(e.Start, zone).DateTime;
             var skipped = e.ExceptionDates.ToHashSet();
-            foreach (var local in Instances(first, rule))
+            foreach (var local in Instances(first, rule, budget))
             {
                 var start = e.AllDay ? new DateTimeOffset(local, TimeSpan.Zero) : ToInstant(local, zone);
                 if (start >= to)
@@ -653,15 +654,15 @@ public static partial class ICalCodec
         start == end ? start >= from && start < to : start < to && end > from;
 
     /// <summary>The local times of a series, in order, the first being the start itself. The caller stops reading when it has enough; a rule that never yields stops by itself.</summary>
-    private static IEnumerable<DateTime> Instances(DateTime first, RecurrenceRule rule)
+    private static IEnumerable<DateTime> Instances(DateTime first, RecurrenceRule rule, ExpansionBudget budget)
     {
         yield return first;
         var yielded = 1;
         var steps = 0;
         var time = first.TimeOfDay;
-        foreach (var day in Dates(first.Date, rule))
+        foreach (var day in Dates(first.Date, rule, budget))
         {
-            if (++steps > 200_000)
+            if (++steps > 200_000 || !budget.Spend())
             {
                 yield break;
             }
@@ -681,10 +682,15 @@ public static partial class ICalCodec
         }
     }
 
-    private static IEnumerable<DateTime> Dates(DateTime first, RecurrenceRule rule)
+    private static IEnumerable<DateTime> Dates(DateTime first, RecurrenceRule rule, ExpansionBudget budget)
     {
         for (var k = 0; k < 100_000; k++)
         {
+            if (!budget.Spend())
+            {
+                yield break;
+            }
+
             IEnumerable<DateTime> period;
             try
             {
