@@ -90,18 +90,20 @@ public sealed class SessionAuthenticationHandler(
         }
 
         var ip = Context.Connection.RemoteIpAddress?.ToString();
-        if (tokens.IsBlocked(ip))
+        var blocked = await tokens.CheckBlockedAsync(ip, Context.RequestAborted);
+        if (!blocked.Allowed)
         {
-            AppTokenAuth.MarkRateLimited(Context);
+            AppTokenAuth.MarkRateLimited(Context, blocked.RetryAfterSeconds);
             return AuthenticateResult.NoResult();
         }
 
         var presented = await tokens.AuthenticateAsync(header["Bearer ".Length..].Trim(), ip, Context.RequestAborted);
         if (presented is null)
         {
-            if (!tokens.AllowFailure(ip))
+            var failure = await tokens.AllowFailureAsync(ip, Context.RequestAborted);
+            if (!failure.Allowed)
             {
-                AppTokenAuth.MarkRateLimited(Context);
+                AppTokenAuth.MarkRateLimited(Context, failure.RetryAfterSeconds);
             }
 
             return AuthenticateResult.NoResult();
@@ -117,7 +119,7 @@ public sealed class SessionAuthenticationHandler(
     {
         if (AppTokenAuth.IsRateLimited(Context))
         {
-            Response.Headers.RetryAfter = "60";
+            Response.Headers.RetryAfter = AppTokenAuth.RetryAfterOf(Context).ToString(System.Globalization.CultureInfo.InvariantCulture);
             await WriteProblemAsync(StatusCodes.Status429TooManyRequests, "Too many wrong tokens. Try again in a minute.", ErrorCodes.TokenRateLimited);
             return;
         }

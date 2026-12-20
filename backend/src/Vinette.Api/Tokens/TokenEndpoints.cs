@@ -107,8 +107,10 @@ public static class TokenEndpoints
             return Problem(StatusCodes.Status400BadRequest, "Give the token a name (up to 60 characters), choose what it may do, and how long it lives.", ErrorCodes.ValidationFailed);
         }
 
-        if (!tokens.AllowPasswordTry(session.Address))
+        var attempt = await tokens.AllowPasswordTryAsync(session.Address, cancellationToken);
+        if (!attempt.Allowed)
         {
+            http.Response.Headers.RetryAfter = attempt.RetryAfterSeconds.ToString(CultureInfo.InvariantCulture);
             return Problem(StatusCodes.Status429TooManyRequests, "Too many tries. Wait a minute.", ErrorCodes.TokenRateLimited);
         }
 
