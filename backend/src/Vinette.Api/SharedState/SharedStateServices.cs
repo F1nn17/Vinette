@@ -37,6 +37,9 @@ public static class SharedStateServices
         services.AddSingleton<INotificationCursors>(sp => InRedis(sp)
             ? ActivatorUtilities.CreateInstance<RedisNotificationCursors>(sp)
             : new InMemoryNotificationCursors());
+        services.AddSingleton<IAppTokenLimiter>(sp => InRedis(sp)
+            ? ActivatorUtilities.CreateInstance<RedisAppTokenLimiter>(sp)
+            : new InMemoryAppTokenLimiter(sp.GetRequiredService<TimeProvider>()));
         return services;
     }
 

@@ -50,3 +50,20 @@ public interface INotificationCursors
     /// <summary>Forgets the position (the webhook was removed or changed, the token revoked).</summary>
     ValueTask ForgetAsync(string key, CancellationToken cancellationToken);
 }
+
+/// <summary>The answer of <see cref="IAppTokenLimiter"/>: whether the count is still within the limit, and how long until the minute of the counter is over.</summary>
+public readonly record struct TokenLimitDecision(bool Allowed, int RetryAfterSeconds);
+
+/// <summary>
+/// The limits of app tokens (VIN-275, ADR-0030): requests of one token, wrong tokens of one client address, tries of a mailbox password. Each counter is a fixed window of a minute.
+/// In memory for one instance, in Redis (one atomic script per count) when instances must share the limit. A counter that cannot be read is never "allowed":
+/// the Redis implementation throws <see cref="SharedStateUnavailableException"/> (the caller answers 503), the memory one refuses new names when it is full.
+/// </summary>
+public interface IAppTokenLimiter
+{
+    /// <summary>Counts one hit of <paramref name="key"/> in <paramref name="scope"/>; not allowed once the count passes <paramref name="max"/>.</summary>
+    ValueTask<TokenLimitDecision> HitAsync(string scope, string key, int max, CancellationToken cancellationToken);
+
+    /// <summary>The same question without counting: whether the key has already used up <paramref name="max"/> in this minute.</summary>
+    ValueTask<TokenLimitDecision> PeekAsync(string scope, string key, int max, CancellationToken cancellationToken);
+}

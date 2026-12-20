@@ -83,6 +83,12 @@ public interface IAppTokenStore
     /// <summary>Every token that has a webhook (all mailboxes): what the webhook service goes through.</summary>
     Task<IReadOnlyList<AppTokenRecord>> ListWithWebhooksAsync(CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Removes, in every mailbox, the tokens that ran out at or before <paramref name="expiredBefore"/>, with the encrypted password they hold (VIN-275); returns what was removed.
+    /// Safe to repeat: a second call finds nothing.
+    /// </summary>
+    Task<IReadOnlyList<AppTokenRecord>> RemoveExpiredAsync(DateTimeOffset expiredBefore, CancellationToken cancellationToken);
+
     /// <summary>The part of a token's text that tells which mailbox's document it is in.</summary>
     string MailboxPart(string address);
 }
