@@ -77,10 +77,11 @@
 | `identity_not_allowed` | 400 | адрес «От» — не адрес ящика и не сохранённый адрес пользователя, либо его домен не разрешён (`Identities:AllowedDomains`; по умолчанию домен ящика) |
 | `contacts_disabled` | 404 | адресная книга не включена (`Contacts:Enabled`) или вход через организацию |
 | `transfer_disabled` | 404 | выгрузка и загрузка писем выключены (`Transfer:Enabled=false`) |
-| `import_too_large` | 413 | файл больше `Transfer:MaxImportBytes`, в нём больше `Transfer:MaxImportMessages` писем или в zip больше `Transfer:MaxZipEntries` файлов либо слишком много распакованных данных (защита от zip-бомбы). Письмо больше `Transfer:MaxMessageBytes` не прерывает загрузку: оно считается «не удалось» |
+| `import_too_large` | 413 | файл больше `Transfer:MaxImportBytes`. Писем больше `Transfer:MaxImportMessages` и письмо больше `Transfer:MaxMessageBytes` ответ 413 не дают: они считаются «пропущено». Zip, который распаковывается больше чем в `Transfer:MaxUnpackedBytes` (считаются реально прочитанные байты), тоже не ошибка: загрузка останавливается и отвечает `200` с `stopped: "unpacked_limit"` и тем, что уже добавлено. Больше `Transfer:MaxZipEntries` файлов в zip — `400 import_invalid` |
 | `import_invalid` | 400 | файл не похож на письма (не mbox, не `.eml`, не zip с письмами) |
 | `export_too_large` | 413 | в папке больше `Transfer:MaxExportMessages` писем или больше `Transfer:MaxExportBytes`; проверяется до начала скачивания |
-| `transfer_busy` | 429 | для этого ящика уже идёт выгрузка или загрузка (одна за раз) |
+| `transfer_busy` | 429 | для этого ящика уже идёт выгрузка или загрузка (одна за раз, и на другом экземпляре тоже). Ответ с `Retry-After` (`Transfer:RetryAfterSeconds`) |
+| `transfer_capacity` | 503 | экземпляр уже ведёт `Transfer:MaxConcurrentTransfers` выгрузок и загрузок или у него нет места для ещё одного загружаемого файла (`Transfer:MaxSpoolBytes`). Ответ с `Retry-After`; повторите позже, ничего не начато |
 | `app_tokens_disabled` | 404 | ключи для скриптов выключены (`AppTokens:Enabled=false`) или вход через организацию |
 | `too_many_tokens` | 409 | у ящика уже `AppTokens:MaxPerMailbox` действующих ключей |
 | `token_scope` | 403 | ключ не даёт этого действия (ключ «только чтение» не отправляет письма; никакой ключ не меняет настройки, ключи, пароль и аккаунты) |
