@@ -12,8 +12,8 @@ namespace Vinette.Api.Tests;
 
 /// <summary>
 /// VIN-275 (audit of 2026-12-20, step 1 of A01): the limits of app tokens are counted in one place whatever the instance (N-03), tokens that ran out are removed with the password
-/// they hold (N-07), tokens refuse to run next to other instances (N-01 until VIN-276), and the lost-update races of the token files are written down as tests that are skipped
-/// until the store is transactional.
+/// they hold (N-07), tokens in files refuse to run next to other instances (N-01; VIN-276 added the Redis store that lifts it), and the lost-update races of the token files stay written
+/// down as skipped tests, run against the Redis store in <see cref="RedisCasStoresTests"/>.
 /// </summary>
 public sealed class AppTokenHardeningTests : IDisposable
 {
@@ -141,22 +141,35 @@ public sealed class AppTokenHardeningTests : IDisposable
     // ---- the ban next to other instances (N-01 until VIN-276) --------------------------------------------------------------------------------------------
 
     [Theory]
-    [InlineData(true, SharedStoreKind.Redis, false)]
-    [InlineData(true, SharedStoreKind.InMemory, true)]
-    [InlineData(false, SharedStoreKind.Redis, true)]
-    [InlineData(false, SharedStoreKind.InMemory, true)]
-    public void Tokens_Cannot_Be_Switched_On_Next_To_Other_Instances(bool enabled, SharedStoreKind store, bool accepted)
+    [InlineData(true, DocumentStoreKind.File, SharedStoreKind.Redis, false)]
+    [InlineData(true, DocumentStoreKind.File, SharedStoreKind.InMemory, true)]
+    [InlineData(false, DocumentStoreKind.File, SharedStoreKind.Redis, true)]
+    [InlineData(false, DocumentStoreKind.File, SharedStoreKind.InMemory, true)]
+    [InlineData(true, DocumentStoreKind.Redis, SharedStoreKind.Redis, true)] // VIN-276: the Redis store lifts the ban
+    [InlineData(true, DocumentStoreKind.Redis, SharedStoreKind.InMemory, false)] // but the limits must be shared too
+    public void Tokens_In_Files_Cannot_Be_Switched_On_Next_To_Other_Instances_And_Tokens_In_Redis_Need_Shared_Limits(bool enabled, DocumentStoreKind documents, SharedStoreKind store, bool accepted)
     {
-        var validator = new AppTokensOptionsValidator(Options.Create(new SharedStateOptions { Store = store }));
+        var validator = new AppTokensOptionsValidator(Options.Create(new SharedStateOptions { Store = store }), Options.Create(new RedisOptions { ConnectionString = "localhost:6379" }));
 
-        var result = validator.Validate(null, new AppTokensOptions { Enabled = enabled });
+        var result = validator.Validate(null, new AppTokensOptions { Enabled = enabled, Store = documents });
 
         Assert.Equal(accepted, result.Succeeded);
         if (!accepted)
         {
-            Assert.Contains("AppTokens:Enabled", result.FailureMessage, StringComparison.Ordinal);
+            Assert.Contains("AppTokens:", result.FailureMessage, StringComparison.Ordinal);
             Assert.Contains("Shared:Store", result.FailureMessage, StringComparison.Ordinal);
         }
+    }
+
+    [Fact]
+    public void The_Redis_Store_Of_Tokens_Needs_The_Redis_Connection()
+    {
+        var validator = new AppTokensOptionsValidator(Options.Create(new SharedStateOptions { Store = SharedStoreKind.Redis }), Options.Create(new RedisOptions()));
+
+        var result = validator.Validate(null, new AppTokensOptions { Enabled = true, Store = DocumentStoreKind.Redis });
+
+        Assert.False(result.Succeeded);
+        Assert.Contains("Redis:ConnectionString", result.FailureMessage, StringComparison.Ordinal);
     }
 
     // ---- tokens that ran out (N-07) ----------------------------------------------------------------------------------------------------------------------
@@ -246,9 +259,9 @@ public sealed class AppTokenHardeningTests : IDisposable
         }
     }
 
-    // ---- the races of the files of two instances (N-01): they must be refused, and are not yet. Switched on again by VIN-276. ----------------------------------
+    // ---- the races of the files of two instances (N-01): files stay one-instance-only (the ban above); the Redis store refuses them (RedisCasStoresTests). --------
 
-    private const string KnownGap = "N-01: strict CAS (VIN-276)";
+    private const string KnownGap = "Files: one instance only (ADR-0032). The same races run against Redis in RedisCasStoresTests.";
 
     /// <summary>Instance A reads the document and waits; instance B does its change and finishes; then A goes on with what it read.</summary>
     private static async Task StaleAsync(FileAppTokenStore a, Func<Task> meanwhile, Func<Task> staleChange)
