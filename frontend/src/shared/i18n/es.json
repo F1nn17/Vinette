@@ -482,8 +482,12 @@
       "import": "Importar mensajes a esta carpeta",
       "importing": "Importando…",
       "progress": "Enviando el archivo",
-      "importHint": "Elija un archivo de mensajes, un solo mensaje o un zip de mensajes. Los mensajes repetidos en el archivo se omiten.",
-      "result": "Añadidos: {{imported}}, omitidos: {{skipped}}, ilegibles: {{failed}}."
+      "importHint": "Elija un archivo de mensajes, un solo mensaje o un zip de mensajes. Los mensajes que ya están en la carpeta o que se repiten en el archivo se omiten, así que puede volver a cargar el mismo archivo sin riesgo.",
+      "result": "Añadidos: {{imported}}, omitidos: {{skipped}}, ilegibles: {{failed}}.",
+      "resultDuplicates": "Ya estaban en la carpeta: {{duplicates}}.",
+      "stoppedTimeout": "La importación tardó demasiado y se detuvo. Lo que se añadió se queda en la carpeta; cargue de nuevo el mismo archivo para añadir solo lo que falta.",
+      "stoppedUnpacked": "El archivo se descomprime en más de lo permitido, por eso la importación se detuvo. Lo que se añadió se queda en la carpeta; divida el archivo en otros más pequeños.",
+      "stoppedUnreadable": "No se pudo leer el resto del archivo, por eso la importación se detuvo. Lo que se añadió se queda en la carpeta."
     },
     "userData": {
       "title": "Mis ajustes y datos",
@@ -673,6 +677,7 @@
     "import_invalid": "Este archivo no parece contener mensajes. Elija un archivo de mensajes (mbox, un solo mensaje o un zip de mensajes).",
     "export_too_large": "La carpeta es demasiado grande para exportarla de una vez. Mueva parte de los mensajes a otra carpeta e inténtelo de nuevo.",
     "transfer_busy": "Otra importación o exportación de sus mensajes sigue en curso. Espere a que termine e inténtelo de nuevo.",
+    "transfer_capacity": "Hay muchas importaciones y exportaciones en curso. Espere un momento e inténtelo de nuevo.",
     "app_tokens_disabled": "Las claves de acceso para scripts y programas están desactivadas aquí.",
     "webhooks_disabled": "El aviso de mensajes nuevos a una dirección web está desactivado aquí.",
     "webhook_address_refused": "No se puede usar esta dirección web. Debe ser una dirección segura de un sitio público, no una dirección dentro de una red privada.",

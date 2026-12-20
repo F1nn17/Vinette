@@ -479,8 +479,12 @@
       "import": "Import messages into this folder",
       "importing": "Importing…",
       "progress": "Sending the file",
-      "importHint": "Choose a file of messages, one message, or a zip of messages. Messages already in the file twice are skipped.",
-      "result": "Added {{imported}}, skipped {{skipped}}, could not be read {{failed}}."
+      "importHint": "Choose a file of messages, one message, or a zip of messages. Messages that are already in the folder, or twice in the file, are skipped, so it is safe to put the same file in again.",
+      "result": "Added {{imported}}, skipped {{skipped}}, could not be read {{failed}}.",
+      "resultDuplicates": "Already in the folder: {{duplicates}}.",
+      "stoppedTimeout": "The import took too long and stopped. What was added stays in the folder; put the same file in again to add only what is missing.",
+      "stoppedUnpacked": "The file unpacks to more than is allowed, so the import stopped. What was added stays in the folder; split the file into smaller ones.",
+      "stoppedUnreadable": "The rest of the file could not be read, so the import stopped. What was added stays in the folder."
     },
     "userData": {
       "title": "My settings and data",
@@ -665,6 +669,7 @@
     "import_invalid": "This file does not look like mail. Choose a file of messages (mbox, a single message, or a zip of messages).",
     "export_too_large": "The folder is too big to take out in one go. Move part of the messages to another folder and try again.",
     "transfer_busy": "Another import or export of your mail is still running. Wait for it to finish and try again.",
+    "transfer_capacity": "Many imports and exports are running right now. Wait a little and try again.",
     "app_tokens_disabled": "Keys for scripts and programs are switched off here.",
     "webhooks_disabled": "Announcing new mail to a web address is switched off here.",
     "webhook_address_refused": "This web address cannot be used. It must be a secure address of a public site, not one inside a private network.",
