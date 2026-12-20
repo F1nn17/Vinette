@@ -258,13 +258,19 @@ public sealed partial class WebhookRunner(
 
             if (!delivered && count >= options.Value.DisableAfterFailures)
             {
-                _ = await store.UpdateAsync(token.Address, token.Id, t => t.Webhook is null ? t : t with { Webhook = t.Webhook with { DisabledAt = time.GetUtcNow() } }, cancellationToken).ConfigureAwait(false);
+                _ = await store.UpdateAsync(token.Address, token.Id, t => SwitchOff(t, webhook.CreatedAt, time.GetUtcNow()), cancellationToken).ConfigureAwait(false);
                 audit.Record(new AuditEvent("webhook.disabled", "succeeded", token.Address, null, new Dictionary<string, string> { ["token"] = token.Id }));
                 await ForgetAsync(connection, cancellationToken).ConfigureAwait(false);
                 return;
             }
         }
     }
+
+    /// <summary>
+    /// Switches off the webhook that failed, and only that one: the user may have set a new one (a new <c>CreatedAt</c>) while the old one was failing, and a late switch-off must not turn it off (N-01, VIN-276).
+    /// </summary>
+    internal static AppTokenRecord SwitchOff(AppTokenRecord token, DateTimeOffset failedWebhookCreatedAt, DateTimeOffset now) =>
+        token.Webhook is { } current && current.CreatedAt == failedWebhookCreatedAt ? token with { Webhook = current with { DisabledAt = now } } : token;
 
     private async Task<bool> DeliverAsync(AppTokenRecord token, AppTokenWebhook webhook, Uri address, string secret, MessageListItem item, CancellationToken cancellationToken)
     {
