@@ -32,15 +32,23 @@ jobs:
         with:
           node-version: 24
 
+      # The structured report is read by scripts/check-nuget-audit.mjs: HIGH or CRITICAL fails, and so does a tool that could not ask the advisory source
+      # (the text report used to pass then: an unanswered audit looked like a clean one). The tables are in the job summary.
       - name: NuGet packages (with their dependencies)
         working-directory: backend
         run: |
           dotnet restore Vinette.sln
-          dotnet list Vinette.sln package --vulnerable --include-transitive 2>&1 | tee audit.txt
-          if grep -qE '^\s+> .*\s(High|Critical)\s' audit.txt; then
-            echo "A NuGet package has a HIGH or CRITICAL advisory (see above)" >&2
-            exit 1
-          fi
+          dotnet list Vinette.sln package --vulnerable --include-transitive --format json --output-version 1 > ../nuget-audit.json
+          node ../scripts/check-nuget-audit.mjs ../nuget-audit.json
+
+      - name: Keep the NuGet report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: nuget-audit
+          path: nuget-audit.json
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: npm packages that ship (not the tools)
         working-directory: frontend
