@@ -37,23 +37,52 @@ public sealed class AppTokensOptions
     /// </summary>
     [Range(typeof(TimeSpan), "00:01:00", "01:00:00")]
     public TimeSpan ExpiredSweepInterval { get; set; } = TimeSpan.FromMinutes(10);
+
+    /// <summary>
+    /// Where the token documents are kept: <c>File</c> (default; one instance only) or <c>Redis</c> (several instances: every change is checked against the version of the document, ADR-0032;
+    /// needs <c>Redis:ConnectionString</c> and <c>Shared:Store=Redis</c>, so that the limits are shared too).
+    /// </summary>
+    public DocumentStoreKind Store { get; set; } = DocumentStoreKind.File;
+
+    /// <summary>With <c>Store=Redis</c>: move the <c>*.json</c> files of the <c>app-tokens</c> directory into Redis at start (default on; they are renamed to <c>*.json.migrated</c>).</summary>
+    public bool ImportFromFiles { get; set; } = true;
+
+    /// <summary>With <c>Store=Redis</c>: the way back. Writes every document from Redis into files and empties it in Redis at start (instead of the import); then set <c>Store=File</c>.</summary>
+    public bool ExportToFiles { get; set; }
 }
 
 /// <summary>
-/// Tokens keep their records in files with only in-process locks (VIN-275, N-01 of the audit of 2026-12-20): two instances on a shared volume can overwrite each other's change, so a
-/// revoked token could come back. Until the store is transactional (VIN-276), <c>AppTokens:Enabled</c> is refused whenever the instance is part of a group, which is what
-/// <c>Shared:Store=Redis</c> says. The Helm chart refuses the same together with <c>replicaCount</c> above 1.
+/// Tokens kept in files have only in-process locks (VIN-275, N-01 of the audit of 2026-12-20): two instances on a shared volume can overwrite each other's change, so a revoked token could
+/// come back. So <c>AppTokens:Enabled</c> with the file store is refused whenever the instance is part of a group, which is what <c>Shared:Store=Redis</c> says. The Redis store (VIN-276,
+/// ADR-0032) checks the version of the document on every write and lifts the refusal; it needs the Redis connection and the shared limits (<c>Shared:Store=Redis</c>). The Helm chart
+/// refuses the file store together with <c>replicaCount</c> above 1.
 /// </summary>
-public sealed class AppTokensOptionsValidator(IOptions<SharedStateOptions> shared) : IValidateOptions<AppTokensOptions>
+public sealed class AppTokensOptionsValidator(IOptions<SharedStateOptions> shared, IOptions<RedisOptions> redis) : IValidateOptions<AppTokensOptions>
 {
     public ValidateOptionsResult Validate(string? name, AppTokensOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
+        if (options.Store == DocumentStoreKind.Redis)
+        {
+            if (string.IsNullOrWhiteSpace(redis.Value.ConnectionString))
+            {
+                return ValidateOptionsResult.Fail("Redis:ConnectionString is required when AppTokens:Store is Redis.");
+            }
+
+            if (options.Enabled && shared.Value.Store != SharedStoreKind.Redis)
+            {
+                return ValidateOptionsResult.Fail(
+                    "AppTokens:Store=Redis needs Shared:Store=Redis: the limits of tokens must be counted in one place for every instance (docs/admin-guide.md, ADR-0032).");
+            }
+
+            return ValidateOptionsResult.Success;
+        }
+
         if (options.Enabled && shared.Value.Store == SharedStoreKind.Redis)
         {
             return ValidateOptionsResult.Fail(
-                "AppTokens:Enabled cannot be used together with Shared:Store=Redis (several instances): the token files are not safe against two writers, so a revoked token could come back. "
-                + "Run one instance with tokens, or switch tokens off (docs/admin-guide.md, ADR-0030).");
+                "AppTokens:Enabled cannot be used together with Shared:Store=Redis (several instances) while the tokens are in files: the token files are not safe against two writers, so a revoked token could come back. "
+                + "Set AppTokens:Store=Redis, run one instance with tokens, or switch tokens off (docs/admin-guide.md, ADR-0030, ADR-0032).");
         }
 
         return ValidateOptionsResult.Success;
