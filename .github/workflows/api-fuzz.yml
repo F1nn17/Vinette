@@ -1,0 +1,107 @@
+name: API checks (optional)
+
+# Two scans of a running Vinette against the dev mail server (VIN-282). Neither is required for a merge: they run weekly and by hand, the findings go to
+# the job summary and the artifacts, and a person triages them (docs/testing.md). Nothing here changes a repository setting.
+#   - Schemathesis: calls the operations of the OpenAPI contract (backend/openapi/Vinette.Api.json) with generated input and checks that the answers
+#     keep the contract and are never a 5xx. Only GET: the scan runs signed in, and a write would send mail or delete the test mailbox's mail.
+#   - OWASP ZAP baseline: a passive look at what an anonymous visitor gets (headers, cookies, the page itself); it sends no attack.
+# The images are pinned by version and digest (Dependabot does not see `docker run`; scripts/check-pins.mjs covers workflows only for `uses:`).
+on:
+  schedule:
+    - cron: "11 4 * * 3"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/api-fuzz.yml"
+      - "scripts/ci-session.sh"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: api-fuzz-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SCHEMATHESIS: schemathesis/schemathesis:4.36.4@sha256:a453dd285cbd4a7162aaa986df5a9914ba1c32104b3ff017dd6a61c5e5c1830b
+  ZAP: ghcr.io/zaproxy/zaproxy:2.17.0@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af
+
+jobs:
+  scan:
+    name: Schemathesis and ZAP baseline
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          global-json-file: backend/global.json
+
+      - name: Start the dev mail server and load the test mail
+        run: |
+          make dev-mail
+          make seed
+
+      - name: Build
+        working-directory: backend
+        run: dotnet build src/Vinette.Api -c Release
+
+      - name: Start the application
+        working-directory: backend
+        env:
+          ASPNETCORE_URLS: http://localhost:5080
+          ASPNETCORE_ENVIRONMENT: Development
+          VINETTE_Imap__Host: localhost
+          VINETTE_Imap__Port: "3993"
+          VINETTE_Imap__Security: Tls
+          VINETTE_Imap__AllowInvalidCertificate: "true"
+          VINETTE_Smtp__Host: localhost
+          VINETTE_Smtp__Port: "3587"
+          VINETTE_Smtp__Security: StartTls
+          VINETTE_Smtp__AllowInvalidCertificate: "true"
+        run: |
+          dotnet run --no-build -c Release --project src/Vinette.Api > "$RUNNER_TEMP/app.log" 2>&1 &
+          for _ in $(seq 1 30); do curl -fs http://localhost:5080/api/v1/health && break; sleep 2; done
+
+      - name: Schemathesis (GET operations, signed in)
+        continue-on-error: true
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          cookie=$(sh scripts/ci-session.sh http://localhost:5080 alice@vinette.test alice-pass)
+          echo "::add-mask::$cookie"
+          docker run --rm --network host -v "$PWD/backend/openapi:/spec:ro" -v "$RUNNER_TEMP/out:/out" "$SCHEMATHESIS" run /spec/Vinette.Api.json \
+            --url http://localhost:5080 --include-method GET --exclude-path-regex '^/api/v1/auth/' \
+            --header "Cookie: $cookie" --max-examples 25 --workers 2 --request-timeout 20 \
+            --report junit --report-junit-path /out/schemathesis-junit.xml 2>&1 | tee "$RUNNER_TEMP/out/schemathesis.txt"
+
+      - name: ZAP baseline (anonymous, passive)
+        continue-on-error: true
+        run: |
+          mkdir -p "$RUNNER_TEMP/zap" && chmod 777 "$RUNNER_TEMP/zap"
+          docker run --rm --network host -v "$RUNNER_TEMP/zap:/zap/wrk:rw" "$ZAP" zap-baseline.py -t http://localhost:5080 -J zap.json -r zap.html -I 2>&1 | tee "$RUNNER_TEMP/zap/zap.txt"
+
+      - name: Results in the job summary
+        if: always()
+        run: |
+          {
+            echo '### Schemathesis'; echo; echo '```'; tail -n 40 "$RUNNER_TEMP/out/schemathesis.txt" 2>/dev/null || echo 'no output'; echo '```'
+            echo; echo '### ZAP baseline'; echo; echo '```'; grep -E '^(WARN-NEW|FAIL-NEW|PASS|INFO)' "$RUNNER_TEMP/zap/zap.txt" 2>/dev/null | tail -n 60 || echo 'no output'; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: api-scan-reports
+          path: |
+            ${{ runner.temp }}/out
+            ${{ runner.temp }}/zap
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Show the log of the application when something failed
+        if: failure()
+        run: tail -n 200 "$RUNNER_TEMP/app.log" || true

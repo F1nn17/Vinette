@@ -24,7 +24,7 @@ DOTNET := cd $(BACKEND) && dotnet
 PNPM := cd $(FRONTEND) && corepack pnpm
 
 .DEFAULT_GOAL := help
-.PHONY: help setup dev dev-backend dev-frontend dev-mail dev-mail-check dev-mail-down seed seed-reset load-test build test coverage test-integration e2e lint check-version check-bundle check-licenses check-pins third-party-licenses format check api-types docker scan-image package clean
+.PHONY: help setup dev dev-backend dev-frontend dev-mail dev-mail-check dev-mail-down seed seed-reset load-test build test coverage test-integration e2e lint check-version check-bundle check-licenses check-pins check-quarantine third-party-licenses format check api-types docker scan-image package clean
 
 help: ## Show available targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -98,7 +98,7 @@ ifneq ($(E2E_MAIL),0)
 endif
 	$(PNPM) e2e
 
-lint: check-version check-licenses check-pins ## Check code style, static analysis, versions and dependency licenses
+lint: check-version check-licenses check-pins check-quarantine ## Check code style, static analysis, versions and dependency licenses
 	$(DOTNET) format $(SLN) --verify-no-changes --no-restore
 	$(PNPM) lint
 
@@ -107,6 +107,9 @@ check-bundle: ## The built front end is within its size budget (run after build;
 
 check-pins: ## Actions, base images and dev images are pinned (commit SHA, digest, exact tag)
 	node scripts/check-pins.mjs
+
+check-quarantine: ## No unstable e2e scenario is in quarantine without an owner, or past its expiry date
+	node scripts/check-quarantine.mjs
 
 check-version: ## Backend, frontend and Helm chart versions must match (Directory.Build.props is the source)
 	node scripts/check-version.mjs
