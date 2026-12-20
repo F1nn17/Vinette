@@ -65,6 +65,7 @@ export default defineConfig({
             VINETTE_Calendar__Url: 'http://127.0.0.1:5232/{user}/',
             // Several mailboxes (VIN-248): the one server users may add a mailbox on is the dev mail itself (unencrypted, localhost only).
             VINETTE_Accounts__Enabled: 'true',
+            VINETTE_Accounts__AllowPrimaryServer: 'true',
             VINETTE_Accounts__Servers__0__Id: 'dev',
             VINETTE_Accounts__Servers__0__Name: 'Тестовая почта',
             VINETTE_Accounts__Servers__0__ImapHost: 'localhost',
