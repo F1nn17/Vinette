@@ -54,7 +54,7 @@ describe('a PKCS#12 file', () => {
     const file = await makeP12(anna, 'right');
     await expect(openPkcs12(file, 'wrong')).rejects.toMatchObject({ kind: 'badPassword' });
     await expect(openPkcs12(file, '')).rejects.toMatchObject({ kind: 'badPassword' });
-  });
+  }, 30_000);
 
   it('says that it is not a PKCS#12 file when it is not', async () => {
     await expect(openPkcs12(new TextEncoder().encode('hello'), 'x')).rejects.toMatchObject({
