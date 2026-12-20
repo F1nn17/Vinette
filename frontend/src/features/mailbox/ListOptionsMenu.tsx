@@ -2,7 +2,7 @@ import { SlidersHorizontal } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Chip, IconButton } from '@/shared/ui';
-import type { ListDensity } from '@/features/settings';
+import type { ListDensity } from '@/features/settings/api';
 
 export interface ListOptionsMenuProps {
   density: ListDensity;

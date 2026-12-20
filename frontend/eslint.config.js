@@ -10,6 +10,7 @@ export default tseslint.config(
       'dist',
       'coverage',
       'playwright-report',
+      'lighthouse-report',
       'test-results',
       'src/shared/api/schema.d.ts',
     ],

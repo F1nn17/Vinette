@@ -51,6 +51,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The "Show as it is" button under a message in the dark theme.
 
 ### Changed
+- The first screen loads about 7 % less code: settings, filters, scheduled messages and contacts are fetched when you first open them.
 - Changing your password now ends your access keys for scripts (Settings → "Scripts and programs") by default, because a key keeps your old password until it expires. To keep them, tick "Keep the keys for scripts" when you change the password; the screen then lists the keys and web addresses that keep working. Turning on the second sign-in step also names the keys that still work.
 - Adding another mailbox on the same mail server as your main one (`Accounts:Servers` that points at `Imap:Host`) is refused at start unless the administrator sets `Accounts:AllowPrimaryServer: true`. With it, wrong passwords count against the sign-in limit of that mailbox, and a mailbox that has the second sign-in step on cannot be added this way.
 - Access keys for scripts (`AppTokens:Enabled`) now refuse to run next to other instances: the application does not start with `AppTokens:Enabled=true` and `Shared:Store=Redis`, and the Helm chart refuses `config.AppTokens__Enabled` with more than one pod or Redis shared state. The key files are not safe against two writers (a revoked key could come back); a safe store follows. With one instance nothing changes.

@@ -17,7 +17,7 @@ import {
   useSaveSearches,
   useSearchResults,
 } from '@/features/search';
-import { useListDensity, useSettings, useUpdateSettings } from '@/features/settings';
+import { useListDensity, useSettings, useUpdateSettings } from '@/features/settings/api';
 import { useFolders, useMessages, type ListFilter, type MessageItem } from './api';
 import { folderOfId, useMessageBatch, type BatchAction } from './batch';
 import { folderLabel, folderSlug } from './folder-label';

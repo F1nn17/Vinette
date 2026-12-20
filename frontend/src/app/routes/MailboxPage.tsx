@@ -14,7 +14,7 @@ import {
 } from '@/features/mailbox';
 import { labelPath } from '@/features/labels';
 import { NEW_SEARCH, searchPath } from '@/features/search';
-import { useSettings } from '@/features/settings';
+import { useSettings } from '@/features/settings/api';
 // Not from the barrel of the feature: that would pull the editor (ProseMirror, about 300 KB) into the first load; only the compose screen needs it.
 import { QuickReply } from '@/features/compose/QuickReply';
 import { ReadingPane } from '@/features/message';

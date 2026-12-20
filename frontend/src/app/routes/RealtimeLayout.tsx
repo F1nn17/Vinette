@@ -1,7 +1,7 @@
 import { Outlet } from 'react-router';
 import { RealtimeProvider } from '@/features/realtime';
-import { ScheduledWatcher } from '@/features/scheduled';
-import { LanguageSync } from '@/features/settings';
+import { ScheduledWatcher } from '@/features/scheduled/ScheduledWatcher';
+import { LanguageSync } from '@/features/settings/LanguageSync';
 import { CalendarRemindersHost } from './CalendarRemindersHost';
 
 /**

@@ -1,7 +1,8 @@
 import { useParams } from 'react-router';
 import { useSession } from '@/features/auth';
 import { AppShell, Sidebar } from '@/features/mailbox';
-import { ScheduledDetail, ScheduledList } from '@/features/scheduled';
+import { ScheduledDetail } from '@/features/scheduled/ScheduledDetail';
+import { ScheduledList } from '@/features/scheduled/ScheduledList';
 
 /** `/mail/@scheduled` and `/mail/@scheduled/:id`: the messages put off with "Send later" (DESIGN.md §5, "Отложенные"). */
 export function ScheduledPage() {
