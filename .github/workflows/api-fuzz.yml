@@ -69,7 +69,7 @@ jobs:
       - name: Schemathesis (GET operations, signed in)
         continue-on-error: true
         run: |
-          mkdir -p "$RUNNER_TEMP/out"
+          mkdir -p "$RUNNER_TEMP/out" && chmod 777 "$RUNNER_TEMP/out"
           cookie=$(sh scripts/ci-session.sh http://localhost:5080 alice@vinette.test alice-pass)
           echo "::add-mask::$cookie"
           docker run --rm --network host -v "$PWD/backend/openapi:/spec:ro" -v "$RUNNER_TEMP/out:/out" "$SCHEMATHESIS" run /spec/Vinette.Api.json \
