@@ -73,7 +73,7 @@ services:
   # A real CardDAV server for the address book (Contacts:Enabled; VIN-243): Radicale with its default configuration, where any login is accepted and is the
   # name of the user whose collections are served. Loopback only; the e2e scenario for contacts runs against it (Contacts:Url = http://localhost:5232/{user}/).
   radicale:
-    image: tomsquest/docker-radicale:3.5.4.0
+    image: tomsquest/docker-radicale:386.3.0.6.3
     restart: unless-stopped
     ports:
       - "127.0.0.1:5232:5232"
