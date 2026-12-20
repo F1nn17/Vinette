@@ -60,7 +60,7 @@ build: ## Build backend (Release) and frontend
 	$(PNPM) build
 
 test: ## Run backend and frontend unit tests (no Docker needed)
-	$(DOTNET) test --solution $(SLN) --no-restore -- --filter-not-trait "Category=Integration"
+	$(DOTNET) test --solution $(SLN) --no-restore -- --filter-not-trait "Category=Integration" --filter-not-trait "Category=Long"
 	$(PNPM) test
 	node --test "scripts/*.test.mjs"
 
@@ -75,6 +75,11 @@ test-integration: ## Run backend integration tests against a real Dovecot in Doc
 	$(DOTNET) test --project tests/Vinette.Mail.Tests --no-build -- --filter-trait "Category=Integration" & mail=$$!; \
 	$(DOTNET) test --project tests/Vinette.Api.Tests --no-build -- --filter-trait "Category=Integration" & api=$$!; \
 	wait $$mail || status=1; wait $$api || status=1; exit $$status
+
+# The long fuzz and chaos tests (VIN-283, VIN-284): tens of thousands of rounds, minutes of work. Not part of make check; nightly in CI (long-tests.yml).
+# Projects without a long test are left out, as "no test ran" (exit code 8) is an error.
+test-long: ## Run the long fuzz tests (Category=Long; minutes, no Docker)
+	$(DOTNET) test --project tests/Vinette.Core.Tests -c Release --no-restore -- --filter-trait "Category=Long"
 
 load-test: ## Load test of a running Vinette (LOAD_ARGS="--users 50 --duration 120"; see docs/performance.md)
 	$(DOTNET) run --project tests/Vinette.LoadTest -c Release -- $(LOAD_ARGS)
