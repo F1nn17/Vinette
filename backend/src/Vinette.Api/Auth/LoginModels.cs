@@ -50,4 +50,10 @@ public sealed record ChangePasswordBody
 
     [Required, StringLength(1024)]
     public string NewPassword { get; init; } = string.Empty;
+
+    /// <summary>
+    /// Keep the tokens for scripts (VIN-234), now opened with the new password. Off by default (VIN-273): a token made by someone who knew the old password
+    /// would otherwise live through the change that was meant to shut them out.
+    /// </summary>
+    public bool KeepAppTokens { get; init; }
 }

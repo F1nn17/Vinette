@@ -95,13 +95,18 @@ export function TransferCard() {
       </div>
 
       {result && (
-        <p role="status" className="text-secondary text-text-2">
-          {t('settings.transfer.result', {
-            imported: Number(result.imported),
-            skipped: Number(result.skipped),
-            failed: Number(result.failed),
-          })}
-        </p>
+        <div role="status" className="flex flex-col gap-1 text-secondary text-text-2">
+          <p>
+            {t('settings.transfer.result', {
+              imported: Number(result.imported),
+              skipped: Number(result.skipped),
+              failed: Number(result.failed),
+            })}
+            {Number(result.duplicates ?? 0) > 0 &&
+              ` ${t('settings.transfer.resultDuplicates', { duplicates: Number(result.duplicates) })}`}
+          </p>
+          {result.stopped && <p className="text-warning">{stoppedText(result.stopped, t)}</p>}
+        </div>
       )}
       {importMail.isError && (
         <p role="alert" className="text-secondary text-warning">
@@ -110,4 +115,16 @@ export function TransferCard() {
       )}
     </div>
   );
+}
+
+/** Why an import ended before the end of the file, in words (the reasons are those of the server's `stopped`). */
+function stoppedText(reason: string, t: (key: string) => string): string {
+  switch (reason) {
+    case 'timeout':
+      return t('settings.transfer.stoppedTimeout');
+    case 'unpacked_limit':
+      return t('settings.transfer.stoppedUnpacked');
+    default:
+      return t('settings.transfer.stoppedUnreadable');
+  }
 }

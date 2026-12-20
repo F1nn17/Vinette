@@ -4,6 +4,7 @@ using System.Text;
 using Microsoft.Extensions.Options;
 using Vinette.Api.Audit;
 using Vinette.Api.Configuration;
+using Vinette.Api.SharedState;
 using Vinette.Core.Mail;
 using Vinette.Core.Sessions;
 using Vinette.Core.Tokens;
@@ -21,16 +22,17 @@ public sealed class AppTokenService(
     IAppTokenStore store,
     ICredentialProtector protector,
     IOptions<AppTokensOptions> options,
+    IAppTokenLimiter limiter,
     IAuditLog audit,
     TimeProvider time)
 {
     public const string Prefix = "vnt_";
 
+    private const int PasswordTriesPerMinute = 5;
+
     private static readonly TimeSpan UseRecordedEvery = TimeSpan.FromMinutes(10);
 
     private readonly ConcurrentDictionary<string, DateTimeOffset> lastRecorded = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, (long Window, int Count)> perToken = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, (long Window, int Count)> perIp = new(StringComparer.Ordinal);
 
     public bool Enabled => options.Value.Enabled;
 
@@ -121,39 +123,43 @@ public sealed class AppTokenService(
 
     private static bool IsHex(string text) => text.All(char.IsAsciiHexDigitLower);
 
-    /// <summary>Counts a request of a token in the current minute; false when it is over <see cref="AppTokensOptions.MaxRequestsPerMinute"/>.</summary>
-    public bool AllowRequest(string tokenConnection) => Count(perToken, tokenConnection, options.Value.MaxRequestsPerMinute);
+    /// <summary>Counts a request of a token in the current minute; not allowed when it is over <see cref="AppTokensOptions.MaxRequestsPerMinute"/>. Throws <see cref="SharedStateUnavailableException"/> when the shared counter is away.</summary>
+    public ValueTask<TokenLimitDecision> AllowRequestAsync(string tokenConnection, CancellationToken cancellationToken) =>
+        limiter.HitAsync("req", tokenConnection, options.Value.MaxRequestsPerMinute, cancellationToken);
 
-    /// <summary>Counts a wrong token of a client address; false when the address is over <see cref="AppTokensOptions.MaxFailuresPerMinutePerIp"/> in this minute.</summary>
-    public bool AllowFailure(string? clientIp) => Count(perIp, clientIp ?? "unknown", options.Value.MaxFailuresPerMinutePerIp);
+    /// <summary>Counts a wrong token of a client address; not allowed when the address is over <see cref="AppTokensOptions.MaxFailuresPerMinutePerIp"/> in this minute.</summary>
+    public ValueTask<TokenLimitDecision> AllowFailureAsync(string? clientIp, CancellationToken cancellationToken) =>
+        limiter.HitAsync("fail", clientIp ?? "unknown", options.Value.MaxFailuresPerMinutePerIp, cancellationToken);
 
-    /// <summary>Counts a try of the mailbox password at the step that makes a token; false after five in a minute.</summary>
-    public bool AllowPasswordTry(string address) => Count(perIp, "pw:" + MailboxKey.Of(address), 5);
+    /// <summary>Counts a try of the mailbox password at the step that makes a token; not allowed after five in a minute.</summary>
+    public ValueTask<TokenLimitDecision> AllowPasswordTryAsync(string address, CancellationToken cancellationToken) =>
+        limiter.HitAsync("pw", MailboxKey.Of(address), PasswordTriesPerMinute, cancellationToken);
 
     /// <summary>Whether a client address has already used up its wrong tokens this minute (nothing is counted).</summary>
-    public bool IsBlocked(string? clientIp)
-    {
-        var window = time.GetUtcNow().ToUnixTimeSeconds() / 60;
-        return perIp.TryGetValue(clientIp ?? "unknown", out var entry) && entry.Window == window && entry.Count >= options.Value.MaxFailuresPerMinutePerIp;
-    }
-
-    private bool Count(ConcurrentDictionary<string, (long Window, int Count)> counters, string key, int max)
-    {
-        var window = time.GetUtcNow().ToUnixTimeSeconds() / 60;
-        if (counters.Count > 50_000)
-        {
-            counters.Clear(); // bounded: nobody can fill the memory with names
-        }
-
-        var entry = counters.AddOrUpdate(key, (window, 1), (_, current) => current.Window == window ? (window, current.Count + 1) : (window, 1));
-        return entry.Count <= max;
-    }
+    public ValueTask<TokenLimitDecision> CheckBlockedAsync(string? clientIp, CancellationToken cancellationToken) =>
+        limiter.PeekAsync("fail", clientIp ?? "unknown", options.Value.MaxFailuresPerMinutePerIp, cancellationToken);
 
     /// <summary>Ends the tokens of a mailbox that hold another password than <paramref name="password"/> (it was changed elsewhere); returns the connection ids to let go.</summary>
     public async Task<IReadOnlyList<string>> RevokeNotHoldingAsync(string address, string password, CancellationToken cancellationToken)
     {
         var part = store.MailboxPart(address);
         var gone = await store.RemoveWhereAsync(address, t => !Holds(t, password), cancellationToken).ConfigureAwait(false);
+        foreach (var id in gone)
+        {
+            audit.Record(new AuditEvent("token.revoke", "succeeded", address, null, new Dictionary<string, string> { ["token"] = id, ["reason"] = "password_changed" }));
+        }
+
+        return [.. gone.Select(id => "tok-" + part + id)];
+    }
+
+    /// <summary>
+    /// Ends every token of a mailbox (the password was changed here and the user did not ask to keep them, VIN-273); returns the connection ids to let go and the webhook ones
+    /// to forget. Nothing but ids is returned.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> RevokeAllAsync(string address, CancellationToken cancellationToken)
+    {
+        var part = store.MailboxPart(address);
+        var gone = await store.RemoveWhereAsync(address, _ => true, cancellationToken).ConfigureAwait(false);
         foreach (var id in gone)
         {
             audit.Record(new AuditEvent("token.revoke", "succeeded", address, null, new Dictionary<string, string> { ["token"] = id, ["reason"] = "password_changed" }));

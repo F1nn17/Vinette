@@ -2,8 +2,11 @@ import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '@/shared/api/client';
 import { describeApiError } from '@/shared/api/describe-error';
-import { Button, TextField } from '@/shared/ui';
-import { useChangePassword } from '@/features/auth';
+import { useQueryClient } from '@tanstack/react-query';
+import { Button, Checkbox, TextField } from '@/shared/ui';
+import { useCanUseAppTokens, useChangePassword } from '@/features/auth';
+import { APP_TOKENS_KEY, useAppTokens, type AppToken } from './app-tokens';
+import { TokensNotice } from './TokensNotice';
 import { ForwardingNotice } from '@/features/filters/ForwardingNotice';
 
 type Problem = 'repeat' | 'same' | 'empty' | null;
@@ -20,6 +23,13 @@ export function PasswordCard() {
   const [repeat, setRepeat] = useState('');
   const [problem, setProblem] = useState<Problem>(null);
   const [done, setDone] = useState(false);
+  // By default a password change ends the keys for scripts (VIN-273); the box keeps them. What was on the list when the form was sent is what the
+  // answer talks about, because the list is empty by then.
+  const canUseAppTokens = useCanUseAppTokens();
+  const keys = useAppTokens(canUseAppTokens).data?.items ?? [];
+  const queryClient = useQueryClient();
+  const [keep, setKeep] = useState(false);
+  const [outcome, setOutcome] = useState<{ kept: boolean; tokens: AppToken[] } | null>(null);
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -28,10 +38,14 @@ export function PasswordCard() {
     if (next !== repeat) return setProblem('repeat');
     if (next === current) return setProblem('same');
     setProblem(null);
+    const hadKeys = canUseAppTokens ? keys : [];
+    const kept = keep && hadKeys.length > 0;
     change.mutate(
-      { currentPassword: current, newPassword: next },
+      { currentPassword: current, newPassword: next, ...(kept ? { keepAppTokens: true } : {}) },
       {
         onSuccess: () => {
+          setOutcome({ kept, tokens: hadKeys });
+          void queryClient.invalidateQueries({ queryKey: APP_TOKENS_KEY });
           setCurrent('');
           setNext('');
           setRepeat('');
@@ -77,6 +91,20 @@ export function PasswordCard() {
         onChange={(event) => setRepeat(event.target.value)}
         error={problem ? t(`settings.password.problems.${problem}`) : undefined}
       />
+      {keys.length > 0 && canUseAppTokens && (
+        <div className="flex flex-col gap-1">
+          <Checkbox
+            label={t('settings.password.keepKeys.label')}
+            checked={keep}
+            onChange={(event) => setKeep(event.target.checked)}
+          />
+          <p className="text-secondary text-muted">
+            {t('settings.password.keepKeys.hint', {
+              names: keys.map((key) => key.name).join(', '),
+            })}
+          </p>
+        </div>
+      )}
       {failure && (
         <p role="alert" className="text-secondary text-warning">
           {failure}
@@ -87,6 +115,14 @@ export function PasswordCard() {
           {t('settings.password.done')}
         </p>
       )}
+      {done && outcome && outcome.tokens.length > 0 && !outcome.kept && (
+        <p role="status" className="text-secondary text-text-2">
+          {t('settings.password.keysEnded', {
+            names: outcome.tokens.map((token) => token.name).join(', '),
+          })}
+        </p>
+      )}
+      {done && outcome?.kept && <TokensNotice tokens={outcome.tokens} />}
       {done && <ForwardingNotice />}
       <div>
         <Button type="submit" disabled={change.isPending} aria-busy={change.isPending}>

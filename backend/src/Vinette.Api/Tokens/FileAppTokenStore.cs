@@ -36,6 +36,9 @@ public sealed class FileAppTokenStore : IAppTokenStore, IDisposable
         }
     }
 
+    /// <summary>For tests only: runs between reading a document and changing it, to lay two instances' writes over each other (VIN-275, the known gap N-01 / VIN-276).</summary>
+    internal Func<Task>? AfterRead { get; set; }
+
     private sealed record Document(List<AppTokenRecord> Tokens);
 
     public string MailboxPart(string address) => HashOf(address)[..32];
@@ -180,31 +183,77 @@ public sealed class FileAppTokenStore : IAppTokenStore, IDisposable
         return found;
     }
 
+    public async Task<IReadOnlyList<AppTokenRecord>> RemoveExpiredAsync(DateTimeOffset expiredBefore, CancellationToken cancellationToken)
+    {
+        var removed = new List<AppTokenRecord>();
+        foreach (var file in Directory.EnumerateFiles(directory, "*.json"))
+        {
+            var part = Path.GetFileNameWithoutExtension(file);
+            if (!IsPart(part))
+            {
+                continue;
+            }
+
+            var path = PathOfPart(part, out var gate);
+            await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                // A document with nothing run out is left alone (not even rewritten).
+                var document = await ReadAsync(path, cancellationToken).ConfigureAwait(false);
+                var gone = document.Tokens.Where(t => t.ExpiresAt <= expiredBefore).ToList();
+                if (gone.Count == 0)
+                {
+                    continue;
+                }
+
+                _ = document.Tokens.RemoveAll(t => t.ExpiresAt <= expiredBefore);
+                await PersistAsync(path, document, cancellationToken).ConfigureAwait(false);
+                removed.AddRange(gone);
+            }
+            finally
+            {
+                gate.Release();
+            }
+        }
+
+        return removed;
+    }
+
     private async Task ChangeAsync(string address, Func<Document, Document> change, CancellationToken cancellationToken)
     {
         var path = PathOfPart(MailboxPart(address), out var gate);
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var changed = change(await ReadAsync(path, cancellationToken).ConfigureAwait(false));
-            if (changed.Tokens.Count == 0)
+            var read = await ReadAsync(path, cancellationToken).ConfigureAwait(false);
+            if (AfterRead is { } pause)
             {
-                File.Delete(path);
-                return;
+                await pause().ConfigureAwait(false);
             }
 
-            var bytes = JsonSerializer.SerializeToUtf8Bytes(changed, Json);
-            if (bytes.Length > MaxDocumentBytes)
-            {
-                throw new AppTokensUnavailableException("The document is too large.");
-            }
-
-            await FileUserSettingsStore.WriteAsync(path, bytes, cancellationToken).ConfigureAwait(false);
+            await PersistAsync(path, change(read), cancellationToken).ConfigureAwait(false);
         }
         finally
         {
             gate.Release();
         }
+    }
+
+    private static async Task PersistAsync(string path, Document changed, CancellationToken cancellationToken)
+    {
+        if (changed.Tokens.Count == 0)
+        {
+            File.Delete(path);
+            return;
+        }
+
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(changed, Json);
+        if (bytes.Length > MaxDocumentBytes)
+        {
+            throw new AppTokensUnavailableException("The document is too large.");
+        }
+
+        await FileUserSettingsStore.WriteAsync(path, bytes, cancellationToken).ConfigureAwait(false);
     }
 
     private static async Task<Document> ReadAsync(string path, CancellationToken cancellationToken)

@@ -4,6 +4,9 @@ import { useTranslation } from 'react-i18next';
 import { ApiError } from '@/shared/api/client';
 import { describeApiError, type Translate } from '@/shared/api/describe-error';
 import { ForwardingNotice } from '@/features/filters/ForwardingNotice';
+import { useCanUseAppTokens } from '@/features/auth';
+import { useAppTokens } from './app-tokens';
+import { TokensNotice } from './TokensNotice';
 import { PasskeyError, createPasskey, passkeysSupported } from '@/shared/lib/webauthn';
 import { Button, Checkbox, Dialog, IconButton, QrCode, TextField } from '@/shared/ui';
 import {
@@ -359,6 +362,9 @@ export function TwoFactorCard() {
   const actions = useTwoFactorActions();
   const [flow, setFlow] = useState<Flow | null>(null);
   const [justTurnedOn, setJustTurnedOn] = useState(false);
+  // Keys for scripts open the mailbox without the second step, so they are named when it is turned on (VIN-273).
+  const canUseAppTokens = useCanUseAppTokens();
+  const keys = useAppTokens(canUseAppTokens).data?.items ?? [];
   const close = () => setFlow(null);
 
   if (status.isPending) {
@@ -463,6 +469,7 @@ export function TwoFactorCard() {
         </div>
       )}
 
+      {justTurnedOn && canUseAppTokens && <TokensNotice tokens={keys} />}
       {justTurnedOn && <ForwardingNotice />}
 
       {flow?.kind === 'setupAuthenticator' && (

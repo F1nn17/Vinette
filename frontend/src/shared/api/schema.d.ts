@@ -1572,6 +1572,7 @@ export interface components {
         ChangePasswordBody: {
             currentPassword: string;
             newPassword: string;
+            keepAppTokens?: boolean;
         };
         ConfirmPasswordBody: {
             currentPassword: string;
@@ -1802,6 +1803,12 @@ export interface components {
             skipped: number | string;
             /** Format: int32 */
             failed: number | string;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            duplicates: number | string;
+            stopped?: null | string;
         };
         InvitationAttendeeDto: {
             name: string;

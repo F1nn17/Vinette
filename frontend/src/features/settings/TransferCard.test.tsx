@@ -105,4 +105,46 @@ describe('TransferCard', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('не похоже на файл с письмами');
   });
+
+  it('says how many were already there and why an import stopped, and that it can be repeated', async () => {
+    open();
+    await screen.findByRole('option', { name: 'Old mail' });
+
+    await userEvent.upload(
+      document.querySelector('input[type=file]')!,
+      new File(['From a'], 'mail.zip'),
+    );
+    await waitFor(() => expect(FakeXhr.instances).toHaveLength(1));
+    FakeXhr.instances[0]!.answer(200, {
+      imported: 2,
+      skipped: 3,
+      failed: 0,
+      duplicates: 3,
+      stopped: 'timeout',
+    });
+
+    const status = await screen.findByRole('status');
+    expect(status).toHaveTextContent('Добавлено: 2, пропущено: 3, не удалось прочитать: 0.');
+    expect(status).toHaveTextContent('Уже были в папке: 3.');
+    expect(status).toHaveTextContent('загрузите тот же файл ещё раз');
+  });
+
+  it('asks to wait when the server is full', async () => {
+    open();
+    await screen.findByRole('option', { name: 'Old mail' });
+
+    await userEvent.upload(
+      document.querySelector('input[type=file]')!,
+      new File(['From a'], 'mail.mbox'),
+    );
+    await waitFor(() => expect(FakeXhr.instances).toHaveLength(1));
+    FakeXhr.instances[0]!.answer(503, {
+      type: 'about:blank',
+      title: 'Busy',
+      status: 503,
+      code: 'transfer_capacity',
+    });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Подождите немного');
+  });
 });

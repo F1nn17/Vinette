@@ -237,6 +237,16 @@ jobs:
           if $base --set networkPolicy.enabled=true >/dev/null 2>&1; then echo "networkPolicy.enabled was accepted without networkPolicy.from" >&2; exit 1; fi
           $base --set networkPolicy.enabled=true --set 'networkPolicy.from[0].namespaceSelector.matchLabels.team=edge' | grep -q 'kind: NetworkPolicy'
 
+      # Access keys for scripts keep their records in files that two instances must not write (VIN-275): the chart refuses them next to several pods or Redis state.
+      - name: Access keys refuse several pods
+        run: |
+          base="helm template vinette deploy/helm/vinette --set mail.imap.host=mail.invalid"
+          if $base --set replicaCount=2 --set acceptMultipleReplicas=true --set-string config.AppTokens__Enabled=true >/dev/null 2>&1; then echo "AppTokens__Enabled was accepted with replicaCount=2" >&2; exit 1; fi
+          if $base --set-string config.Shared__Store=Redis --set-string config.AppTokens__Enabled=true >/dev/null 2>&1; then echo "AppTokens__Enabled was accepted with Shared__Store=Redis" >&2; exit 1; fi
+          if $base --set replicaCount=2 --set acceptMultipleReplicas=true --set config.AppTokens__Enabled=true >/dev/null 2>&1; then echo "AppTokens__Enabled (a bool) was accepted with replicaCount=2" >&2; exit 1; fi
+          $base --set-string config.AppTokens__Enabled=true | grep -q 'VINETTE_AppTokens__Enabled'
+          $base --set replicaCount=2 --set acceptMultipleReplicas=true --set-string config.Shared__Store=Redis >/dev/null
+
       # Keys that must be encrypted need the certificate; with the Secret named the chart installs and passes the setting on.
       - name: Required key protection needs the certificate
         run: |
