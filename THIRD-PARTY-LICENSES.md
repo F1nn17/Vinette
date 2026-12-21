@@ -15,8 +15,8 @@ Components that are only used to build and test Vinette are not listed. The .NET
 | npm | @remix-run/route-pattern | 0.22.1 | MIT |
 | npm | @tanstack/query-core | 5.108.7 | MIT |
 | npm | @tanstack/react-query | 5.108.7 | MIT |
-| npm | @tanstack/react-virtual | 3.15.0 | MIT |
-| npm | @tanstack/virtual-core | 3.21.0 | MIT |
+| npm | @tanstack/react-virtual | 3.15.3 | MIT |
+| npm | @tanstack/virtual-core | 3.22.1 | MIT |
 | npm | @tiptap/core | 3.35.2 | MIT |
 | npm | @tiptap/extension-blockquote | 3.35.2 | MIT |
 | npm | @tiptap/extension-bold | 3.35.2 | MIT |
@@ -57,9 +57,9 @@ Components that are only used to build and test Vinette are not listed. The .NET
 | npm | fast-equals | 5.4.7 | MIT |
 | npm | fetch-cookie | 2.2.0 | Unlicense |
 | npm | html-parse-stringify | 4.0.1 | MIT |
-| npm | i18next | 27.2.12 | MIT |
+| npm | i18next | 27.2.13 | MIT |
 | npm | linkifyjs | 4.4.0 | MIT |
-| npm | lucide-react | 1.91.0 | ISC |
+| npm | lucide-react | 1.94.0 | ISC |
 | npm | node-fetch | 2.7.0 | MIT |
 | npm | openpgp | 6.3.3 | LGPL-3.0+ |
 | npm | orderedmap | 2.1.1 | MIT |
@@ -82,7 +82,7 @@ Components that are only used to build and test Vinette are not listed. The .NET
 | npm | react | 19.3.1 | MIT |
 | npm | react-dom | 19.3.1 | MIT |
 | npm | react-i18next | 18.0.3 | MIT |
-| npm | react-router | 8.5.4 | MIT |
+| npm | react-router | 8.5.5 | MIT |
 | npm | requires-port | 1.0.0 | MIT |
 | npm | rope-sequence | 1.3.4 | MIT |
 | npm | scheduler | 0.28.0 | MIT |
@@ -130,8 +130,8 @@ Components that are only used to build and test Vinette are not listed. The .NET
 | NuGet | OpenTelemetry.Exporter.OpenTelemetryProtocol | 1.22.0 | Apache-2.0 |
 | NuGet | OpenTelemetry.Exporter.Prometheus.AspNetCore | 1.20.1-beta.1 | Apache-2.0 |
 | NuGet | OpenTelemetry.Extensions.Hosting | 1.22.0 | Apache-2.0 |
-| NuGet | RESPite | 3.5.15 | MIT |
-| NuGet | StackExchange.Redis | 3.5.15 | MIT |
+| NuGet | RESPite | 3.6.0 | MIT |
+| NuGet | StackExchange.Redis | 3.6.0 | MIT |
 | NuGet | System.IdentityModel.Tokens.Jwt | 8.19.2 | MIT |
 | NuGet | System.IO.Hashing | 10.0.16 | MIT |
 | NuGet | System.Security.Cryptography.Pkcs | 11.0.0 | MIT |

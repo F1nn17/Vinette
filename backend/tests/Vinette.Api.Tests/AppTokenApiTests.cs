@@ -35,6 +35,18 @@ public sealed class AppTokenApiTests(DovecotFixture dovecot) : IDisposable
         }
     }
 
+    /// <summary>The service of the administrator, standing in: it changes the password in the real Dovecot, as the real one would.</summary>
+    private sealed class DovecotPasswordChanger(DovecotFixture dovecot) : IPasswordChanger
+    {
+        public bool Enabled => true;
+
+        public async Task<PasswordChangeOutcome> ChangeAsync(string mailbox, string oldPassword, string newPassword, CancellationToken cancellationToken)
+        {
+            await dovecot.ChangePasswordAsync(new MailAccount(mailbox, oldPassword), newPassword, cancellationToken);
+            return PasswordChangeOutcome.Changed;
+        }
+    }
+
     private sealed class FakeSender : IWebhookSender
     {
         public bool Succeed { get; set; } = true;
@@ -80,6 +92,8 @@ public sealed class AppTokenApiTests(DovecotFixture dovecot) : IDisposable
         {
             services.RemoveAll<IOutgoingMail>();
             services.AddSingleton<IOutgoingMail>(outgoing);
+            services.RemoveAll<IPasswordChanger>();
+            services.AddSingleton<IPasswordChanger>(new DovecotPasswordChanger(dovecot));
             services.RemoveAll<IWebhookSender>();
             services.AddSingleton<IWebhookSender>(sender);
         });
