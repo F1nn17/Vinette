@@ -44,8 +44,9 @@ public sealed class DavHttpHandlerTests
                 }
 
                 await Task.Delay(5, Token);
-                await stream.WriteAsync(Encoding.ASCII.GetBytes("HTTP/1.1 204 No Content\r\nContent-Length: 0\r\n\r\n"), Token);
+                // Counted before the answer goes out: the client may read the last answer and the test may count before a later line of the server ran.
                 _ = Interlocked.Increment(ref served);
+                await stream.WriteAsync(Encoding.ASCII.GetBytes("HTTP/1.1 204 No Content\r\nContent-Length: 0\r\n\r\n"), Token);
             }
         }, Token);
 
