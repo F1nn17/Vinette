@@ -22,31 +22,41 @@ public sealed class DavHttpHandlerTests
     }
 
     [Fact]
-    public async Task Changes_Sent_One_After_Another_To_A_Server_That_Closes_Every_Connection_All_Arrive()
+    public async Task Changes_Sent_One_After_Another_To_A_Server_That_Closes_Every_Connection_All_Arrive() => await RunAsync();
+
+    private static async Task RunAsync()
     {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Token);
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         var port = ((IPEndPoint)listener.LocalEndpoint).Port;
         var served = 0;
         var server = Task.Run(async () =>
         {
-            while (!Token.IsCancellationRequested)
+            try
             {
-                using var client = await listener.AcceptTcpClientAsync(Token);
-                var stream = client.GetStream();
-                var buffer = new byte[8192];
-                var read = 0;
-                while (!Encoding.ASCII.GetString(buffer, 0, read).Contains("\r\n\r\n", StringComparison.Ordinal) && read < buffer.Length)
+                while (!stop.IsCancellationRequested)
                 {
-                    var n = await stream.ReadAsync(buffer.AsMemory(read), Token);
-                    if (n == 0) break;
-                    read += n;
-                }
+                    using var client = await listener.AcceptTcpClientAsync(stop.Token);
+                    var stream = client.GetStream();
+                    var buffer = new byte[8192];
+                    var read = 0;
+                    while (!Encoding.ASCII.GetString(buffer, 0, read).Contains("\r\n\r\n", StringComparison.Ordinal) && read < buffer.Length)
+                    {
+                        var n = await stream.ReadAsync(buffer.AsMemory(read), stop.Token);
+                        if (n == 0) break;
+                        read += n;
+                    }
 
-                await Task.Delay(5, Token);
-                // Counted before the answer goes out: the client may read the last answer and the test may count before a later line of the server ran.
-                _ = Interlocked.Increment(ref served);
-                await stream.WriteAsync(Encoding.ASCII.GetBytes("HTTP/1.1 204 No Content\r\nContent-Length: 0\r\n\r\n"), Token);
+                    await Task.Delay(5, stop.Token);
+                    // Counted before the answer goes out: the client may read the last answer and the test may count before a later line of the server ran.
+                    _ = Interlocked.Increment(ref served);
+                    await stream.WriteAsync(Encoding.ASCII.GetBytes("HTTP/1.1 204 No Content\r\nContent-Length: 0\r\n\r\n"), stop.Token);
+                }
+            }
+            catch (Exception exception) when (exception is OperationCanceledException or SocketException or ObjectDisposedException or InvalidOperationException or IOException)
+            {
+                // the test has stopped the server: a listener that is stopped refuses the next accept
             }
         }, Token);
 
@@ -59,7 +69,8 @@ public sealed class DavHttpHandlerTests
         }
 
         Assert.Equal(12, served);
+        await stop.CancelAsync();
         listener.Stop();
-        try { await server; } catch (Exception exception) when (exception is OperationCanceledException or SocketException or ObjectDisposedException) { }
+        await server;
     }
 }
