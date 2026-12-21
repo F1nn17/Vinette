@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
 using Vinette.Api.Configuration;
@@ -25,7 +27,10 @@ public static class OidcServices
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(auth);
         _ = builder.Services.AddSingleton<IOidcTokenClient, OidcTokenClient>();
-        _ = builder.Services.AddSingleton<IRefreshChains, FileRefreshChains>();
+        builder.Services.TryAddSingleton<SharedState.RedisCasDocuments>();
+        _ = builder.Services.AddSingleton<IRefreshChains>(sp => sp.GetRequiredService<IOptions<SchedulingOptions>>().Value.Store == DocumentStoreKind.Redis
+            ? ActivatorUtilities.CreateInstance<RedisRefreshChains>(sp)
+            : ActivatorUtilities.CreateInstance<FileRefreshChains>(sp));
         _ = builder.Services.AddSingleton<RefreshTurns>();
         _ = builder.Services.AddHostedService<RefreshChainSweeper>();
         _ = builder.Services.AddSingleton<OidcSessionRefresher>();

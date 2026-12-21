@@ -445,6 +445,9 @@ public sealed partial class FileScheduledMailStore : IScheduledMailStore
         }
     }
 
+    /// <summary>Every message of every mailbox (the move into Redis and back, VIN-285).</summary>
+    internal async Task<IReadOnlyList<ScheduledMail>> AllAsync(CancellationToken cancellationToken) => await ReadAllAsync(cancellationToken).ConfigureAwait(false);
+
     private async Task<List<ScheduledMail>> ReadAllAsync(CancellationToken cancellationToken)
     {
         var found = new List<ScheduledMail>();
