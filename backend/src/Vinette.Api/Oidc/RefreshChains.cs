@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Options;
 using Vinette.Api.Configuration;
 using Vinette.Api.Scheduling;
+using Vinette.Api.SharedState;
 
 namespace Vinette.Api.Oidc;
 
@@ -172,6 +173,154 @@ public sealed partial class FileRefreshChains : IRefreshChains
     }
 }
 
+/// <summary>
+/// <see cref="IRefreshChains"/> in Redis, for several instances with no shared volume (VIN-285, ADR-0015, ADR-0032): one encrypted document per chain (the same sealed text as the file, with the
+/// same limited life), kept by <see cref="RedisCasDocuments"/>. The write is a compare-and-set, so a chain that was removed (sign-out) is never brought back by a refresh that was under way, whatever
+/// the instance and however long it paused (ADR-0017 without depending on a lease), and a write that lost to another is redone on what is there. The <see cref="RefreshTurns"/> stay: they keep
+/// <i>one call to the identity provider at a time</i> per chain, which a document cannot do (a provider that rotates the refresh token must not see two uses of one). A removed chain keeps its
+/// empty shell for a week and then is gone. Redis away: <see cref="SharedStateUnavailableException"/> (the request ends with 503); it is never taken for "the chain is gone".
+/// </summary>
+public sealed partial class RedisRefreshChains : IRefreshChains
+{
+    /// <summary>The kind of document in <see cref="RedisCasDocuments"/>.</summary>
+    public const string Kind = "refresh-chain";
+
+    private const int Attempts = 20;
+
+    private static readonly TimeSpan ShellKept = TimeSpan.FromDays(7);
+
+    [GeneratedRegex("^[0-9a-f]{32}$", RegexOptions.CultureInvariant)]
+    private static partial Regex WellFormedId();
+
+    private readonly RedisCasDocuments documents;
+    private readonly TimeProvider time;
+    private readonly ITimeLimitedDataProtector protector;
+    private readonly RefreshTurns? turns;
+
+    public RedisRefreshChains(RedisCasDocuments documents, IDataProtectionProvider protection, TimeProvider time, RefreshTurns? turns = null)
+    {
+        ArgumentNullException.ThrowIfNull(documents);
+        ArgumentNullException.ThrowIfNull(protection);
+        this.documents = documents;
+        this.time = time;
+        this.turns = turns;
+        protector = protection.CreateProtector(FileRefreshChains.Purpose).ToTimeLimitedDataProtector();
+    }
+
+    private static string Checked(string id) =>
+        WellFormedId().IsMatch(id) ? id : throw new ArgumentException("Not a chain id.", nameof(id));
+
+    private byte[] Seal(RefreshGrant grant)
+    {
+        var life = grant.ValidUntil - time.GetUtcNow();
+        return System.Text.Encoding.UTF8.GetBytes(protector.Protect(JsonSerializer.Serialize(grant), life > TimeSpan.FromMinutes(1) ? life : TimeSpan.FromMinutes(1)));
+    }
+
+    public async Task<string> CreateAsync(RefreshGrant grant, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(grant);
+        var id = Guid.NewGuid().ToString("N");
+        if (!await documents.TryWriteAsync(Kind, id, RedisCasDocuments.None, Seal(grant), cancellationToken).ConfigureAwait(false))
+        {
+            throw new InvalidOperationException("A refresh chain with this id exists."); // the ids are random: this does not happen
+        }
+
+        return id;
+    }
+
+    public async Task<bool> WriteAsync(string id, RefreshGrant grant, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(grant);
+        Checked(id);
+        var sealedBytes = Seal(grant);
+        for (var attempt = 0; attempt < Attempts; attempt++)
+        {
+            var current = await documents.ReadAsync(Kind, id, cancellationToken).ConfigureAwait(false);
+            if (current.Bytes is null)
+            {
+                return false; // removed: not brought back (ADR-0017)
+            }
+
+            if (await documents.TryWriteAsync(Kind, id, current.Version, sealedBytes, cancellationToken).ConfigureAwait(false))
+            {
+                return true;
+            }
+        }
+
+        throw new SharedStateUnavailableException("A refresh chain kept changing while it was being changed.");
+    }
+
+    public async Task<RefreshGrant?> ReadAsync(string id, CancellationToken cancellationToken)
+    {
+        Checked(id);
+        var stored = await documents.ReadAsync(Kind, id, cancellationToken).ConfigureAwait(false);
+        return Open(stored.Bytes);
+    }
+
+    private RefreshGrant? Open(byte[]? bytes)
+    {
+        if (bytes is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            var grant = JsonSerializer.Deserialize<RefreshGrant>(protector.Unprotect(System.Text.Encoding.UTF8.GetString(bytes)));
+            return grant is { RefreshToken.Length: > 0 } && grant.ValidUntil > time.GetUtcNow() ? grant : null;
+        }
+        catch (Exception exception) when (exception is System.Security.Cryptography.CryptographicException or JsonException or FormatException or ArgumentException)
+        {
+            return null; // ran out, or the keys are gone: of no use to anyone
+        }
+    }
+
+    public async Task DeleteAsync(string id, CancellationToken cancellationToken)
+    {
+        Checked(id);
+        await EmptyAsync(id, onlyIfUseless: false, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Empties a chain (when <paramref name="onlyIfUseless"/>: only if it is of no use any more at the moment of the write, which the compare-and-set makes certain).</summary>
+    private async Task<bool> EmptyAsync(string id, bool onlyIfUseless, CancellationToken cancellationToken)
+    {
+        for (var attempt = 0; attempt < Attempts; attempt++)
+        {
+            var current = await documents.ReadAsync(Kind, id, cancellationToken).ConfigureAwait(false);
+            if (current.Bytes is null || (onlyIfUseless && Open(current.Bytes) is not null))
+            {
+                return false;
+            }
+
+            if (await documents.TryWriteAsync(Kind, id, current.Version, [], cancellationToken, ShellKept).ConfigureAwait(false))
+            {
+                return true;
+            }
+        }
+
+        throw new SharedStateUnavailableException("A refresh chain kept changing while it was being removed.");
+    }
+
+    public async Task SweepAsync(CancellationToken cancellationToken)
+    {
+        foreach (var id in await documents.IdsAsync(Kind, cancellationToken).ConfigureAwait(false))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!WellFormedId().IsMatch(id) || await ReadAsync(id, cancellationToken).ConfigureAwait(false) is not null)
+            {
+                continue;
+            }
+
+            // Under the turn of the chain, as with the files: a rotation that is writing it right now is not the sweeper's to cut off (ADR-0017). The write itself is safe without it (the version).
+            var turn = turns is null ? null : await turns.EnterAsync(id, cancellationToken).ConfigureAwait(false);
+            await using (turn)
+            {
+                _ = await EmptyAsync(id, onlyIfUseless: true, cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
+}
+
 /// <summary>Clears out the chains that ran out, once an hour.</summary>
 public sealed partial class RefreshChainSweeper(IRefreshChains chains, ILogger<RefreshChainSweeper> logger) : BackgroundService
 {
@@ -184,7 +333,7 @@ public sealed partial class RefreshChainSweeper(IRefreshChains chains, ILogger<R
             {
                 await chains.SweepAsync(stoppingToken).ConfigureAwait(false);
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SharedState.SharedStateUnavailableException)
             {
                 SweepFailed(logger, exception.GetType().Name);
             }

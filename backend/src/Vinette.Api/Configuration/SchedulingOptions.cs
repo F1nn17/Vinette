@@ -54,6 +54,19 @@ public sealed class SchedulingOptions : IValidatableObject
     /// </summary>
     public TimeSpan ClaimLease { get; set; } = TimeSpan.FromMinutes(2);
 
+    /// <summary>
+    /// Where the queue and the refresh chains are kept: <c>File</c> (default; <see cref="Path"/>, one instance or a shared volume with the leases of ADR-0009) or <c>Redis</c> (several instances with
+    /// no shared volume: every change is checked against the version of the document, ADR-0032; needs <c>Redis:ConnectionString</c>; the mail and the passwords stay encrypted, Data Protection
+    /// with the same key ring on every instance).
+    /// </summary>
+    public DocumentStoreKind Store { get; set; } = DocumentStoreKind.File;
+
+    /// <summary>With <c>Store=Redis</c>: move the queue files and the refresh chain files of <see cref="Path"/> into Redis at start (default on; they are renamed to <c>*.migrated</c>).</summary>
+    public bool ImportFromFiles { get; set; } = true;
+
+    /// <summary>With <c>Store=Redis</c>: the way back. Writes everything from Redis into files and empties it in Redis at start (instead of the import); then set <c>Store=File</c>.</summary>
+    public bool ExportToFiles { get; set; }
+
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
         if (Path is not null && Path.Contains('\0', StringComparison.Ordinal))
