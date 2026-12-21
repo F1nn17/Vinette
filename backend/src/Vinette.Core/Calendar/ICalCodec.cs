@@ -73,9 +73,10 @@ public static partial class ICalCodec
 
                 return zone;
             }
-            catch (Exception exception) when (exception is TimeZoneNotFoundException or InvalidTimeZoneException or ArgumentException)
+            catch (Exception exception) when (exception is TimeZoneNotFoundException or InvalidTimeZoneException or ArgumentException
+                or System.Security.SecurityException or UnauthorizedAccessException or IOException)
             {
-                // try the next spelling
+                // try the next spelling (on Linux a directory such as "Europe" is found but cannot be read)
             }
         }
 

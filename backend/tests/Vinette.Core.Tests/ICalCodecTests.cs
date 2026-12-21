@@ -86,6 +86,31 @@ public sealed class ICalCodecTests
         Assert.Equal(Utc("2026-11-20T09:00:00"), unknown.Start);
     }
 
+    [Theory]
+    [InlineData("Europe")]
+    [InlineData("Europe/")]
+    [InlineData("/Europe")]
+    [InlineData("../etc")]
+    [InlineData("..")]
+    [InlineData("America")]
+    [InlineData("posix")]
+    public void A_Zone_Name_That_Is_A_Directory_Or_A_Path_Is_Not_A_Zone_And_Does_Not_Throw(string id)
+    {
+        // On Linux a directory of /usr/share/zoneinfo is "found" by the system but cannot be read as a zone: it must read as unknown, never as an error.
+        Assert.Null(Record.Exception(() => ICalCodec.FindZone(id)));
+
+        var berlin = ICalCodec.FindZone("Europe/Berlin")!;
+        var e = One(Ics(Event("UID:1", "DTSTART;TZID=" + id + ":20261120T100000")), berlin);
+        Assert.Equal(Utc("2026-11-20T09:00:00"), e.Start);
+    }
+
+    [Fact]
+    public void An_Empty_Or_Very_Long_Zone_Name_Is_Not_A_Zone()
+    {
+        Assert.Null(ICalCodec.FindZone(""));
+        Assert.Null(ICalCodec.FindZone(new string('a', 5000)));
+    }
+
     [Fact]
     public void A_Whole_Day_Event_Starts_At_Midnight_And_Ends_After_Its_Last_Day()
     {
