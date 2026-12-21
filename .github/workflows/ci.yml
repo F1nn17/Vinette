@@ -399,6 +399,14 @@ jobs:
           $base --set replicaCount=2 --set acceptMultipleReplicas=true --set-string config.Shared__Store=Redis --set-string config.AppTokens__Enabled=true --set-string config.AppTokens__Store=Redis | grep -q 'VINETTE_AppTokens__Store'
           if $base --set replicaCount=2 --set acceptMultipleReplicas=true --set-string config.AppTokens__Enabled=true --set-string config.AppTokens__Store=Redis >/dev/null 2>&1; then echo "AppTokens__Store=Redis was accepted without Shared__Store=Redis" >&2; exit 1; fi
 
+      # The queue of scheduled messages and the refresh chains are kept in files or in Redis (VIN-285): another value is refused, both are passed on.
+      - name: Queue store is File or Redis
+        run: |
+          base="helm template vinette deploy/helm/vinette --set mail.imap.host=mail.invalid"
+          if $base --set-string config.Scheduling__Store=Memory >/dev/null 2>&1; then echo "Scheduling__Store=Memory was accepted" >&2; exit 1; fi
+          $base --set-string config.Scheduling__Store=File | grep -q 'VINETTE_Scheduling__Store'
+          $base --set replicaCount=2 --set acceptMultipleReplicas=true --set-string config.Shared__Store=Redis --set-string config.Scheduling__Store=Redis | grep -q 'VINETTE_Scheduling__Store'
+
       # Keys that must be encrypted need the certificate; with the Secret named the chart installs and passes the setting on.
       - name: Required key protection needs the certificate
         run: |

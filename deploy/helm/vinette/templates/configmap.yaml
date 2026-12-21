@@ -20,6 +20,12 @@ With config.AppTokens__Store=Redis (VIN-276, ADR-0032) every change is checked a
 {{- if and (eq $keys "true") $keysInRedis (not $sharedInRedis) }}
 {{- fail "config.AppTokens__Store=Redis needs config.Shared__Store=Redis: the limits of the keys must be counted in one place for every pod (docs/admin-guide.md, ADR-0032)." }}
 {{- end }}
+{{- /* The queue of scheduled messages and the refresh chains (VIN-285, ADR-0032): in files (the default; a shared volume with the leases of ADR-0009) or in Redis (no shared volume for them, no clocks
+that must agree; needs the Redis connection, Redis__ConnectionString). Anything else would stop the application at start, so the chart refuses it first. */}}
+{{- $queue := toString (.Values.config).Scheduling__Store }}
+{{- if and $queue (ne $queue "File") (ne $queue "Redis") }}
+{{- fail "config.Scheduling__Store must be File or Redis (VIN-285, ADR-0032; Redis needs the Redis connection: Redis__ConnectionString)." }}
+{{- end }}
 {{- /* Keys that must be encrypted need the certificate. */}}
 {{- if and .Values.dataProtection.requireKeyProtection (not .Values.dataProtection.certificate.existingSecret) }}
 {{- fail "dataProtection.requireKeyProtection needs dataProtection.certificate.existingSecret: a Secret with the .pfx and its password that encrypts the keys on the volume (docs/data-protection-keys.md)." }}
