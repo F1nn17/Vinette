@@ -25,6 +25,11 @@ public sealed record StoredEvent(string Id, string? ETag, CalendarEvent Master, 
 /// <param name="Calendar">The calendar the event is in (<see cref="CalendarInfo.Id"/>).</param>
 public sealed record CalendarEntry(string Id, string? ETag, CalendarOccurrence Occurrence, string Calendar = "");
 
+/// <summary>The times found in a range of the calendar.</summary>
+/// <param name="Entries">The times, earliest first.</param>
+/// <param name="Truncated">Whether the answer is not all there is: more resources than the limit were found, or the steps for opening repeating events (<see cref="ExpansionBudget"/>) ran out.</param>
+public sealed record CalendarRange(IReadOnlyList<CalendarEntry> Entries, bool Truncated = false);
+
 /// <summary>The calendar asked for is none of the user's calendars.</summary>
 public sealed class CalendarNotFoundException() : Exception("There is no such calendar.");
 
@@ -60,7 +65,7 @@ public interface ICalendarBook
     /// The times events happen in [<paramref name="rangeStart"/>, <paramref name="rangeEnd"/>), earliest first, at most <paramref name="max"/>, in the calendars named by <paramref name="calendars"/>
     /// (null: in all of them). Times written without a zone are taken in <paramref name="zone"/>.
     /// </summary>
-    Task<IReadOnlyList<CalendarEntry>> RangeAsync(MailCredentials credentials, DateTimeOffset rangeStart, DateTimeOffset rangeEnd, TimeZoneInfo zone, int max, IReadOnlyCollection<string>? calendars, CancellationToken cancellationToken);
+    Task<CalendarRange> RangeAsync(MailCredentials credentials, DateTimeOffset rangeStart, DateTimeOffset rangeEnd, TimeZoneInfo zone, int max, IReadOnlyCollection<string>? calendars, CancellationToken cancellationToken);
 
     /// <summary>One event.</summary>
     /// <exception cref="CalendarEventNotFoundException">There is none with this id.</exception>
