@@ -16,7 +16,7 @@ public static class TokenServices
         services.AddSingleton<IAppTokenStore>(sp => sp.GetRequiredService<IOptions<AppTokensOptions>>().Value.Store == DocumentStoreKind.Redis
             ? ActivatorUtilities.CreateInstance<RedisAppTokenStore>(sp)
             : ActivatorUtilities.CreateInstance<FileAppTokenStore>(sp));
-        services.AddHostedService(sp => new DocumentMigrationService(token => MigrateAsync(sp, token)));
+        services.AddDocumentMigration("app-tokens", MigrateAsync);
         services.AddSingleton<IValidateOptions<AppTokensOptions>, AppTokensOptionsValidator>();
         services.AddSingleton<AppTokenService>();
         services.AddSingleton<IWebhookSender>(sp => ActivatorUtilities.CreateInstance<GuardedWebhookSender>(sp));

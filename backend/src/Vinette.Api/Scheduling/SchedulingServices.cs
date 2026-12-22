@@ -20,7 +20,7 @@ public static class SchedulingServices
         services.AddSingleton<IScheduledMailClaims>(sp => Redis(sp)
             ? ActivatorUtilities.CreateInstance<RedisScheduledMailClaims>(sp)
             : ActivatorUtilities.CreateInstance<FileScheduledMailClaims>(sp));
-        services.AddHostedService(sp => new DocumentMigrationService(token => MigrateAsync(sp, token)));
+        services.AddDocumentMigration("scheduling", MigrateAsync);
         services.AddSingleton<ScheduledMailService>();
         services.AddHostedService<ScheduledMailSender>();
         return services;
