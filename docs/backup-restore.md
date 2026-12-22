@@ -1,6 +1,6 @@
 # Резервные копии и восстановление: что, чем и как проверить
 
-Это справочник и порядок действий для администратора и дежурного. Общая картина (как обновляться, откат, памятка) — в [backup-and-update.md](backup-and-update.md); что делать при сбое — в [runbook.md](runbook.md). Скрипты: [scripts/backup.sh](../scripts/backup.sh) и [scripts/restore.sh](../scripts/restore.sh); проверка «копия → удаление → восстановление» гоняется в CI ([scripts/backup-restore-test.sh](../scripts/backup-restore-test.sh)).
+Это справочник и порядок действий для администратора и дежурного. Общая картина (как обновляться, откат, памятка) — в [backup-and-update.md](backup-and-update.md); что делать при сбое — в [runbook.md](runbook.md); что делать, когда потеряно больше, чем один том (Redis, ключи, площадка, откат версии), — в [disaster-recovery.md](disaster-recovery.md). Скрипты: [scripts/backup.sh](../scripts/backup.sh) и [scripts/restore.sh](../scripts/restore.sh); проверка «копия → удаление → восстановление» гоняется в CI ([scripts/backup-restore-test.sh](../scripts/backup-restore-test.sh)).
 
 Почта лежит на почтовом сервере и копируется вместе с ним. Контакты и календарь — на сервере CardDAV/CalDAV (Radicale и т.п.), фильтры — на сервере ManageSieve: это копии **их** серверов. У Vinette есть только собственные данные, перечисленные ниже.
 
