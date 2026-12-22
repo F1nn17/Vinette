@@ -18,6 +18,13 @@ export function undocumented(used, docs) {
   return used.filter((name) => !docs.includes(name) && !docs.includes(strip(name)));
 }
 
+/** The alerts of the rule file that have no "<Alert> fires" or no "<Alert> silent" block in the unit tests (deploy/observability/prometheus-rules.test.yaml). */
+export function untestedAlerts(rules, tests) {
+  const names = [...rules.matchAll(/^\s*- alert:\s*(\S+)/gm)].map((m) => m[1]);
+  const has = (title) => new RegExp(`^\\s*- name:\\s*${title}\\s*$`, 'm').test(tests);
+  return names.filter((name) => !has(`${name} fires`) || !has(`${name} silent`));
+}
+
 export function normalized(text) {
   return text.replace(/\r\n/g, '\n');
 }
@@ -49,11 +56,18 @@ function main() {
     }
     for (const name of undocumented(vinetteMetrics(text), docs)) problems.push(`${file} uses ${name}, which docs/observability.md does not describe`);
   }
+  const read = (name) => {
+    const path = join(root, 'deploy', 'observability', name);
+    return existsSync(path) ? normalized(readFileSync(path, 'utf8')) : '';
+  };
+  for (const name of untestedAlerts(read('prometheus-rules.yaml'), read('prometheus-rules.test.yaml'))) {
+    problems.push(`the alert ${name} has no "${name} fires" and "${name} silent" test in deploy/observability/prometheus-rules.test.yaml`);
+  }
   if (problems.length > 0) {
     console.error(problems.map((p) => `check-observability: ${p}`).join('\n'));
     process.exit(1);
   }
-  console.log('check-observability: the monitoring files agree and every metric is described.');
+  console.log('check-observability: the monitoring files agree, every metric is described and every alert is tested.');
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

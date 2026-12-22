@@ -1,0 +1,319 @@
+# Unit tests of the alert rules (VIN-322): `make check-alerts` (scripts/check-alerts.sh) renders the PrometheusRule of the chart and runs `promtool test rules`
+# against it. Every alert has a pair here: "<Alert> fires" with series that must raise it and "<Alert> silent" with series at or below the threshold that must not.
+# scripts/check-observability.mjs refuses an alert without the pair. A new alert: add the two blocks.
+rule_files:
+  - rules.yaml
+
+evaluation_interval: 1m
+
+tests:
+  - name: VinetteDown fires
+    interval: 1m
+    input_series:
+      - series: 'up{job="vinette",instance="a"}'
+        values: '0x15'
+    promql_expr_test:
+      - expr: ALERTS{alertname="VinetteDown", alertstate="firing"}
+        eval_time: 10m
+        exp_samples:
+          - labels: 'ALERTS{alertname="VinetteDown", alertstate="firing", severity="critical", instance="a", job="vinette"}'
+            value: 1
+  - name: VinetteDown silent
+    interval: 1m
+    input_series:
+      - series: 'up{job="vinette",instance="a"}'
+        values: '1x15'
+    promql_expr_test:
+      - expr: ALERTS{alertname="VinetteDown", alertstate="firing"}
+        eval_time: 10m
+        exp_samples: []
+  - name: VinetteReplicasShort fires
+    interval: 1m
+    input_series:
+      - series: 'kube_deployment_status_replicas_available{deployment="vinette"}'
+        values: '1x20'
+      - series: 'kube_deployment_spec_replicas{deployment="vinette"}'
+        values: '2x20'
+    promql_expr_test:
+      - expr: ALERTS{alertname="VinetteReplicasShort", alertstate="firing"}
+        eval_time: 15m
+        exp_samples:
+          - labels: 'ALERTS{alertname="VinetteReplicasShort", alertstate="firing", severity="warning", deployment="vinette"}'
+            value: 1
+  - name: VinetteReplicasShort silent
+    interval: 1m
+    input_series:
+      - series: 'kube_deployment_status_replicas_available{deployment="vinette"}'
+        values: '2x20'
+      - series: 'kube_deployment_spec_replicas{deployment="vinette"}'
+        values: '2x20'
+    promql_expr_test:
+      - expr: ALERTS{alertname="VinetteReplicasShort", alertstate="firing"}
+        eval_time: 15m
+        exp_samples: []
+  - name: VinetteHigh5xxShare fires
+    interval: 1m
+    input_series:
+      - series: 'http_server_request_duration_seconds_count{job="vinette",http_response_status_code="503"}'
+        values: '0+60x25'
+      - series: 'http_server_request_duration_seconds_count{job="vinette",http_response_status_code="200"}'
+        values: '0+600x25'
+    promql_expr_test:
+      - expr: ALERTS{alertname="VinetteHigh5xxShare", alertstate="firing"}
+        eval_time: 20m
+        exp_samples:
+          - labels: 'ALERTS{alertname="VinetteHigh5xxShare", alertstate="firing", severity="warning"}'
+            value: 1
+  - name: VinetteHigh5xxShare silent
+    interval: 1m
+    input_series:
+      - series: 'http_server_request_duration_seconds_count{job="vinette",http_response_status_code="503"}'
+        values: '0+6x25'
+      - series: 'http_server_request_duration_seconds_count{job="vinette",http_response_status_code="200"}'
+        values: '0+600x25'
+    promql_expr_test:
+      - expr: ALERTS{alertname="VinetteHigh5xxShare", alertstate="firing"}
+        eval_time: 20m
+        exp_samples: []
+  - name: VinetteMailServerUnavailable fires
+    interval: 1m
+    input_series:
+      - series: 'vinette_mail_errors_total{job="vinette",kind="unavailable"}'
+        values: '0+30x25'
+    promql_expr_test:
+      - expr: ALERTS{alertname="VinetteMailServerUnavailable", alertstate="firing"}
+        eval_time: 20m
+        exp_samples:
+          - labels: 'ALERTS{alertname="VinetteMailServerUnavailable", alertstate="firing", severity="critical"}'
+            value: 1
+  - name: VinetteMailServerUnavailable silent
+    interval: 1m
+    input_series:
+      - series: 'vinette_mail_errors_total{job="vinette",kind="unavailable"}'
+        values: '0+6x25'
+    promql_expr_test:
+      - expr: ALERTS{alertname="VinetteMailServerUnavailable", alertstate="firing"}
+        eval_time: 20m
+        exp_samples: []
+  - name: VinetteSubmissionFailing fires
+    interval: 1m
+    input_series:
+      - series: 'vinette_external_call_duration_seconds_count{job="vinette",target="smtp",outcome="error"}'
+        values: '0+60x35'
+      - series: 'vinette_external_call_duration_seconds_count{job="vinette",target="smtp",outcome="success"}'
+        values: '0+120x35'
+    promql_expr_test:
+      - expr: ALERTS{alertname="VinetteSubmissionFailing", alertstate="firing"}
+        eval_time: 30m
+        exp_samples:
+          - labels: 'ALERTS{alertname="VinetteSubmissionFailing", alertstate="firing", severity="warning"}'
+            value: 1
+  - name: VinetteSubmissionFailing silent
+    interval: 1m
+    input_series:
+      - series: 'vinette_external_call_duration_seconds_count{job="vinette",target="smtp",outcome="error"}'
+        values: '0+6x35'
+      - series: 'vinette_external_call_duration_seconds_count{job="vinette",target="smtp",outcome="success"}'
+        values: '0+120x35'
+    promql_expr_test:
+      - expr: ALERTS{alertname="VinetteSubmissionFailing", alertstate="firing"}
+        eval_time: 30m
+        exp_samples: []
+  - name: VinetteSlowMailCommands fires
+    interval: 1m
+    input_series:
+      - series: 'vinette_mail_command_duration_seconds_bucket{job="vinette",le="1"}'
+        values: '0x35'
+      - series: 'vinette_mail_command_duration_seconds_bucket{job="vinette",le="5"}'
+        values: '0+10x35'
+      - series: 'vinette_mail_command_duration_seconds_bucket{job="vinette",le="10"}'
+        values: '0+60x35'
+      - series: 'vinette_mail_command_duration_seconds_bucket{job="vinette",le="+Inf"}'
+        values: '0+60x35'
+    promql_expr_test:
+      - expr: ALERTS{alertname="VinetteSlowMailCommands", alertstate="firing"}
+        eval_time: 30m
+        exp_samples:
+          - labels: 'ALERTS{alertname="VinetteSlowMailCommands", alertstate="firing", severity="warning"}'
+            value: 1
+  - name: VinetteSlowMailCommands silent
+    interval: 1m
+    input_series:
+      - series: 'vinette_mail_command_duration_seconds_bucket{job="vinette",le="1"}'
+        values: '0+60x35'
+      - series: 'vinette_mail_command_duration_seconds_bucket{job="vinette",le="5"}'
+        values: '0+60x35'
+      - series: 'vinette_mail_command_duration_seconds_bucket{job="vinette",le="10"}'
+        values: '0+60x35'
+      - series: 'vinette_mail_command_duration_seconds_bucket{job="vinette",le="+Inf"}'
+        values: '0+60x35'
+    promql_expr_test:
+      - expr: ALERTS{alertname="VinetteSlowMailCommands", alertstate="firing"}
+        eval_time: 30m
+        exp_samples: []
+  - name: VinetteSharedStateUnavailable fires
+    interval: 1m
+    input_series:
+      - series: 'vinette_shared_state_unavailable_total{job="vinette"}'
+        values: '0+5x10'
+    promql_expr_test:
+      - expr: ALERTS{alertname="VinetteSharedStateUnavailable", alertstate="firing"}
+        eval_time: 5m
+        exp_samples:
+          - labels: 'ALERTS{alertname="VinetteSharedStateUnavailable", alertstate="firing", severity="critical"}'
+            value: 1
+  - name: VinetteSharedStateUnavailable silent
+    interval: 1m
+    input_series:
+      - series: 'vinette_shared_state_unavailable_total{job="vinette"}'
+        values: '0x10'
+    promql_expr_test:
+      - expr: ALERTS{alertname="VinetteSharedStateUnavailable", alertstate="firing"}
+        eval_time: 5m
+        exp_samples: []
+  - name: VinetteExternalCallsFailing fires
+    interval: 1m
+    input_series:
+      - series: 'vinette_external_call_duration_seconds_count{job="vinette",target="oidc",outcome="error"}'
+        values: '0+9x40'
+      - series: 'vinette_external_call_duration_seconds_count{job="vinette",target="oidc",outcome="success"}'
+        values: '0+3x40'
+    promql_expr_test:
+      - expr: ALERTS{alertname="VinetteExternalCallsFailing", alertstate="firing"}
+        eval_time: 35m
+        exp_samples:
+          - labels: 'ALERTS{alertname="VinetteExternalCallsFailing", alertstate="firing", severity="warning", target="oidc"}'
+            value: 1
+  - name: VinetteExternalCallsFailing silent
+    interval: 1m
+    input_series:
+      - series: 'vinette_external_call_duration_seconds_count{job="vinette",target="oidc",outcome="error"}'
+        values: '0+1x40'
+      - series: 'vinette_external_call_duration_seconds_count{job="vinette",target="oidc",outcome="success"}'
+        values: '0+9x40'
+    promql_expr_test:
+      - expr: ALERTS{alertname="VinetteExternalCallsFailing", alertstate="firing"}
+        eval_time: 35m
+        exp_samples: []
+  - name: VinetteWebhookQueueGrowing fires
+    interval: 1m
+    input_series:
+      - series: 'vinette_webhooks_queued{job="vinette"}'
+        values: '600x25'
+      - series: 'vinette_webhooks_oldest_age_seconds{job="vinette"}'
+        values: '10x25'
+    promql_expr_test:
+      - expr: ALERTS{alertname="VinetteWebhookQueueGrowing", alertstate="firing"}
+        eval_time: 20m
+        exp_samples:
+          - labels: 'ALERTS{alertname="VinetteWebhookQueueGrowing", alertstate="firing", severity="warning"}'
+            value: 1
+  - name: VinetteWebhookQueueGrowing silent
+    interval: 1m
+    input_series:
+      - series: 'vinette_webhooks_queued{job="vinette"}'
+        values: '500x25'
+      - series: 'vinette_webhooks_oldest_age_seconds{job="vinette"}'
+        values: '900x25'
+    promql_expr_test:
+      - expr: ALERTS{alertname="VinetteWebhookQueueGrowing", alertstate="firing"}
+        eval_time: 20m
+        exp_samples: []
+  - name: VinetteScheduledMailOverdue fires
+    interval: 1m
+    input_series:
+      - series: 'vinette_scheduled_oldest_overdue_seconds{job="vinette"}'
+        values: '400x20'
+    promql_expr_test:
+      - expr: ALERTS{alertname="VinetteScheduledMailOverdue", alertstate="firing"}
+        eval_time: 15m
+        exp_samples:
+          - labels: 'ALERTS{alertname="VinetteScheduledMailOverdue", alertstate="firing", severity="warning"}'
+            value: 1
+  - name: VinetteScheduledMailOverdue silent
+    interval: 1m
+    input_series:
+      - series: 'vinette_scheduled_oldest_overdue_seconds{job="vinette"}'
+        values: '300x20'
+    promql_expr_test:
+      - expr: ALERTS{alertname="VinetteScheduledMailOverdue", alertstate="firing"}
+        eval_time: 15m
+        exp_samples: []
+  - name: VinetteSharedWriteConflicts fires
+    interval: 1m
+    input_series:
+      - series: 'vinette_shared_state_conflicts_total{job="vinette"}'
+        values: '0+120x35'
+    promql_expr_test:
+      - expr: ALERTS{alertname="VinetteSharedWriteConflicts", alertstate="firing"}
+        eval_time: 30m
+        exp_samples:
+          - labels: 'ALERTS{alertname="VinetteSharedWriteConflicts", alertstate="firing", severity="info"}'
+            value: 1
+  - name: VinetteSharedWriteConflicts silent
+    interval: 1m
+    input_series:
+      - series: 'vinette_shared_state_conflicts_total{job="vinette"}'
+        values: '0+30x35'
+    promql_expr_test:
+      - expr: ALERTS{alertname="VinetteSharedWriteConflicts", alertstate="firing"}
+        eval_time: 30m
+        exp_samples: []
+  - name: VinetteTransfersRefused fires
+    interval: 1m
+    input_series:
+      - series: 'vinette_requests_refused_total{job="vinette",reason="transfer_capacity"}'
+        values: '0+1x30'
+    promql_expr_test:
+      - expr: ALERTS{alertname="VinetteTransfersRefused", alertstate="firing"}
+        eval_time: 25m
+        exp_samples:
+          - labels: 'ALERTS{alertname="VinetteTransfersRefused", alertstate="firing", severity="info"}'
+            value: 1
+  - name: VinetteTransfersRefused silent
+    interval: 1m
+    input_series:
+      - series: 'vinette_requests_refused_total{job="vinette",reason="rate_limit"}'
+        values: '0+1x30'
+    promql_expr_test:
+      - expr: ALERTS{alertname="VinetteTransfersRefused", alertstate="firing"}
+        eval_time: 25m
+        exp_samples: []
+  - name: VinetteMemoryHigh fires
+    interval: 1m
+    input_series:
+      - series: 'dotnet_process_memory_working_set_bytes{job="vinette"}'
+        values: '500000000x20'
+    promql_expr_test:
+      - expr: ALERTS{alertname="VinetteMemoryHigh", alertstate="firing"}
+        eval_time: 15m
+        exp_samples:
+          - labels: 'ALERTS{alertname="VinetteMemoryHigh", alertstate="firing", severity="warning"}'
+            value: 1
+  - name: VinetteMemoryHigh silent
+    interval: 1m
+    input_series:
+      - series: 'dotnet_process_memory_working_set_bytes{job="vinette"}'
+        values: '300000000x20'
+    promql_expr_test:
+      - expr: ALERTS{alertname="VinetteMemoryHigh", alertstate="firing"}
+        eval_time: 15m
+        exp_samples: []
+  # A share of errors with hardly any traffic is not an alert: one failed request a minute and nothing else.
+  - name: VinetteHigh5xxShare silent without traffic
+    interval: 1m
+    input_series:
+      - series: 'http_server_request_duration_seconds_count{job="vinette",http_response_status_code="503"}'
+        values: '0+1x25'
+    promql_expr_test:
+      - expr: ALERTS{alertname="VinetteHigh5xxShare"}
+        eval_time: 20m
+        exp_samples: []
+  # Nothing scraped at all: no rule may fire.
+  - name: nothing is scraped
+    interval: 1m
+    input_series: []
+    promql_expr_test:
+      - expr: ALERTS
+        eval_time: 60m
+        exp_samples: []

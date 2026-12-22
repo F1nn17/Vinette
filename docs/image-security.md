@@ -83,6 +83,19 @@ sh scripts/verify-release.sh 0.1.6      # нужны cosign, curl, sha256sum; д
 
 То же самое после каждого релиза делает отдельное задание `verify` в `release.yml` — на чистом раннере, без прав записи и вне задания, которое подписывало: релиз, который не удаётся проверить снаружи, считается неудавшимся. Образ для arm64 сканируется отдельно, из реестра, по дайджесту (скан перед публикацией идёт по amd64).
 
+## Проверка подписи при развёртывании
+
+Проверять руками перед запуском можно, но надёжнее, чтобы кластер сам не запускал неподписанный образ. Готовые примеры — в [deploy/policy](../deploy/policy):
+
+| Файл | Для чего |
+| --- | --- |
+| [kyverno-verify-image.yaml](../deploy/policy/kyverno-verify-image.yaml) | [Kyverno](https://kyverno.io): `ClusterPolicy`, проверка подписи формата bundle (`type: SigstoreBundle`) |
+| [policy-controller-verify-image.yaml](../deploy/policy/policy-controller-verify-image.yaml) | [Sigstore policy-controller](https://docs.sigstore.dev/policy-controller/overview/): `ClusterImagePolicy`; проверяет только пространства имён с меткой `policy.sigstore.dev/include=true` |
+
+Оба требуют подпись именно рабочего процесса `release.yml` этого репозитория по тегу `v*`. Контроллеру нужен выход к `ghcr.io` и Sigstore; если образ берётся из своего зеркала, копируйте его вместе с подписями (`cosign copy`) и поправьте адрес в политике. Начинайте с режима предупреждения (`failureAction: Audit` у Kyverno, `mode: warn` у policy-controller): ошибка в политике при `Enforce` не даст запуститься поду после перезапуска.
+
+Раз в неделю и при изменении примеров [policy-test.yml](../.github/workflows/policy-test.yml) ставит оба контроллера в кластер kind ([scripts/policy-test.sh](../scripts/policy-test.sh)): подписанный выпуск принимается; тот же образ при другом ожидаемом подписанте и неподписанный образ отклоняются (для последнего в копию политики добавляется `busybox`: неподписанных образов Vinette не публикуется).
+
 ## Чего здесь нет
 
 - Подписи и SBOM появляются с первым релизом (VIN-133, VIN-134): рабочий процесс проверен на синтаксис и по частям (скан и SBOM на настоящем образе, ворота падают на заведомо уязвимом образе), а целиком он впервые пройдёт на пробном теге.

@@ -1,0 +1,33 @@
+name: Signature policy test
+
+# The examples of deploy/policy in a real cluster (VIN-322, docs/image-security.md): a signed release is admitted, another signer and an unsigned image
+# are refused. Every week (the policy engines and Sigstore move), on request, and when the examples change. Not a condition of merging (path filters).
+on:
+  schedule:
+    - cron: "17 4 * * 4"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/policy-test.yml"
+      - "deploy/policy/**"
+      - "scripts/policy-test.sh"
+
+permissions:
+  contents: read
+
+jobs:
+  policy:
+    name: Unsigned images are refused (kind)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          cluster_name: policy
+
+      - name: Kyverno and policy-controller
+        run: bash scripts/policy-test.sh

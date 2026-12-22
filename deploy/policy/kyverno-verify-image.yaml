@@ -1,0 +1,37 @@
+# Kyverno (https://kyverno.io): only images of Vinette that the release workflow of this repository signed may run (VIN-322, docs/image-security.md).
+# An EXAMPLE: read it before applying it. It was tried with Kyverno 1.20.0 (chart 3.10.0) by scripts/policy-test.sh.
+#   kubectl apply -f deploy/policy/kyverno-verify-image.yaml
+# The releases sign with cosign's bundle format (no key: the identity of the workflow, recorded in the public Sigstore log), so the policy needs
+# `type: SigstoreBundle` and the admission controller needs to reach ghcr.io and Sigstore. A mirror of the image keeps the signature only if you copy
+# the referrers too (`cosign copy`), and then the image reference below is that of your mirror.
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: verify-vinette-image
+spec:
+  webhookConfiguration:
+    timeoutSeconds: 30
+  background: false
+  rules:
+    - name: signed-by-the-release-workflow
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+      verifyImages:
+        - imageReferences:
+            - "ghcr.io/f1nn17/vinette*"
+          # Audit: report only. Enforce: the pod is refused. Start with Audit on a running cluster.
+          failureAction: Enforce
+          type: SigstoreBundle
+          # The tag is replaced by the digest that was verified, so that what runs is what was checked.
+          mutateDigest: true
+          attestations:
+            - type: https://sigstore.dev/cosign/sign/v1
+              attestors:
+                - entries:
+                    - keyless:
+                        issuer: https://token.actions.githubusercontent.com
+                        subjectRegExp: ^https://github\.com/F1nn17/Vinette/\.github/workflows/release\.yml@refs/tags/v.*$
+                        rekor:
+                          url: https://rekor.sigstore.dev
