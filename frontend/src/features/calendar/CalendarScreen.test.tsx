@@ -260,7 +260,8 @@ describe('CalendarScreen: the month', () => {
     renderScreen('/calendar?view=month&date=2026-12-16');
 
     const chip = await screen.findByRole('button', { name: /^10:00 Планёрка, /u });
-    expect(chip).toHaveTextContent(/^10:00Планёрка/u);
+    // The space is in the text itself: without it the check reads «10:00Планёрка», which the name does not contain.
+    expect(chip.textContent).toMatch(/^10:00 Планёрка/u);
   });
 
   it('switches to the month and back with the buttons of the panel', async () => {

@@ -63,9 +63,12 @@ export function EventButton({
       ) : (
         <>
           {!occurrence.allDay && (
-            <span className="shrink-0 text-text-2">
-              {formatTime(occurrence.start, i18n.language)}
-            </span>
+            <>
+              <span className="shrink-0 text-text-2">
+                {formatTime(occurrence.start, i18n.language)}
+              </span>
+              {/* Not drawn in a flex row; it keeps the two words apart in the text (WCAG 2.5.3). */}{' '}
+            </>
           )}
           <span className="min-w-0 truncate font-medium">{title}</span>
           {item.repeating && (
