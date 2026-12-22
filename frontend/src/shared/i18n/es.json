@@ -24,7 +24,8 @@
       "unavailable": "El correo no está disponible temporalmente. Inténtalo de nuevo en unos minutos.",
       "unverified": "Tu organización no ha confirmado tu dirección de correo. Contacta con tu administrador.",
       "subjectMismatch": "Este inicio de sesión no coincide con la persona a la que está vinculado este buzón en tu organización. Contacta con tu administrador.",
-      "assurance": "Tu organización no ha confirmado una forma de iniciar sesión lo bastante segura. Inicia sesión con el paso de verificación adicional o contacta con tu administrador."
+      "assurance": "Tu organización no ha confirmado una forma de iniciar sesión lo bastante segura. Inicia sesión con el paso de verificación adicional o contacta con tu administrador.",
+      "reset": "El inicio de sesión está cerrado por ahora: se perdió parte de los datos que lo protegen. Avisa a tu administrador."
     },
     "errors": {
       "addressRequired": "Introduce tu dirección de correo.",
@@ -36,7 +37,8 @@
       "too_many_requests": "Demasiados intentos de inicio de sesión. Inténtalo de nuevo dentro de {{minutes}} min.",
       "validation_failed": "Comprueba que la dirección y la contraseña estén completas y no tengan caracteres sobrantes.",
       "network": "Sin conexión. Comprueba tu conexión a internet e inténtalo de nuevo.",
-      "unknown": "No se pudo iniciar sesión. Inténtalo de nuevo."
+      "unknown": "No se pudo iniciar sesión. Inténtalo de nuevo.",
+      "shared_state_reset": "El inicio de sesión está cerrado por ahora: se perdió parte de los datos que lo protegen. Avisa a tu administrador."
     },
     "secondStep": {
       "lead": "La contraseña es correcta. Un paso más para confirmar que eres tú.",
@@ -708,7 +710,8 @@
     "webhooks_disabled": "El aviso de mensajes nuevos a una dirección web está desactivado aquí.",
     "webhook_address_refused": "No se puede usar esta dirección web. Debe ser una dirección segura de un sitio público, no una dirección dentro de una red privada.",
     "calendar_not_organizer": "Solo el organizador de la reunión puede cambiar la lista de invitados.",
-    "second_factor_required": "Tu administrador exige un segundo paso al iniciar sesión, así que no se puede quitar el último. Añade otro primero."
+    "second_factor_required": "Tu administrador exige un segundo paso al iniciar sesión, así que no se puede quitar el último. Añade otro primero.",
+    "shared_state_reset": "El inicio de sesión está cerrado por ahora: se perdió parte de los datos que lo protegen. Avisa a tu administrador."
   },
   "folders": {
     "inbox": "Recibidos",

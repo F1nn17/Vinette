@@ -24,7 +24,8 @@
       "unavailable": "Mail is temporarily unavailable. Try again in a few minutes.",
       "unverified": "Your organization has not confirmed your email address. Contact your administrator.",
       "subjectMismatch": "This sign-in does not match the person this mailbox is tied to in your organization. Contact your administrator.",
-      "assurance": "Your organization did not confirm a strong enough way of signing in. Sign in with the extra verification step or contact your administrator."
+      "assurance": "Your organization did not confirm a strong enough way of signing in. Sign in with the extra verification step or contact your administrator.",
+      "reset": "Sign-in is closed for now: some of the data that protects it was lost. Tell your administrator."
     },
     "errors": {
       "addressRequired": "Enter your email address.",
@@ -36,7 +37,8 @@
       "too_many_requests": "Too many sign-in attempts. Try again in {{minutes}} min.",
       "validation_failed": "Check that the address and password are complete and have no stray characters.",
       "network": "No connection. Check your internet connection and try again.",
-      "unknown": "Could not sign in. Try again."
+      "unknown": "Could not sign in. Try again.",
+      "shared_state_reset": "Sign-in is closed for now: some of the data that protects it was lost. Tell your administrator."
     },
     "secondStep": {
       "lead": "The password is right. One more step to confirm it is you.",
@@ -700,7 +702,8 @@
     "webhooks_disabled": "Announcing new mail to a web address is switched off here.",
     "webhook_address_refused": "This web address cannot be used. It must be a secure address of a public site, not one inside a private network.",
     "calendar_not_organizer": "Only the organizer of the meeting can change the guest list.",
-    "second_factor_required": "Your administrator requires a second step at sign-in, so the last one can't be removed. Add another first."
+    "second_factor_required": "Your administrator requires a second step at sign-in, so the last one can't be removed. Add another first.",
+    "shared_state_reset": "Sign-in is closed for now: some of the data that protects it was lost. Tell your administrator."
   },
   "folders": {
     "inbox": "Inbox",
