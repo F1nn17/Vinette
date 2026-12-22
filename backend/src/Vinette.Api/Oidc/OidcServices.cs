@@ -56,6 +56,14 @@ public static class OidcServices
         _ = builder.Services.AddHostedService<RefreshChainSweeper>();
         _ = builder.Services.AddSingleton<OidcSessionRefresher>();
         _ = builder.Services.AddHostedService<OidcStartupNotes>();
+        // The hardened profile asks for a recent sign-in at the provider (max_age); the token's auth_time is checked in OidcSignIn (VIN-318).
+        _ = builder.Services.AddOptions<OpenIdConnectOptions>(Scheme).Configure<IOptions<HardeningOptions>>((options, hardening) =>
+        {
+            if (hardening.Value.Enabled)
+            {
+                options.MaxAge = hardening.Value.MaxAuthenticationAge;
+            }
+        });
         var oidc = auth.Oidc;
         return builder.AddOpenIdConnect(Scheme, options =>
         {

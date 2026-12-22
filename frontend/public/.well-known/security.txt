@@ -1,0 +1,6 @@
+# How to report a vulnerability in Vinette (RFC 9116). Reports go to the project, not to the administrator of this installation.
+# This file is not signed: the project has no signing key for it.
+Contact: https://github.com/F1nn17/Vinette/security/advisories/new
+Policy: https://github.com/F1nn17/Vinette/blob/main/SECURITY.md
+Expires: 2027-12-01T00:00:00Z
+Preferred-Languages: ru, en

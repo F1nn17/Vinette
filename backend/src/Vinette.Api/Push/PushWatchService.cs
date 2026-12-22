@@ -20,6 +20,7 @@ public sealed partial class PushWatchService(
     IPushSender sender,
     IOptions<PushOptions> options,
     ILogger<PushWatchService> logger,
+    RejectedSessions rejected,
     OidcSessionRefresher? refresher = null) : BackgroundService
 {
     private readonly ConcurrentDictionary<string, Entry> watched = new(StringComparer.Ordinal);
@@ -70,7 +71,12 @@ public sealed partial class PushWatchService(
                 return;
             }
 
-            var subscription = watcher.Subscribe(address, sessionId, token => CredentialsAsync(sessionId, token), change => OnChangeAsync(address, change));
+            var subscription = watcher.Subscribe(
+                address,
+                sessionId,
+                token => CredentialsAsync(sessionId, token),
+                change => OnChangeAsync(address, change),
+                async (refused, token) => _ = await rejected.EndIfStillKeptAsync(sessionId, refused, token).ConfigureAwait(false));
             watched[key] = new Entry(subscription, sessionId);
         }
         finally

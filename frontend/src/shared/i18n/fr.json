@@ -24,7 +24,8 @@
       "unavailable": "La messagerie est temporairement indisponible. Réessayez dans quelques minutes.",
       "unverified": "Votre organisation n’a pas confirmé votre adresse e-mail. Contactez votre administrateur.",
       "subjectMismatch": "Cette connexion ne correspond pas à la personne à laquelle cette boîte est liée dans votre organisation. Contactez votre administrateur.",
-      "assurance": "Votre organisation n’a pas confirmé un mode de connexion assez sûr. Connectez-vous avec l’étape de vérification supplémentaire ou contactez votre administrateur."
+      "assurance": "Votre organisation n’a pas confirmé un mode de connexion assez sûr. Connectez-vous avec l’étape de vérification supplémentaire ou contactez votre administrateur.",
+      "stale": "Votre connexion auprès de votre organisation est trop ancienne. Reconnectez-vous là-bas puis réessayez. Si cela ne suffit pas, contactez votre administrateur."
     },
     "errors": {
       "addressRequired": "Saisissez votre adresse e-mail.",

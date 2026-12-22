@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { MANUAL, openMilestones, unreleasedEntries } from './release-checklist.mjs';
+import { MANUAL, openMilestones, unreleasedEntries, securityTxtProblems } from './release-checklist.mjs';
 
 test('a milestone with fewer closed tasks than counted is open', () => {
   const roadmap = '| M1 Начало | VIN-001 … VIN-003 | 3 из 3 |\n| M2 Дальше | VIN-004 … VIN-006 | 1 из 3 |\n';
@@ -24,4 +24,13 @@ test('an empty [Unreleased] has no entries, and no section too', () => {
 test('the manual list is not empty and names the documents it relies on', () => {
   assert.ok(MANUAL.length >= 5);
   assert.ok(MANUAL.some((item) => item.includes('docs/disaster-recovery.md')));
+});
+
+test('security.txt needs a contact and an end that is neither near nor too far', () => {
+  const now = new Date('2026-12-22T00:00:00Z');
+  const text = (expires) => `Contact: https://example.org/report\nExpires: ${expires}\n`;
+  assert.deepEqual(securityTxtProblems(text('2027-12-01T00:00:00Z'), now), []);
+  assert.equal(securityTxtProblems(text('2027-01-01T00:00:00Z'), now).length, 1);
+  assert.equal(securityTxtProblems(text('2029-01-01T00:00:00Z'), now).length, 1);
+  assert.equal(securityTxtProblems('# nothing', now).length, 2);
 });

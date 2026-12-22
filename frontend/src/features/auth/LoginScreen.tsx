@@ -162,6 +162,7 @@ const SSO_ERRORS = [
   'unverified',
   'subjectMismatch',
   'assurance',
+  'stale',
 ] as const;
 
 /**
