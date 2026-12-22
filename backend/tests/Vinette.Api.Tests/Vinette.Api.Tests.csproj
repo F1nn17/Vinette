@@ -8,6 +8,7 @@
   <ItemGroup>
     <PackageReference Include="xunit.v3.mtp-v2" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="NetArchTest.Rules" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Vinette.Api\Vinette.Api.csproj" />
