@@ -22,8 +22,21 @@ public static partial class AuthEndpoints
 
     public static IEndpointRouteBuilder MapAuth(this IEndpointRouteBuilder api)
     {
-        api.MapGet("/me", (ClaimsPrincipal user, IPasswordChanger passwords, IOptions<AuthOptions> authOptions, Vinette.Core.Contacts.IContactBook contacts, Vinette.Core.Calendar.ICalendarBook calendar, Vinette.Core.Filters.IMailFilters filters, TwoFactorService twoFactor, Vinette.Api.Configuration.AccountServerCatalog accounts, Vinette.Api.Tokens.AppTokenService appTokens, IOptions<Vinette.Api.Configuration.TransferOptions> transfer) =>
-                new MeResponse(user.Identity!.Name!, passwords.Enabled && authOptions.Value.Mode == AuthMode.Password, contacts.Enabled && authOptions.Value.Mode == AuthMode.Password, filters.Enabled && authOptions.Value.Mode == AuthMode.Password, twoFactor.Enabled && authOptions.Value.Mode == AuthMode.Password, calendar.Enabled && authOptions.Value.Mode == AuthMode.Password, accounts.Enabled && authOptions.Value.Mode == AuthMode.Password, appTokens.Enabled && authOptions.Value.Mode == AuthMode.Password, transfer.Value.Enabled))
+        api.MapGet("/me", async (ClaimsPrincipal user, IPasswordChanger passwords, IOptions<AuthOptions> authOptions, Vinette.Core.Contacts.IContactBook contacts, Vinette.Core.Calendar.ICalendarBook calendar, Vinette.Core.Filters.IMailFilters filters, TwoFactorService twoFactor, Vinette.Api.Configuration.AccountServerCatalog accounts, Vinette.Api.Tokens.AppTokenService appTokens, IOptions<Vinette.Api.Configuration.TransferOptions> transfer, SecondFactorPolicy secondFactorPolicy, CancellationToken cancellationToken) =>
+            {
+                var password = authOptions.Value.Mode == AuthMode.Password;
+                var mustSetUp = false;
+                try
+                {
+                    mustSetUp = await secondFactorPolicy.MustSetUpAsync(user.Identity!.Name!, cancellationToken);
+                }
+                catch (Vinette.Core.TwoFactor.TwoFactorUnavailableException)
+                {
+                    mustSetUp = true; // not "has one": the client shows the setup screen, and the server refuses everything else until the document can be read
+                }
+
+                return new MeResponse(user.Identity!.Name!, passwords.Enabled && password, contacts.Enabled && password, filters.Enabled && password, twoFactor.Enabled && password, calendar.Enabled && password, accounts.Enabled && password, appTokens.Enabled && password, transfer.Value.Enabled, secondFactorPolicy.Enforced, mustSetUp);
+            })
             .WithName("GetMe")
             .WithTags("Auth")
             .Produces<MeResponse>()

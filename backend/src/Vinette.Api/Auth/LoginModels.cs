@@ -39,7 +39,9 @@ public sealed record LogoutResponse(string ProviderLogoutUrl);
 /// <param name="CanUseContacts">Whether the address book is set up and can be used in this sign-in mode (<c>Contacts:Enabled</c>, password sign-in): the client shows "Contacts" only then.</param>
 /// <param name="CanUseAppTokens">Whether the user may make tokens for scripts (<c>AppTokens:Enabled</c>, password sign-in): the client shows that section of the settings only then.</param>
 /// <param name="CanTransfer">Whether import and export of mail are on (<c>Transfer:Enabled</c>).</param>
-public sealed record MeResponse(string Address, bool CanChangePassword = false, bool CanUseContacts = false, bool CanUseFilters = false, bool CanUseTwoFactor = false, bool CanUseCalendar = false, bool CanUseAccounts = false, bool CanUseAppTokens = false, bool CanTransfer = false);
+/// <param name="SecondFactorRequired">Whether this installation requires a second step of signing in (<c>Hardening:Enabled</c>, password sign-in): the settings then do not offer to turn the last one off.</param>
+/// <param name="SecondFactorSetupRequired">Whether this mailbox has none yet and so may do nothing but set one up: the client shows only that until it is done (403 <c>second_factor_setup_required</c> from everything else).</param>
+public sealed record MeResponse(string Address, bool CanChangePassword = false, bool CanUseContacts = false, bool CanUseFilters = false, bool CanUseTwoFactor = false, bool CanUseCalendar = false, bool CanUseAccounts = false, bool CanUseAppTokens = false, bool CanTransfer = false, bool SecondFactorRequired = false, bool SecondFactorSetupRequired = false);
 
 /// <summary>Body of <c>POST /api/v1/auth/password</c>.</summary>
 public sealed record ChangePasswordBody

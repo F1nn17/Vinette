@@ -136,6 +136,7 @@ app.UseAuthentication();
 app.UseVinetteCsrf();
 app.UseAuthorization();
 app.UseMiddleware<Vinette.Api.Tokens.AppTokenScopeMiddleware>();
+app.UseMiddleware<Vinette.Api.TwoFactor.SecondFactorSetupMiddleware>();
 app.UseMiddleware<Vinette.Api.Accounts.ActiveAccountMiddleware>();
 app.UseVinetteFolderRoute();
 

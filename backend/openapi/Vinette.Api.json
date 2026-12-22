@@ -6623,6 +6623,16 @@
               }
             }
           },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "429": {
             "description": "Too Many Requests",
             "content": {
@@ -6875,6 +6885,16 @@
           },
           "404": {
             "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -9106,6 +9126,14 @@
             "default": false
           },
           "canTransfer": {
+            "type": "boolean",
+            "default": false
+          },
+          "secondFactorRequired": {
+            "type": "boolean",
+            "default": false
+          },
+          "secondFactorSetupRequired": {
             "type": "boolean",
             "default": false
           }
