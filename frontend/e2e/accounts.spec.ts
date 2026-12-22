@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './test';
 import { accounts, signIn, signOutViaApi } from './helpers';
 
 // Several mailboxes in one session (VIN-247, VIN-248): bob signs in, adds alice's mailbox from the one service the administrator allows

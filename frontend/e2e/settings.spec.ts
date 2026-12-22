@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 import { accounts, signIn, signOutViaApi } from './helpers';
 
 // The settings screen, end to end: the real backend (the settings are kept on the server) and a real Dovecot. Alice's settings are changed

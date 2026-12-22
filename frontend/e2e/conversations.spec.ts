@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 import { accounts, signIn, signOutViaApi } from './helpers';
 import { expectAccessible } from './a11y-helpers';
 import { deleteBySubject } from './compose-helpers';

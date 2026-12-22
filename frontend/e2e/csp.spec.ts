@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './test';
 import { accounts, signIn, signOutViaApi } from './helpers';
 
 // The application under its own Content-Security-Policy, in a real browser: every screen that matters is visited and the browser must not

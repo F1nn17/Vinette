@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 import { accounts, signIn, signOutViaApi } from './helpers';
 import { doveadm } from './mail-helpers';
 

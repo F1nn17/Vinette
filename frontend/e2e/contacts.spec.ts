@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from './test';
 import { accounts, signIn, signOutViaApi } from './helpers';
 
 // The address book (VIN-241, VIN-243): the real backend against a real CardDAV server, the Radicale of `make dev-mail` (the config of Playwright
