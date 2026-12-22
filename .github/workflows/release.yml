@@ -198,20 +198,7 @@ jobs:
           push-to-registry: true
 
       - name: Extract release notes from CHANGELOG.md
-        run: |
-          version="${GITHUB_REF_NAME#v}"
-          section="$version"
-          # A pre-release is cut before the changelog is closed: its notes are the section [Unreleased].
-          case "$version" in *-*) section="Unreleased" ;; esac
-          awk -v v="$section" '
-            index($0, "## [" v "]") == 1 { found = 1; next }
-            found && index($0, "## [") == 1 { exit }
-            found { print }
-          ' CHANGELOG.md > release-notes.md
-          if [ ! -s release-notes.md ]; then
-            echo "No section [$section] found in CHANGELOG.md" >&2
-            exit 1
-          fi
+        run: sh scripts/release-notes.sh "$GITHUB_REF_NAME" release-notes.md
 
       # The archive for a bare-metal install was built by the job "package", which has a read-only token:
       # the code of the dependencies (pnpm, dotnet restore) never runs next to the signing identity and the package token.
