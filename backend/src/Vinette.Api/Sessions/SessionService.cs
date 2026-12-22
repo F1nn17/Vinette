@@ -208,6 +208,25 @@ public sealed class SessionService(
     public async Task<IReadOnlyList<Session>> ListAsync(string address, CancellationToken cancellationToken) =>
         [.. (await store.ListForAddressAsync(address, cancellationToken)).Where(s => s.Kind != SessionSecretKind.PasswordAwaitingSecondFactor)];
 
+    /// <summary>The mailboxes that have a session <paramref name="select"/> picks. Looks at the whole store and ends nothing (VIN-333).</summary>
+    public async Task<IReadOnlyCollection<string>> FindMailboxesAsync(Func<Session, bool> select, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(select);
+        var found = new HashSet<string>(StringComparer.Ordinal);
+        _ = await store.RemoveWhereAsync(
+            session =>
+            {
+                if (select(session))
+                {
+                    _ = found.Add(Vinette.Core.Mail.MailboxKey.Of(session.Address));
+                }
+
+                return false;
+            },
+            cancellationToken);
+        return found;
+    }
+
     /// <summary>
     /// Ends the sessions of a mailbox that <paramref name="select"/> picks and returns their ids (so that their mail connections can be let go).
     /// Only this mailbox's own entries are looked at.

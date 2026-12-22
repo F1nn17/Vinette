@@ -36,6 +36,11 @@ public static class LoginRateLimiting
                 });
             });
 
+            // The logout calls of the identity provider (VIN-333): the endpoint is open to anybody, the signature is checked after this.
+            limiter.AddPolicy(Oidc.BackChannelLogout.RatePolicy, context => RateLimitPartition.GetFixedWindowLimiter(
+                context.Connection.RemoteIpAddress?.ToString() ?? string.Empty,
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = Oidc.BackChannelLogout.CallsPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+
             limiter.OnRejected = async (context, cancellationToken) =>
             {
                 var retryAfter = context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var wait) ? wait : TimeSpan.FromMinutes(1);

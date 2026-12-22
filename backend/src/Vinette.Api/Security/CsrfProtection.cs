@@ -59,6 +59,12 @@ public static class CsrfProtection
 }
 
 /// <summary>
+/// An endpoint that a server calls, not a page: it takes no cookie and no session, so there is nothing to forge and no Origin to expect. What it trusts
+/// is in the request itself (the signed logout token of VIN-333).
+/// </summary>
+public sealed class NoCsrf;
+
+/// <summary>
 /// Rejects state-changing requests that do not come from this application's pages (Origin/Referer) or lack a valid
 /// anti-forgery token. The real-time hub is checked by Origin only: browsers cannot attach custom headers to a WebSocket.
 /// </summary>
@@ -72,6 +78,12 @@ public sealed class CsrfProtectionMiddleware(
     {
         // A request made with a token for scripts (VIN-234) carries its credential in a header that no page can make a browser add, and no cookie: there is nothing to forge.
         if (Vinette.Api.Tokens.AppTokenAuth.Of(context) is not null && !context.Request.Cookies.ContainsKey(Vinette.Api.Auth.SessionCookie.Name))
+        {
+            await next(context);
+            return;
+        }
+
+        if (context.GetEndpoint()?.Metadata.GetMetadata<NoCsrf>() is not null)
         {
             await next(context);
             return;

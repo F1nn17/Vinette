@@ -35,6 +35,9 @@ internal static partial class OidcSignIn
     /// <summary>How far the clocks of the provider and of Vinette may differ when <c>auth_time</c> is judged.</summary>
     internal static readonly TimeSpan ClockSkew = TimeSpan.FromMinutes(5);
 
+    /// <summary>The signatures taken from the provider: never "none", never a shared-secret algorithm.</summary>
+    internal static readonly string[] SignatureAlgorithms = ["RS256", "RS384", "RS512", "ES256", "ES384", "ES512", "PS256", "PS384", "PS512"];
+
     internal const string RefreshExpiresInKey = "vinette.refresh_expires_in";
 
     internal static async Task CompleteAsync(TicketReceivedContext context)
@@ -202,7 +205,7 @@ internal static partial class OidcSignIn
             parameters.IssuerSigningKeys = configuration.SigningKeys;
             parameters.ValidIssuer = configuration.Issuer;
             parameters.ValidAudience = connect.ClientId;
-            parameters.ValidAlgorithms = ["RS256", "RS384", "RS512", "ES256", "ES384", "ES512", "PS256", "PS384", "PS512"]; // never "none", never a shared-secret algorithm
+            parameters.ValidAlgorithms = SignatureAlgorithms;
             var result = await handler.ValidateTokenAsync(idToken, parameters);
             if (result.IsValid)
             {
