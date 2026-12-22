@@ -40,7 +40,6 @@ public static class SearchEndpoints
     private static readonly HashSet<string> Known = new(["q", "in", "folder", "from", "since", "before", "minSize", "maxSize", "attachment", "unread", "flagged", "limit"], StringComparer.Ordinal);
 
     /// <summary>Reads the parameters of a search; false with the reason when they are not usable.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1502", Justification = "Complexity 32 when the limit of 25 was introduced (VIN-316).")]
     public static bool TryParse(IReadOnlyDictionary<string, StringValues> query, out MessageSearchRequest request, out string error)
     {
         request = null!;
@@ -56,21 +55,51 @@ public static class SearchEndpoints
 
         string? One(string key) => query.TryGetValue(key, out var v) && v.Count > 0 ? v[0] : null;
 
-        var q = One("q");
+        if (!TryWords(One("q"), out var terms, out error)
+            || !TryScope(One("in"), out var scope, out error)
+            || !TryFolders(query, out var folders, out error)
+            || !TryFrom(One("from"), out var from, out error)
+            || !TryRanges(One("since"), One("before"), One("minSize"), One("maxSize"), out var ranges, out error)
+            || !TryFlags(One("attachment"), One("unread"), One("flagged"), out var flags, out error)
+            || !TryLimit(One("limit"), out var limit, out error))
+        {
+            return false;
+        }
+
+        request = new MessageSearchRequest(folders, terms, scope, from, ranges.Since, ranges.Before, ranges.Min, ranges.Max, flags.Attachment, flags.Unread, flags.Flagged, limit);
+        if (!request.HasCondition)
+        {
+            error = "A search needs at least one condition.";
+            return false;
+        }
+
+        return true;
+    }
+
+    private static bool TryWords(string? q, out IReadOnlyList<string>? terms, out string error)
+    {
+        terms = null;
+        error = string.Empty;
         if (q is { Length: > MessageSearch.MaxLength })
         {
             error = $"q must be at most {MessageSearch.MaxLength} characters.";
             return false;
         }
 
-        var terms = MessageSearch.Terms(q);
+        terms = MessageSearch.Terms(q);
         if (terms is { Count: > MessageSearch.MaxTerms })
         {
             error = $"q must have at most {MessageSearch.MaxTerms} words.";
             return false;
         }
 
-        var scope = One("in") switch
+        return true;
+    }
+
+    private static bool TryScope(string? text, out MessageSearchScope scope, out string error)
+    {
+        error = string.Empty;
+        var named = text switch
         {
             null or "all" => MessageSearchScope.All,
             "from" => MessageSearchScope.From,
@@ -78,59 +107,92 @@ public static class SearchEndpoints
             "body" => MessageSearchScope.Body,
             _ => (MessageSearchScope?)null,
         };
-        if (scope is null)
+        scope = named ?? default;
+        if (named is null)
         {
             error = "in must be all, from, subject or body.";
             return false;
         }
 
-        List<string>? folders = null;
-        if (query.TryGetValue("folder", out var wanted))
+        return true;
+    }
+
+    /// <summary>The named folders, each once; null (every folder) if none is named.</summary>
+    private static bool TryFolders(IReadOnlyDictionary<string, StringValues> query, out List<string>? folders, out string error)
+    {
+        folders = null;
+        error = string.Empty;
+        if (!query.TryGetValue("folder", out var wanted))
         {
-            folders = [.. wanted.Where(f => !string.IsNullOrEmpty(f)).Select(f => f!).Distinct(StringComparer.Ordinal)];
-            if (folders.Count > MessageSearchRequest.MaxFolders || folders.Any(f => f.Length > 500 || f.Any(char.IsControl)))
-            {
-                error = $"folder must name at most {MessageSearchRequest.MaxFolders} folders.";
-                return false;
-            }
+            return true;
         }
 
-        var from = One("from")?.Trim();
-        if (from is { Length: > MessageSearchRequest.MaxFromLength } || from?.Any(char.IsControl) == true)
+        List<string> named = [.. wanted.Where(f => !string.IsNullOrEmpty(f)).Select(f => f!).Distinct(StringComparer.Ordinal)];
+        if (named.Count > MessageSearchRequest.MaxFolders || named.Any(f => f.Length > 500 || f.Any(char.IsControl)))
+        {
+            error = $"folder must name at most {MessageSearchRequest.MaxFolders} folders.";
+            return false;
+        }
+
+        folders = named.Count > 0 ? named : null;
+        return true;
+    }
+
+    private static bool TryFrom(string? text, out string? from, out string error)
+    {
+        error = string.Empty;
+        var trimmed = text?.Trim();
+        from = string.IsNullOrEmpty(trimmed) ? null : trimmed;
+        if (trimmed is { Length: > MessageSearchRequest.MaxFromLength } || trimmed?.Any(char.IsControl) == true)
         {
             error = $"from must be at most {MessageSearchRequest.MaxFromLength} characters.";
             return false;
         }
 
-        if (!TryDay(One("since"), out var since) || !TryDay(One("before"), out var before))
+        return true;
+    }
+
+    private static bool TryRanges(string? sinceText, string? beforeText, string? minText, string? maxText, out (DateOnly? Since, DateOnly? Before, long? Min, long? Max) ranges, out string error)
+    {
+        ranges = default;
+        error = string.Empty;
+        if (!TryDay(sinceText, out var since) || !TryDay(beforeText, out var before))
         {
             error = "since and before must be days as yyyy-MM-dd.";
             return false;
         }
 
-        if (!TrySize(One("minSize"), out var min) || !TrySize(One("maxSize"), out var max) || (min is { } lo && max is { } hi && lo > hi))
+        if (!TrySize(minText, out var min) || !TrySize(maxText, out var max) || (min is { } lo && max is { } hi && lo > hi))
         {
             error = "minSize and maxSize must be sizes in bytes, the first not more than the second.";
             return false;
         }
 
-        if (!TryFlag(One("attachment"), out var attachment) || !TryFlag(One("unread"), out var unread) || !TryFlag(One("flagged"), out var flagged))
+        ranges = (since, before, min, max);
+        return true;
+    }
+
+    private static bool TryFlags(string? attachmentText, string? unreadText, string? flaggedText, out (bool Attachment, bool Unread, bool Flagged) flags, out string error)
+    {
+        flags = default;
+        error = string.Empty;
+        if (!TryFlag(attachmentText, out var attachment) || !TryFlag(unreadText, out var unread) || !TryFlag(flaggedText, out var flagged))
         {
             error = "attachment, unread and flagged must be true or false.";
             return false;
         }
 
-        var limit = MessageSearchRequest.DefaultLimit;
-        if (One("limit") is { } text && (!int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out limit) || limit is < 1 or > MessageSearchRequest.MaxLimit))
+        flags = (attachment, unread, flagged);
+        return true;
+    }
+
+    private static bool TryLimit(string? text, out int limit, out string error)
+    {
+        error = string.Empty;
+        limit = MessageSearchRequest.DefaultLimit;
+        if (text is not null && (!int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out limit) || limit is < 1 or > MessageSearchRequest.MaxLimit))
         {
             error = $"limit must be between 1 and {MessageSearchRequest.MaxLimit}.";
-            return false;
-        }
-
-        request = new MessageSearchRequest(folders is { Count: > 0 } ? folders : null, terms, scope.Value, string.IsNullOrEmpty(from) ? null : from, since, before, min, max, attachment, unread, flagged, limit);
-        if (!request.HasCondition)
-        {
-            error = "A search needs at least one condition.";
             return false;
         }
 
