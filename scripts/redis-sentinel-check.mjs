@@ -2,7 +2,8 @@
 // (second factor, label, key for scripts, scheduled mail).
 //   signin  <url> <state>            signs in with the second factor and keeps the session (it lives in Redis) in the state file
 //   probe   <url> <state> <seconds>  twice a second: a sign-in with the password and a request with the key for scripts, while the master is taken away.
-//                                    Fails when a sign-in gets in without the second step or anything answers other than "yes" or 503.
+//                                    Fails when a sign-in gets in without the second step or anything answers other than "yes" or 503; a sign-in may also
+//                                    answer 429: the turn of the mailbox taken on the old master is waited for until it expires.
 //   alive   <url> <state>            after a failover of replicated data: the session, the second factor, the label, the scheduled mail and the key are there
 //   revoke  <url> <state>            revokes the key for scripts with the kept session and sees it refused
 //   revived <url> <state>            after a failover that lost the last writes: the revoked key works again (the loss that ADR-0032 names)
@@ -106,7 +107,7 @@ if (phase === 'signin') {
       longest = Math.max(longest, Date.now() - asked);
       count(kind, answer.status);
       expect(!answer.open, 'a sign-in got in with the password only while Redis was failing over: the second step was lost');
-      expect([200, 503].includes(answer.status), `${kind} answered ${answer.status} during the failover`);
+      expect([200, 503].includes(answer.status) || (kind === 'signIn' && answer.status === 429), `${kind} answered ${answer.status} during the failover`);
       if (answer.status !== 200) refused = true;
     }
     if (refused) {

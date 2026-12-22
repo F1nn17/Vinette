@@ -63,7 +63,7 @@ node_check redis-sentinel-check.mjs signin http://app:8080 /state/state.json
 
 step "1. The master dies; its writes have reached the replica"
 [ "$(cli r1 wait 1 5000)" -ge 1 ] || fail "the replica did not acknowledge"
-node_check redis-sentinel-check.mjs probe http://app:8080 /state/state.json 45 > "$work/probe.log" 2>&1 &
+node_check redis-sentinel-check.mjs probe http://app:8080 /state/state.json 90 > "$work/probe.log" 2>&1 &
 probe=$!
 sleep 5
 docker kill "$PREFIX-r1" >/dev/null
@@ -96,7 +96,7 @@ node_check redis-sentinel-check.mjs revived http://app:8080 /state/state.json
   echo "| Measured on this runner (down-after-milliseconds 3000) | Seconds |"
   echo "| --- | --- |"
   echo "| Kill of the master to a new master known to Sentinel | $failover_seconds |"
-  echo "| Time in which Vinette refused requests (503) | $outage |"
+  echo "| Time from the first to the last refused request (503, or 429 for a sign-in) | $outage |"
   echo "| Longest wait for an answer (a request can wait for the new master instead of being refused) | $longest |"
   echo
   echo "Replicated data (session, second factor, label, key for scripts, scheduled mail) survived; no sign-in got in without the second step."
