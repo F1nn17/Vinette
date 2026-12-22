@@ -200,7 +200,16 @@ public sealed class SecurityJournalRedisTests(RedisFixture redis) : IAsyncLifeti
         _ = await instance.Tokens.AddAsync(Key("cccccccc"), 10, DateTimeOffset.UtcNow, Token);
         await instance.Primary.ProbeAsync(instance.Connection, Token);
         var before = instance.Primary.RunId;
-        await Task.Delay(500, Token); // the replica has the key
+        // The key must be on the replica before it is cut off. A new replica is synchronised only some seconds after Sentinel lists it, so no fixed pause.
+        using (var synced = CancellationTokenSource.CreateLinkedTokenSource(Token))
+        {
+            synced.CancelAfter(TimeSpan.FromSeconds(60));
+            while (await instance.Barrier.ConfirmAsync(null, synced.Token) != Confirmation.Confirmed)
+            {
+                await Task.Delay(250, synced.Token);
+            }
+        }
+
         await cluster.DetachReplicaAsync(Token);
 
         Assert.True(await instance.Tokens.RemoveAsync(Alice, "cccccccc", Token));
