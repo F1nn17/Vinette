@@ -15,6 +15,8 @@ export const test = base.extend<{ auditLastScreen: void }>({
       // A scenario that failed already says why; a closed or never opened page has no screen.
       if (testInfo.status !== testInfo.expectedStatus || testInfo.status === 'skipped') return;
       if (page.isClosed() || page.url() === 'about:blank') return;
+      // Some scenarios end on a file of the application (the service worker's script), which is not a screen.
+      if ((await page.evaluate(() => document.contentType)) !== 'text/html') return;
       await expectAccessible(page, `the last screen of "${testInfo.title}"`);
     },
     { auto: true },
