@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Security
+- The RSA code that opens encrypted S/MIME messages is checked every night against the published test vectors of Project Wycheproof (pinned commit and SHA-256 of every file).
 - A repeated query parameter (`?q=a&q=b`) is refused on the whole API with `400 bad_request` instead of being read as the first value (only the lists `folder` of the search and `address` of the recipient lookup may be repeated).
 - A type of an e-mail address or a phone number of a contact can no longer start a new parameter or property of the contact card; the name of a downloaded export is cleaned like the name of an attachment.
 - Recovery codes of the second sign-in step are stored only as salted slow hashes (PBKDF2-HMAC-SHA512, 210 000 iterations, own salt per code), not encrypted; an attacker who takes the data files and the Data Protection keys can no longer read them. Old documents keep working: the remaining old codes are replaced by hashes when a recovery code is used or new codes are created. **Not backward compatible:** the document version of the second step is now 2, the previous Vinette version cannot read it, so a rollback needs the documents from before the update (and new recovery codes afterwards) — see [docs/upgrade.md](docs/upgrade.md) and [ADR-0025](docs/adr/0025-two-factor-sign-in.md).
