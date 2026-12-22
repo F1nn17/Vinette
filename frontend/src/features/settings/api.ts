@@ -44,6 +44,7 @@ export function useUpdateSettings() {
       language?: string;
       groupConversations?: boolean;
       undoSendSeconds?: number;
+      notificationFolders?: string[];
     }) =>
       apiRequest<Settings>('PATCH', '/api/v1/settings', {
         // Only what is present is changed; an empty language goes back to following the browser.
@@ -57,6 +58,9 @@ export function useUpdateSettings() {
           ...(change.undoSendSeconds === undefined
             ? {}
             : { undoSendSeconds: change.undoSendSeconds }),
+          ...(change.notificationFolders === undefined
+            ? {}
+            : { notificationFolders: change.notificationFolders }),
         },
       }),
     onMutate: async (change) => {
@@ -69,6 +73,7 @@ export function useUpdateSettings() {
           language: change.language === undefined ? before.language : change.language || null,
           groupConversations: change.groupConversations ?? before.groupConversations,
           undoSendSeconds: change.undoSendSeconds ?? before.undoSendSeconds,
+          notificationFolders: change.notificationFolders ?? before.notificationFolders,
         });
       }
       return { before };

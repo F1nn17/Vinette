@@ -14,6 +14,7 @@ import { getActiveAccount, useActiveAccount } from '@/shared/api/active-account'
 import { RealtimeContext } from './realtime-context';
 import { FOLDERS_KEY } from '@/features/mailbox/api';
 import { notifyNewMail } from '@/features/notifications/notify';
+import { SETTINGS_KEY, type Settings } from '@/features/settings/api';
 
 /** How often a connected mailbox (VIN-248) is read again: it has no live channel, so the screen asks. */
 export const ACCOUNT_POLL_MS = 60_000;
@@ -64,7 +65,8 @@ export function RealtimeProvider({
       const event = asMailEvent(value);
       if (event) {
         applyMailEvent(queryClient, event);
-        notifyNewMail(event);
+        const settings = queryClient.getQueryData<Settings>(SETTINGS_KEY);
+        notifyNewMail(event, settings?.notificationFolders);
       }
     });
     hub.onreconnecting(() => wanted && setStatus('reconnecting'));

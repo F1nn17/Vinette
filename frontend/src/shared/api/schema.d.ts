@@ -2273,6 +2273,7 @@ export interface components {
             /** Format: int32 */
             undoSendSeconds: number | string;
             replyTemplates: components["schemas"]["ReplyTemplateDto"][];
+            notificationFolders: string[];
         };
         SettingsPatch: {
             density: null | string;
@@ -2289,6 +2290,7 @@ export interface components {
             /** Format: int32 */
             undoSendSeconds?: null | number | string;
             replyTemplates?: null | components["schemas"]["ReplyTemplateInput"][];
+            notificationFolders?: null | string[];
         };
         SignatureDto: {
             id: string;

@@ -37,7 +37,8 @@ public sealed record ExportedSettings(
     IReadOnlyList<ExportedTemplate> ReplyTemplates,
     IReadOnlyList<ExportedIdentity> Identities,
     IReadOnlyList<ExportedSearch> SavedSearches,
-    IReadOnlyList<string> TrustedImageSenders);
+    IReadOnlyList<string> TrustedImageSenders,
+    IReadOnlyList<string> NotificationFolders);
 
 /// <summary>The whole file: a version, the time, the mailbox it belongs to, the settings and the list of access keys.</summary>
 public sealed record UserDataFile(string Format, int Version, DateTimeOffset ExportedAt, string Mailbox, ExportedSettings Settings, IReadOnlyList<ExportedKey> Keys);
@@ -96,7 +97,8 @@ public static class UserDataExport
             [.. s.ReplyTemplates.Select(r => new ExportedTemplate(r.Name, r.Text))],
             [.. s.Identities.Select(i => new ExportedIdentity(i.Address, i.Name))],
             [.. s.SavedSearches.Select(x => new ExportedSearch(x.Name, x.Query))],
-            s.TrustedImageSenders);
+            s.TrustedImageSenders,
+            s.AnnouncedFolders());
 
     private static ExportedKey ToKey(AppTokenRecord t) =>
         new(t.Name, t.Scope == AppTokenScope.Send ? "send" : "read", t.CreatedAt, t.ExpiresAt, t.LastUsedAt, t.Webhook is { } w && Uri.TryCreate(w.Url, UriKind.Absolute, out var uri) ? uri.IdnHost : null);

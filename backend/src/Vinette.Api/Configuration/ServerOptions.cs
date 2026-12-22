@@ -89,6 +89,12 @@ public sealed class ImapOptions : IValidatableObject
     [Range(1, 100000)]
     public int MaxIdleConnections { get; set; } = 200;
 
+    /// <summary>
+    /// How often the connection that follows the inbox also asks about the other folders the user wants to be told about (VIN-337): one question per
+    /// folder, at most ten. No further connection is opened.
+    /// </summary>
+    public TimeSpan FolderCheckInterval { get; set; } = TimeSpan.FromMinutes(1);
+
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
         if (IdleRestart <= TimeSpan.Zero || IdleRestart > TimeSpan.FromMinutes(29))
@@ -99,6 +105,11 @@ public sealed class ImapOptions : IValidatableObject
         if (IdleGrace < TimeSpan.Zero)
         {
             yield return new ValidationResult("IdleGrace must not be negative.", [nameof(IdleGrace)]);
+        }
+
+        if (FolderCheckInterval < TimeSpan.FromSeconds(5) || FolderCheckInterval > TimeSpan.FromMinutes(29))
+        {
+            yield return new ValidationResult("FolderCheckInterval must be from 5 seconds to 29 minutes.", [nameof(FolderCheckInterval)]);
         }
 
         if (Timeout <= TimeSpan.Zero)

@@ -63,7 +63,8 @@ public sealed record SavedSearchInput(string? Id, string? Name, string? Query);
 /// <param name="GroupConversations">The list shows one row per conversation (VIN-215).</param>
 /// <param name="UndoSendSeconds">How long a message waits after «Send» so that it can be taken back (0, 5, 10, 20 or 30); 0 sends at once.</param>
 /// <param name="ReplyTemplates">The ready answers, in the order they are listed.</param>
-public sealed record SettingsDto(string Density, string? Language, IReadOnlyDictionary<string, string> LabelColors, IReadOnlyList<string> TrustedImageSenders, IReadOnlyList<SignatureDto> Signatures, IReadOnlyList<IdentityDto> Identities, IReadOnlyList<SavedSearchDto> SavedSearches, bool GroupConversations, int UndoSendSeconds, IReadOnlyList<ReplyTemplateDto> ReplyTemplates);
+/// <param name="NotificationFolders">The folders whose new mail is announced, by their paths; the inbox only until the user chooses.</param>
+public sealed record SettingsDto(string Density, string? Language, IReadOnlyDictionary<string, string> LabelColors, IReadOnlyList<string> TrustedImageSenders, IReadOnlyList<SignatureDto> Signatures, IReadOnlyList<IdentityDto> Identities, IReadOnlyList<SavedSearchDto> SavedSearches, bool GroupConversations, int UndoSendSeconds, IReadOnlyList<ReplyTemplateDto> ReplyTemplates, IReadOnlyList<string> NotificationFolders);
 
 /// <summary>A change of settings: only the members that are present are changed.</summary>
 /// <param name="Density"><c>comfortable</c> or <c>compact</c>.</param>
@@ -77,6 +78,7 @@ public sealed record SettingsDto(string Density, string? Language, IReadOnlyDict
 /// <param name="GroupConversations">Turns the list by conversations on or off.</param>
 /// <param name="UndoSendSeconds">The time to take a sent message back: 0, 5, 10, 20 or 30, else 400.</param>
 /// <param name="ReplyTemplates">Replaces all ready answers (the whole list; the ones to keep with their ids).</param>
+/// <param name="NotificationFolders">Replaces the folders whose new mail is announced (at most 10 paths; an empty list announces nothing), else 400.</param>
 public sealed record SettingsPatch(
     string? Density,
     string? Language,
@@ -88,7 +90,8 @@ public sealed record SettingsPatch(
     List<SavedSearchInput>? SavedSearches = null,
     bool? GroupConversations = null,
     int? UndoSendSeconds = null,
-    List<ReplyTemplateInput>? ReplyTemplates = null);
+    List<ReplyTemplateInput>? ReplyTemplates = null,
+    List<string>? NotificationFolders = null);
 
 public static class SettingsEndpoints
 {
@@ -137,6 +140,11 @@ public static class SettingsEndpoints
         if (patch.UndoSendSeconds is { } undo && !UserSettings.UndoSendChoices.Contains(undo))
         {
             return Bad("undoSendSeconds must be 0, 5, 10, 20 or 30.");
+        }
+
+        if (patch.NotificationFolders is { } folders && (folders.Count > UserSettings.MaxNotificationFolders || folders.Any(string.IsNullOrEmpty)))
+        {
+            return Bad("notificationFolders takes at most 10 folder paths.");
         }
 
         if (string.IsNullOrWhiteSpace(patch.TrustImagesFrom ?? "x") || string.IsNullOrWhiteSpace(patch.UntrustImagesFrom ?? "x"))
@@ -216,6 +224,11 @@ public static class SettingsEndpoints
                         changed = changed with { Identities = identities };
                     }
 
+                    if (patch.NotificationFolders is not null)
+                    {
+                        changed = changed with { NotificationFolders = [.. patch.NotificationFolders.Distinct(StringComparer.Ordinal)] };
+                    }
+
                     if (searches is not null)
                     {
                         changed = WithSavedSearches(changed, searches);
@@ -242,6 +255,7 @@ public static class SettingsEndpoints
             if (patch.Signatures is not null) { fields.Add("signatures"); }
             if (patch.Identities is not null) { fields.Add("identities"); }
             if (patch.SavedSearches is not null) { fields.Add("savedSearches"); }
+            if (patch.NotificationFolders is not null) { fields.Add("notificationFolders"); }
 
             audit.Record(new Vinette.Api.Audit.AuditEvent("settings.change", "succeeded", user.Identity!.Name, http.Connection.RemoteIpAddress?.ToString(), new Dictionary<string, string> { ["fields"] = string.Join(',', fields) }));
             return Results.Ok(ToDto(saved));
@@ -323,7 +337,8 @@ public static class SettingsEndpoints
         [.. settings.SavedSearches.Select(s => new SavedSearchDto(s.Id, s.Name, s.Query))],
         settings.GroupConversations,
         settings.UndoSendSeconds,
-        [.. settings.ReplyTemplates.Select(r => new ReplyTemplateDto(r.Id, r.Name, r.Text))]);
+        [.. settings.ReplyTemplates.Select(r => new ReplyTemplateDto(r.Id, r.Name, r.Text))],
+        settings.AnnouncedFolders());
 
     private static IResult Bad(string title) =>
         Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: title, extensions: new Dictionary<string, object?> { ["code"] = ErrorCodes.BadRequest });
