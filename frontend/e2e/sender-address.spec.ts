@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './test';
 import { accounts, signIn, signOutViaApi } from './helpers';
 import { deleteBySubject, listFolder, setUndoSend } from './compose-helpers';
 

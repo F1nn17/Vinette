@@ -400,6 +400,7 @@ function RecoveryCodesDialog({ codes, onClose }: { codes: string[]; onClose: () 
 /**
  * The "Second step of sign-in" card of the settings (VIN-213): the authenticator app, passkeys and recovery codes. Every change asks for the password again.
  */
+// eslint-disable-next-line complexity -- 33 when the limit of 25 was introduced (VIN-316).
 export function TwoFactorCard() {
   const { t, i18n } = useTranslation();
   const status = useTwoFactor();

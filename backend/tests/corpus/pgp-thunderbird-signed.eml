@@ -1,0 +1,31 @@
+From: oleg@example.net
+To: bob@example.com
+Subject: =?utf-8?B?0J/QvtC00L/QuNGB0LDQvdC+IE9wZW5QR1A=?=
+Date: Mon, 14 Dec 2026 10:15:00 +0100
+User-Agent: Mozilla Thunderbird
+MIME-Version: 1.0
+Content-Type: multipart/signed; micalg=pgp-sha256;
+ protocol="application/pgp-signature"; boundary="------------pgps"
+
+--------------pgps
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: base64
+
+0J/QvtC00L/QuNGB0LDQvdC+IFBHUC4=
+--------------pgps
+Content-Type: application/pgp-signature; name="OpenPGP_signature.asc"
+Content-Disposition: attachment; filename="OpenPGP_signature.asc"
+
+-----BEGIN PGP SIGNATURE-----
+Version: BouncyCastle.NET Cryptography (net6.0) v2.7.0+4007498b13
+
+iQEcBAABCAAGBQJrKm+FAAoJEM1tD4hMgBp4ry4H/2mkuzVqqkJAgJPmDm6oyErx
+uCFSvJ/p8CyuuuVX7ipALiO8cOM+f/D90QAa6suG6KJsEsM75+1A98w2ohvy5pi9
+ODbQqqPUGcSI11ySGmi55M7iZp4pjQKgmwsFs6bJO0FpjCRMK5ikg2ccZq/DEmgG
+CvUK/ps2VU7f1VyGHvra/XqGEQF3W1IWajJ07exsje8vnU6ZB5TjkEbzgzQED0LN
+FYjyc/gUbODrk/EA59mlbuWIXitwq8XZZ3hs5woDVxJKmQLcHdbadYZ2kj1P5yZ6
+381YkgDYrIgFAcFjn6h9PmHafbpJH/hx7hkCuYZgF/rhUr6bVliq4ThcGrDV5T4=
+=YnUI
+-----END PGP SIGNATURE-----
+
+--------------pgps--

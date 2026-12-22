@@ -48,3 +48,14 @@ test('fails below the floor, passes within the tolerance and above', () => {
 test('renders a table', () => {
   assert.match(toMarkdown('T', [{ name: 'a', value: 1, floor: undefined, status: 'new' }]), /\| a \| 1% \| — \| new \|/);
 });
+
+test('a file named differently by two reports is counted once', () => {
+  const report = (source, filename, hits) =>
+    `<coverage><sources>${source.map((s) => `<source>${s}</source>`).join('')}</sources><packages><package name="Vinette.Core"><classes><class name="X" filename="${filename}"><lines><line number="1" hits="${hits}" /></lines></class></classes></package></packages></coverage>`;
+  const merged = mergeCoverage([
+    parseCobertura(report(['/_/src/', '/repo/backend/'], 'src/Vinette.Core/Mail/Mbox.cs', 0)),
+    parseCobertura(report(['/repo/backend/src/Vinette.Core/'], 'Mail/Mbox.cs', 1)),
+  ]);
+  assert.deepEqual([...merged.keys()], ['Vinette.Core|Mail/Mbox.cs']);
+  assert.deepEqual(projectCoverage(merged), { 'Vinette.Core': 100 });
+});

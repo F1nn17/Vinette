@@ -1,0 +1,36 @@
+From: =?windows-1251?B?zODw6P8gz+Xy8O7i4A==?= <maria@example.org>
+To: bob@example.com
+Subject: =?windows-1251?B?zvL3uPIg5+Ag5OXq4OHw/A==?=
+Date: Mon, 14 Dec 2026 10:15:00 +0100
+Message-ID: <outlook-1@example.org>
+X-Mailer: Microsoft Outlook 16.0
+MIME-Version: 1.0
+Content-Type: multipart/related; boundary="----=_NextPart_000_0001"
+
+------=_NextPart_000_0001
+Content-Type: multipart/alternative; boundary="----=_NextPart_001_0002"
+
+------=_NextPart_001_0002
+Content-Type: text/plain; charset="windows-1251"
+Content-Transfer-Encoding: quoted-printable
+
+=C4=EE=E1=F0=FB=E9 =E4=E5=ED=FC!
+=CE=F2=F7=B8=F2 =E2=EE =E2=EB=EE=E6=E5=ED=E8=E8.
+------=_NextPart_001_0002
+Content-Type: text/html; charset="windows-1251"
+Content-Transfer-Encoding: quoted-printable
+
+<html><head><style>p.MsoNormal{margin:0}</style></head><body lang=3DRU><=
+!--[if gte mso 9]><xml><o:p></o:p></xml><![endif]--><div class=3DWordSec=
+tion1><p class=3DMsoNormal>=C4=EE=E1=F0=FB=E9 =E4=E5=ED=FC!<o:p></o:p></=
+p><p class=3DMsoNormal><img width=3D1 height=3D1 src=3D"cid:image001.png=
+@01DB1234"></p></div></body></html>
+------=_NextPart_001_0002--
+
+------=_NextPart_000_0001
+Content-Type: image/png; name="image001.png"
+Content-Transfer-Encoding: base64
+Content-ID: <image001.png@01DB1234>
+
+iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==
+------=_NextPart_000_0001--

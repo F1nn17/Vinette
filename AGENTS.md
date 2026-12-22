@@ -63,6 +63,7 @@ GNU Make, .NET SDK (версия в [backend/global.json](backend/global.json)),
 | `make check-bundle` | собранный фронтенд укладывается в бюджет размера (после `make build`; бюджеты и измерения — [docs/performance.md](docs/performance.md)); входит в `make check` |
 | `make third-party-licenses` | переписать `THIRD-PARTY-LICENSES.md` (что входит в поставку и под какими лицензиями); `make check-licenses` падает, если файл устарел: после смены зависимостей запусти и закоммить |
 | `make check-licenses` | лицензии всех зависимостей NuGet и npm совместимы с Apache-2.0 (политика — `scripts/license-policy.mjs`; нужен `make setup`) |
+| `make check-file-size` | называет исходные файлы длиннее 800 строк (предупреждение в PR, не ошибка); входит в `make lint` |
 | `make check-pins` | действия CI закреплены SHA коммита, внешние `FROM` — дигестом, образы dev-compose — точной версией (`scripts/check-pins.mjs`); входит в `make lint` |
 | `make check-observability` | правила оповещений и панель в `deploy/observability` совпадают с копиями в чарте, каждая метрика `vinette_*` описана в [docs/observability.md](docs/observability.md); входит в `make lint` |
 | `make check-openapi` | пересобирает OpenAPI и типы TypeScript и падает, если они отличаются от закоммиченных (после правки API запусти `make api-types` и закоммить); в CI — шаг после `make check` |

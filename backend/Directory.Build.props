@@ -12,6 +12,11 @@
     <InvariantGlobalization>false</InvariantGlobalization>
   </PropertyGroup>
 
+  <!-- The complexity limit of the product code (CA1502, VIN-316): the limit and why it is this number are in src/CodeMetricsConfig.txt. -->
+  <ItemGroup Condition="$(MSBuildProjectDirectory.Contains('src'))">
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)src/CodeMetricsConfig.txt" />
+  </ItemGroup>
+
   <!-- Single source of truth for the product version. -->
   <PropertyGroup>
     <VersionPrefix>0.2.0</VersionPrefix>

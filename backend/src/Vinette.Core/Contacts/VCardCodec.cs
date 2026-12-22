@@ -74,6 +74,7 @@ public static class VCardCodec
     private sealed record Line(string Name, string Parameters, string Value, string Unfolded);
 
     /// <summary>Reads a card; null if it is not a vCard or has nothing to show (no name and no address).</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1502", Justification = "Complexity 27 when the limit of 25 was introduced (VIN-316).")]
     public static Contact? Parse(string id, string? etag, string card)
     {
         if (card.Length is 0 or > MaxCardLength)

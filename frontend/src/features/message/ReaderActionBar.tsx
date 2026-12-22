@@ -66,6 +66,7 @@ export interface ReaderActionBarProps {
  * "Reply" and "Forward" open the editor on the message (VIN-102), "Reply to all" is in "More". On a phone the bar has no
  * action buttons: "More" carries them.
  */
+// eslint-disable-next-line complexity -- 41 when the limit of 25 was introduced (VIN-316).
 export function ReaderActionBar({
   flagged,
   onToggleFlag,

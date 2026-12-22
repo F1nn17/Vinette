@@ -58,6 +58,7 @@ public static class MessageBatchEndpoints
     }
 
     /// <summary>Archives, marks as spam, trashes, moves or marks several messages of one folder at once.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1502", Justification = "Complexity 26 when the limit of 25 was introduced (VIN-316).")]
     private static async Task<IResult> BatchAsync(MessageBatchRequest? request, HttpContext http, IMailGateway gateway, SessionService sessions, CancellationToken cancellationToken)
     {
         if ((request?.Ids?.Count ?? 0) > MessageBatch.MaxMessages)

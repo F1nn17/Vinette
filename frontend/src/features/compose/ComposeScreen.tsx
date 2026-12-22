@@ -63,6 +63,7 @@ export interface ComposeScreenProps {
  * "Delete draft". Sending first stops the autosave and lets a save that is running finish, so that the draft is not written again after the
  * message is out; if the send fails the autosave goes on and the message stays on the screen with the reason in words.
  */
+// eslint-disable-next-line complexity -- 30 when the limit of 25 was introduced (VIN-316).
 export function ComposeScreen({ address, start }: ComposeScreenProps) {
   const { t, i18n } = useTranslation();
   useDocumentTitle(t('compose.title'));
@@ -153,6 +154,7 @@ export function ComposeScreen({ address, start }: ComposeScreenProps) {
     await deliver(sendAt);
   };
 
+  // eslint-disable-next-line complexity -- 26 when the limit of 25 was introduced (VIN-316).
   const deliver = async (sendAt?: Date) => {
     try {
       const draftId = await draft.settle();

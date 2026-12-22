@@ -35,6 +35,7 @@ export interface ContactFormProps {
  * A contact being made or changed (DESIGN.md, «Контакты»): name, company, addresses and numbers with their kind, groups (separated by commas) and a
  * note. The card is saved as a whole; the version it was opened at goes with it, so a change made meanwhile is reported, not overwritten.
  */
+// eslint-disable-next-line complexity -- 26 when the limit of 25 was introduced (VIN-316).
 export function ContactForm({ contact, onSaved, onDeleted, onClose }: ContactFormProps) {
   const { t } = useTranslation();
   const save = useSaveContact();

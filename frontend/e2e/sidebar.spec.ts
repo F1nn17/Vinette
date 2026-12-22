@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 import { accounts, signIn } from './helpers';
 
 // The folder panel folds to a rail of icons and unfolds again (VIN-249); the choice lasts across a reload. No scrollbars are drawn anywhere.

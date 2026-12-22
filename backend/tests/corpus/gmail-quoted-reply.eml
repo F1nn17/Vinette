@@ -1,0 +1,26 @@
+MIME-Version: 1.0
+Date: Mon, 14 Dec 2026 10:15:00 +0100
+Message-ID: <CAF=abc123@mail.example.com>
+Subject: =?utf-8?B?UmU6INCU0L7Qs9C+0LLQvtGA?=
+From: =?utf-8?B?0J/RkdGC0YAg0JrRg9C30L3QtdGG0L7Qsg==?= <petr@example.com>
+To: bob@example.com
+Content-Type: multipart/alternative; boundary="000000000000a1b2c3"
+
+--000000000000a1b2c3
+Content-Type: text/plain; charset="UTF-8"
+Content-Transfer-Encoding: base64
+
+0J/QvtC00L/QuNGB0LDQuywg0YHQv9Cw0YHQuNCx0L4uCgrQv9C9LCAxNCDQtNC10LouIDIwMjYg
+0LMuINCyIDA5OjAwLCBCb2IgPGJvYkBleGFtcGxlLmNvbT46Cj4g0J/QvtGB0LzQvtGC0YDQuCDQ
+tNC+0LPQvtCy0L7RgC4=
+--000000000000a1b2c3
+Content-Type: text/html; charset="UTF-8"
+Content-Transfer-Encoding: base64
+
+PGRpdiBkaXI9Imx0ciI+0J/QvtC00L/QuNGB0LDQuywg0YHQv9Cw0YHQuNCx0L4uPC9kaXY+PGJy
+PjxkaXYgY2xhc3M9ImdtYWlsX3F1b3RlIj48ZGl2IGRpcj0ibHRyIiBjbGFzcz0iZ21haWxfYXR0
+ciI+0L/QvSwgMTQg0LTQtdC6LiAyMDI2INCzLjo8YnI+PC9kaXY+PGJsb2NrcXVvdGUgY2xhc3M9
+ImdtYWlsX3F1b3RlIiBzdHlsZT0ibWFyZ2luOjAgMCAwIC44ZXg7Ym9yZGVyLWxlZnQ6MXB4IHNv
+bGlkICNjY2M7cGFkZGluZy1sZWZ0OjFleCI+0J/QvtGB0LzQvtGC0YDQuCDQtNC+0LPQvtCy0L7R
+gC48L2Jsb2NrcXVvdGU+PC9kaXY+
+--000000000000a1b2c3--

@@ -1,0 +1,25 @@
+From: anna@example.org
+To: bob@example.com
+Subject: =?utf-8?B?0J7RgtC80LXQvdC10L3Qvjog0J7QsdC10LQ=?=
+Date: Mon, 14 Dec 2026 10:15:00 +0100
+X-Mailer: Apple Mail (2.3731)
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="inv"
+
+--inv
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+Отменено: Обед
+--inv
+Content-Type: text/calendar; charset=utf-8; method=CANCEL
+Content-Transfer-Encoding: base64
+
+QkVHSU46VkNBTEVOREFSDQpQUk9ESUQ6LS8vQXBwbGUgSW5jLi8vbWFjT1MgMTUuMC8vRU4NClZF
+UlNJT046Mi4wDQpNRVRIT0Q6Q0FOQ0VMDQpCRUdJTjpWRVZFTlQNClVJRDo2RjFDMkI5RS0wMDAw
+LTQwMDAtODAwMC0wMDAwMDAwMDAwMDENClNFUVVFTkNFOjINClNUQVRVUzpDQU5DRUxMRUQNClNV
+TU1BUlk60J7QsdC10LQNCkRUU1RBUlQ7VFpJRD1FdXJvcGUvQmVybGluOjIwMjYxMjE3VDEzMDAw
+MA0KRFVSQVRJT046UFQxSA0KT1JHQU5JWkVSO0NOPUFubmEgQmVyZzptYWlsdG86YW5uYUBleGFt
+cGxlLm9yZw0KQVRURU5ERUU7UEFSVFNUQVQ9TkVFRFMtQUNUSU9OOm1haWx0bzpib2JAZXhhbXBs
+ZS5jb20NCkVORDpWRVZFTlQNCkVORDpWQ0FMRU5EQVI=
+--inv--

@@ -1,0 +1,21 @@
+From: maria@example.org
+Date: Mon, 14 Dec 2026 10:15:00 +0100
+Subject: =?utf-8?b?0JfQsNGI0LjRhNGA0L7QstCw0L3QvdC+0LUg0L/QuNGB0YzQvNC+?=
+Message-Id: <2bd558d08bcb4010927e686c5a4ff188@example.org>
+To: bob@example.com
+X-Mailer: Mozilla Thunderbird
+MIME-Version: 1.0
+Content-Type: application/pkcs7-mime; smime-type=enveloped-data;
+	name=smime.p7m
+Content-Disposition: attachment; filename=smime.p7m
+Content-Transfer-Encoding: base64
+
+MIAGCSqGSIb3DQEHA6CAMIACAQAxggFKMIIBRgIBADAuMCExHzAdBgNVBAMTFlZpbmV0dGUgY29y
+cHVzIHRlc3QgQ0ECCQD1uwavCL65IzANBgkqhkiG9w0BAQEFAASCAQB9FwCU644E0P1zQyEqxd/Q
+GxX9FhUeduTqp/Wv5GyTMp1WuczLTXz8VHGKJo1wbbh3xLQYK8re2nzsLe4UO3KDSEDszTmDKNck
++AaanbMLBTK4A8ecgsV/DFk4ZpoStldUk52JISBuRhfyUEVaAEmcavRCKdmAGwr/nn7dTy11KFPk
+lERdz0N+sS3j6L8XE5dBWkGNA9UhuP/a423FUVVofcT6+X3Z8yLKLuVl7wJyCGotLNSr+JJtfq4h
+AMxxsAjY+MqUkCzsdANrW49SlzuwN4wUE/DepQizh10BbMcVyz6bsC1i/7TO5Kfd3UmFgmt3/m6C
+KB0X5bolyD1ED2fCMIAGCSqGSIb3DQEHATAUBggqhkiG9w0DBwQIx8tXz0/B1RSAQHM11b8qGrXu
+jpDD/ahdEEZlyufGbiQi5R4ZW/msG76i8o1EP2IkifDGJ8dDiY0vVBBdBpD1BZVHFE4KNDapha8A
+AAAAAAAAAA==

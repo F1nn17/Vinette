@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 
 // The catalogue page (/dev/ui, dev builds only) shows a hostile mail in the real frame. A script, an event handler and a
 // javascript: link in it must do nothing in a real browser; unit tests can only check the attributes.
