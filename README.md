@@ -22,7 +22,7 @@ Vinette — self-hosted веб-клиент почты (в одном ряду �
 - **Настройки:** язык (русский, английский (американский), немецкий, французский, испанский, армянский; [как добавить язык](docs/translating.md)), плотность списка, цвета меток, уведомления о новой почте; **доступность** по WCAG 2.2 AA.
 - **Поставка:** образ Docker (без root, файловая система только для чтения, подпись и SBOM), Helm-чарт, архив с systemd-юнитом.
 
-Что ещё не умеет и какие есть ограничения (один экземпляр, а не высокая доступность): [ROADMAP.md](ROADMAP.md), [docs/architecture.md](docs/architecture.md), [ADR-0007](docs/adr/0007-multiple-instances.md). Версия 0.1.x: для небольших установок в одном экземпляре за TLS-прокси; сначала прочтите [руководство администратора](docs/admin-guide.md).
+Что ещё не умеет и какие есть ограничения: [ROADMAP.md](ROADMAP.md), [docs/architecture.md](docs/architecture.md). Один экземпляр за TLS-прокси работает из коробки; несколько экземпляров (высокая доступность) — только с Redis и профилем `ha.enabled` Helm-чарта ([docs/helm.md](docs/helm.md), [ADR-0007](docs/adr/0007-multiple-instances.md), [ADR-0032](docs/adr/0032-redis-cas-for-critical-state.md)). Что с чем проверено, а что нет — [docs/support-matrix.md](docs/support-matrix.md). Сначала прочтите [руководство администратора](docs/admin-guide.md).
 
 ## Быстрый старт разработчика
 
@@ -87,11 +87,12 @@ docker compose -f deploy/docker/compose.yaml up -d
 - [docs/threat-model.md](docs/threat-model.md) — модель угроз (STRIDE)
 - [docs/gdpr.md](docs/gdpr.md) — какие данные хранятся, сроки, как удалить
 - [docs/support-policy.md](docs/support-policy.md) — версии, сроки исправлений, обновление
+- [docs/support-matrix.md](docs/support-matrix.md) — что с чем работает и что из этого проверяется
 - [docs/pilot-checklist.md](docs/pilot-checklist.md) — что настроить и проверить перед пилотом
 - [docs/runbook.md](docs/runbook.md) — что делать, когда что-то не так
 - [docs/architecture.md](docs/architecture.md) — архитектура
 - [docs/adr/](docs/adr/) — архитектурные решения (стек, лицензия)
-- [docs/design/](docs/design/README.md) — дизайн-спецификация (появится позже)
+- [docs/design/](docs/design/README.md) — дизайн-спецификация ([DESIGN.md](docs/design/DESIGN.md))
 - [ROADMAP.md](ROADMAP.md), [CHANGELOG.md](CHANGELOG.md)
 - [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), [AGENTS.md](AGENTS.md)
 

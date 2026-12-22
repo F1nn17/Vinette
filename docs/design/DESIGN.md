@@ -22,11 +22,11 @@
 
 - Название: **Vinette** (винная линейка проектов). Wordmark: «Vinette», Golos Text 700, letter-spacing −0.02em.
 - Значок: скруглённый квадрат цвета акцента; внутри белый контур конверта, клапан которого образует букву V; в точке схождения — белая круглая печать (сургуч и виноградина одновременно).
-- Файлы: [vinette.svg](../../frontend/public/icons/vinette.svg) (64×64), [favicon.svg](../../frontend/public/favicon.svg) (16×16, упрощённый, без контура конверта), PNG 32/180/192/512 в `frontend/public/icons/`, [manifest.webmanifest](../../frontend/public/manifest.webmanifest).
+- Файлы: [vinette.svg](../../frontend/public/icons/vinette.svg) (64×64), [favicon.svg](../../frontend/public/favicon.svg) (16×16, упрощённый, без контура конверта), PNG 32/180/192/512 в `frontend/public/icons/`, манифест `/manifest.webmanifest` собирает бэкенд из брендинга ([ManifestEndpoint.cs](../../backend/src/Vinette.Api/Endpoints/ManifestEndpoint.cs)).
 - При размере 32 px и меньше линии значка толще (stroke 4.6 в сетке 64). Компонент `Logo` делает это сам.
 - Варианты логотипа: на светлом (`#F3F4F6`), на тёмном (`#15171C`, текст белый), на акценте (значок инвертирован: белый квадрат, линии и печать цвета акцента; текст белый).
 - **White-label.** Если задан `Branding.Name`, оно заменяет «Vinette» везде. Логотип — из `Branding.LogoPath`; если название своё, а логотипа нет — плитка с первой буквой названия на акцентном фоне. Акцент — `Branding.Accent`; клиент переопределяет `--accent`, `--accent-hover` (темнее на 25%) и `--accent-soft` (акцент с прозрачностью 9%).
-- Ограничение: `manifest.webmanifest` статичен и содержит название «Vinette». Подстановка своего названия в манифест — отдельная задача.
+- Манифест собирает бэкенд из брендинга экземпляра: название, цвет акцента и логотип.
 
 ## 2. Цветовые токены
 

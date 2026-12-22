@@ -282,6 +282,16 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -413,6 +423,16 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -456,6 +476,16 @@
           },
           "503": {
             "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -526,11 +556,9 @@
             "name": "limit",
             "in": "query",
             "schema": {
-              "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": [
-                "integer",
-                "string"
-              ],
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
               "format": "int32"
             }
           },
@@ -545,6 +573,10 @@
             "name": "order",
             "in": "query",
             "schema": {
+              "enum": [
+                "newest",
+                "oldest"
+              ],
               "type": "string"
             }
           },
@@ -559,6 +591,11 @@
             "name": "filter",
             "in": "query",
             "schema": {
+              "enum": [
+                "all",
+                "unread",
+                "flagged"
+              ],
               "type": "string"
             }
           },
@@ -573,6 +610,12 @@
             "name": "in",
             "in": "query",
             "schema": {
+              "enum": [
+                "all",
+                "from",
+                "subject",
+                "body"
+              ],
               "type": "string"
             }
           }
@@ -646,7 +689,130 @@
         "tags": [
           "Mail"
         ],
+        "description": "At least one condition is needed (q, from, since, before, minSize, maxSize, attachment, unread or flagged); without one the answer is 400.",
         "operationId": "SearchMessages",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Words separated by spaces; every one has to be found.",
+            "schema": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "name": "in",
+            "in": "query",
+            "description": "Where q is looked for (default all).",
+            "schema": {
+              "enum": [
+                "all",
+                "from",
+                "subject",
+                "body"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "folder",
+            "in": "query",
+            "description": "Folders to look in; repeat the parameter. Absent: all folders.",
+            "schema": {
+              "maxItems": 40,
+              "type": "array",
+              "items": {
+                "maxLength": 500,
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Part of the sender's name or address.",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "description": "From this day on (yyyy-MM-dd).",
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Before this day (yyyy-MM-dd).",
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "minSize",
+            "in": "query",
+            "description": "Smallest size in bytes.",
+            "schema": {
+              "minimum": 0,
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "maxSize",
+            "in": "query",
+            "description": "Largest size in bytes; not below minSize.",
+            "schema": {
+              "minimum": 0,
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "attachment",
+            "in": "query",
+            "description": "true: only messages with attachments.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "unread",
+            "in": "query",
+            "description": "true: only unread messages.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "flagged",
+            "in": "query",
+            "description": "true: only flagged messages.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "How many messages to return.",
+            "schema": {
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -703,6 +869,8 @@
             "in": "path",
             "required": true,
             "schema": {
+              "maxLength": 1100,
+              "pattern": "^[A-Za-z0-9_-]+\\.[1-9][0-9]{0,9}\\.[1-9][0-9]{0,9}$",
               "type": "string"
             }
           }
@@ -750,6 +918,16 @@
           },
           "503": {
             "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -849,6 +1027,8 @@
             "in": "path",
             "required": true,
             "schema": {
+              "maxLength": 1100,
+              "pattern": "^[A-Za-z0-9_-]+\\.[1-9][0-9]{0,9}\\.[1-9][0-9]{0,9}$",
               "type": "string"
             }
           }
@@ -985,6 +1165,8 @@
             "in": "path",
             "required": true,
             "schema": {
+              "maxLength": 1100,
+              "pattern": "^[A-Za-z0-9_-]+\\.[1-9][0-9]{0,9}\\.[1-9][0-9]{0,9}$",
               "type": "string"
             }
           },
@@ -1089,6 +1271,8 @@
             "in": "path",
             "required": true,
             "schema": {
+              "maxLength": 1100,
+              "pattern": "^[A-Za-z0-9_-]+\\.[1-9][0-9]{0,9}\\.[1-9][0-9]{0,9}$",
               "type": "string"
             }
           }
@@ -1136,6 +1320,16 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -1152,6 +1346,8 @@
             "in": "path",
             "required": true,
             "schema": {
+              "maxLength": 1100,
+              "pattern": "^[A-Za-z0-9_-]+\\.[1-9][0-9]{0,9}\\.[1-9][0-9]{0,9}$",
               "type": "string"
             }
           }
@@ -1248,6 +1444,8 @@
             "in": "path",
             "required": true,
             "schema": {
+              "maxLength": 1100,
+              "pattern": "^[A-Za-z0-9_-]+\\.[1-9][0-9]{0,9}\\.[1-9][0-9]{0,9}$",
               "type": "string"
             }
           },
@@ -1256,6 +1454,8 @@
             "in": "path",
             "required": true,
             "schema": {
+              "maxLength": 100,
+              "pattern": "^[0-9]{1,4}(\\.[0-9]{1,4}){0,31}$",
               "type": "string"
             }
           }
@@ -1339,6 +1539,8 @@
             "in": "path",
             "required": true,
             "schema": {
+              "maxLength": 1100,
+              "pattern": "^[A-Za-z0-9_-]+\\.[1-9][0-9]{0,9}\\.[1-9][0-9]{0,9}$",
               "type": "string"
             }
           }
@@ -1419,6 +1621,8 @@
             "in": "path",
             "required": true,
             "schema": {
+              "maxLength": 1100,
+              "pattern": "^[A-Za-z0-9_-]+\\.[1-9][0-9]{0,9}\\.[1-9][0-9]{0,9}$",
               "type": "string"
             }
           }
@@ -1499,6 +1703,8 @@
             "in": "path",
             "required": true,
             "schema": {
+              "maxLength": 1100,
+              "pattern": "^[A-Za-z0-9_-]+\\.[1-9][0-9]{0,9}\\.[1-9][0-9]{0,9}$",
               "type": "string"
             }
           }
@@ -1579,6 +1785,8 @@
             "in": "path",
             "required": true,
             "schema": {
+              "maxLength": 1100,
+              "pattern": "^[A-Za-z0-9_-]+\\.[1-9][0-9]{0,9}\\.[1-9][0-9]{0,9}$",
               "type": "string"
             }
           }
@@ -1659,6 +1867,8 @@
             "in": "path",
             "required": true,
             "schema": {
+              "maxLength": 1100,
+              "pattern": "^[A-Za-z0-9_-]+\\.[1-9][0-9]{0,9}\\.[1-9][0-9]{0,9}$",
               "type": "string"
             }
           }
@@ -2000,6 +2210,16 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -2023,11 +2243,9 @@
             "name": "limit",
             "in": "query",
             "schema": {
-              "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": [
-                "integer",
-                "string"
-              ],
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
               "format": "int32"
             }
           },
@@ -2095,6 +2313,8 @@
             "in": "path",
             "required": true,
             "schema": {
+              "maxLength": 1100,
+              "pattern": "^[A-Za-z0-9_-]+\\.[1-9][0-9]{0,9}\\.[1-9][0-9]{0,9}$",
               "type": "string"
             }
           }
@@ -2499,6 +2719,16 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -2595,6 +2825,8 @@
             "in": "path",
             "required": true,
             "schema": {
+              "maxLength": 1100,
+              "pattern": "^[A-Za-z0-9_-]+\\.[1-9][0-9]{0,9}\\.[1-9][0-9]{0,9}$",
               "type": "string"
             }
           }
@@ -2659,6 +2891,16 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       },
@@ -2673,6 +2915,8 @@
             "in": "path",
             "required": true,
             "schema": {
+              "maxLength": 1100,
+              "pattern": "^[A-Za-z0-9_-]+\\.[1-9][0-9]{0,9}\\.[1-9][0-9]{0,9}$",
               "type": "string"
             }
           }
@@ -2713,6 +2957,16 @@
           },
           "503": {
             "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2826,6 +3080,8 @@
             "in": "path",
             "required": true,
             "schema": {
+              "maxLength": 1100,
+              "pattern": "^[A-Za-z0-9_-]+\\.[1-9][0-9]{0,9}\\.[1-9][0-9]{0,9}$",
               "type": "string"
             }
           }
@@ -2925,6 +3181,8 @@
             "in": "path",
             "required": true,
             "schema": {
+              "maxLength": 1100,
+              "pattern": "^[A-Za-z0-9_-]+\\.[1-9][0-9]{0,9}\\.[1-9][0-9]{0,9}$",
               "type": "string"
             }
           }
@@ -3025,6 +3283,8 @@
             "in": "path",
             "required": true,
             "schema": {
+              "maxLength": 1100,
+              "pattern": "^[A-Za-z0-9_-]+\\.[1-9][0-9]{0,9}\\.[1-9][0-9]{0,9}$",
               "type": "string"
             }
           }
@@ -3079,6 +3339,16 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -3095,6 +3365,8 @@
             "in": "path",
             "required": true,
             "schema": {
+              "maxLength": 1100,
+              "pattern": "^[A-Za-z0-9_-]+\\.[1-9][0-9]{0,9}\\.[1-9][0-9]{0,9}$",
               "type": "string"
             }
           }
@@ -3135,6 +3407,16 @@
           },
           "503": {
             "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3158,6 +3440,8 @@
             "in": "path",
             "required": true,
             "schema": {
+              "maxLength": 1100,
+              "pattern": "^[A-Za-z0-9_-]+\\.[1-9][0-9]{0,9}\\.[1-9][0-9]{0,9}$",
               "type": "string"
             }
           }
@@ -3198,6 +3482,16 @@
           },
           "503": {
             "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3228,6 +3522,10 @@
             "name": "format",
             "in": "query",
             "schema": {
+              "enum": [
+                "mbox",
+                "zip"
+              ],
               "type": "string"
             }
           }
@@ -3536,6 +3834,16 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -3552,6 +3860,8 @@
             "in": "path",
             "required": true,
             "schema": {
+              "maxLength": 1100,
+              "pattern": "^[A-Za-z0-9_-]+\\.[1-9][0-9]{0,9}\\.[1-9][0-9]{0,9}$",
               "type": "string"
             }
           },
@@ -3624,6 +3934,16 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -3646,11 +3966,9 @@
             "name": "limit",
             "in": "query",
             "schema": {
-              "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": [
-                "integer",
-                "string"
-              ],
+              "maximum": 20,
+              "minimum": 1,
+              "type": "integer",
               "format": "int32"
             }
           }
@@ -3774,6 +4092,8 @@
             "in": "path",
             "required": true,
             "schema": {
+              "maxLength": 1100,
+              "pattern": "^[A-Za-z0-9_-]+\\.[1-9][0-9]{0,9}\\.[1-9][0-9]{0,9}$",
               "type": "string"
             }
           }
@@ -3880,6 +4200,8 @@
             "in": "path",
             "required": true,
             "schema": {
+              "maxLength": 1100,
+              "pattern": "^[A-Za-z0-9_-]+\\.[1-9][0-9]{0,9}\\.[1-9][0-9]{0,9}$",
               "type": "string"
             }
           }
@@ -3907,6 +4229,16 @@
           },
           "404": {
             "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4376,6 +4708,16 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -4507,6 +4849,16 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -4598,6 +4950,16 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -4613,6 +4975,7 @@
             "name": "q",
             "in": "query",
             "schema": {
+              "maxLength": 200,
               "type": "string"
             }
           },
@@ -4620,6 +4983,7 @@
             "name": "group",
             "in": "query",
             "schema": {
+              "maxLength": 200,
               "type": "string"
             }
           },
@@ -4627,11 +4991,9 @@
             "name": "limit",
             "in": "query",
             "schema": {
-              "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": [
-                "integer",
-                "string"
-              ],
+              "maximum": 500,
+              "minimum": 1,
+              "type": "integer",
               "format": "int32"
             }
           },
@@ -4639,11 +5001,8 @@
             "name": "offset",
             "in": "query",
             "schema": {
-              "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": [
-                "integer",
-                "string"
-              ],
+              "minimum": 0,
+              "type": "integer",
               "format": "int32"
             }
           }
@@ -4858,6 +5217,16 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -4901,6 +5270,16 @@
           },
           "503": {
             "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5037,6 +5416,16 @@
           },
           "503": {
             "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5576,6 +5965,16 @@
           },
           "404": {
             "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
             "content": {
               "application/problem+json": {
                 "schema": {
