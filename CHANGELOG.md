@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A weekly drill of disaster recovery and of the loss of the Redis master behind Sentinel, with what is lost written down ([docs/disaster-recovery.md](docs/disaster-recovery.md)); the upgrade test covers every published release and the rollback (VIN-321, VIN-323).
 
 ### Security
+- The support policy now says how fast a dependency with a known vulnerability is updated: critical 7 days, high 30 days, medium and low 90 days or with the next release ([docs/support-policy.md](docs/support-policy.md), ASVS 15.1.1).
 - With `Hardening:Enabled` and sign-in through an identity provider, the sign-in there must be recent: Vinette sends `max_age` and refuses a token without `auth_time` or with an older one (`Hardening:MaxAuthenticationAge`, 12 hours by default). Check that your provider returns `auth_time` before upgrading a hardened installation.
 - When the mail server stops taking a password (the mailbox is disabled or its password changed elsewhere), the sessions now end as soon as the watching connection finds it out, without waiting for the person to do anything (`doveadm kick` after disabling a mailbox). New audit event `auth.session_revoked`.
 - The RSA code that opens encrypted S/MIME messages is checked every night against the published test vectors of Project Wycheproof (pinned commit and SHA-256 of every file).
