@@ -5,7 +5,8 @@
 # What it checks, with the numbers it prints:
 #   1. the chart installs with two pods behind one service, with a budget for disruptions, and both are ready (the readiness looks at Redis);
 #   2. a rolling update of the pods and the loss of a pod do not cost one request: a pod in the cluster asks the service five times a second all the time;
-#   3. when Redis is gone the pods leave the balancing (not ready) and are NOT restarted (the liveness does not look at Redis), and they are ready again when it is back.
+#   3. when Redis is gone the pods leave the balancing (not ready) and are NOT restarted (the liveness does not look at Redis), and they are ready again when it is back;
+#   4. when Redis lost its data the pods stay not ready until `admin accept-shared-state-reset` (VIN-313).
 # Variables: NAMESPACE (mail-ha), RELEASE (vinette-ha), IMAGE_REPOSITORY (vinette), IMAGE_TAG (dev), IMAGE_PULL_POLICY (Never: the image is loaded into the cluster),
 # PROBE_SECONDS (150), CURL_IMAGE (the image of `helm test` in values.yaml).
 set -euo pipefail
@@ -112,6 +113,19 @@ k scale deployment/redis --replicas=1
 k rollout status deployment/redis --timeout=120s
 k wait --for=condition=Ready pod --selector "app.kubernetes.io/instance=$RELEASE" --timeout=180s
 echo "ready again"
+
+step "Redis lost its data: the pods are not ready until an administrator accepts the loss (VIN-313)"
+k exec deployment/redis -- redis-cli FLUSHALL
+for _ in $(seq 1 30); do
+  not_ready=$(k get pods --selector "app.kubernetes.io/instance=$RELEASE" --output jsonpath='{range .items[*]}{.status.conditions[?(@.type=="Ready")].status}{" "}{end}' | tr ' ' '\n' | grep -c False || true)
+  [ "$not_ready" = "2" ] && break
+  sleep 5
+done
+[ "$not_ready" = "2" ] || fail "after FLUSHALL the pods did not become not ready ($not_ready of 2)"
+pod=$(k get pods --selector "app.kubernetes.io/instance=$RELEASE" --output name | head -n 1)
+k exec "$pod" -- dotnet Vinette.Api.dll admin accept-shared-state-reset
+k wait --for=condition=Ready pod --selector "app.kubernetes.io/instance=$RELEASE" --timeout=180s
+echo "closed, accepted, ready again"
 
 k delete pod probe --ignore-not-found --wait=false
 echo
