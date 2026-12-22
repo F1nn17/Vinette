@@ -5,10 +5,22 @@ metadata:
   labels:
     {{- include "vinette.labels" . | nindent 4 }}
 spec:
-  replicas: {{ .Values.replicaCount }}
+  {{- if not (and .Values.ha.enabled .Values.ha.autoscaling.enabled) }}
+  replicas: {{ include "vinette.replicas" . }}
+  {{- end }}
+  {{- if .Values.ha.enabled }}
+  # High availability (VIN-287): a new pod must be ready before an old one is stopped, so there is always a pod that answers.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  minReadySeconds: {{ .Values.ha.minReadySeconds }}
+  {{- else }}
   # One pod writes to the data volume: the old one stops before the new one starts.
   strategy:
     type: Recreate
+  {{- end }}
   selector:
     matchLabels:
       {{- include "vinette.selectorLabels" . | nindent 6 }}
@@ -40,7 +52,7 @@ spec:
       {{- end }}
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
-      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
+      terminationGracePeriodSeconds: {{ if .Values.ha.enabled }}{{ .Values.ha.terminationGracePeriodSeconds }}{{ else }}{{ .Values.terminationGracePeriodSeconds }}{{ end }}
       containers:
         - name: vinette
           image: {{ include "vinette.image" . | quote }}
@@ -62,6 +74,13 @@ spec:
             - secretRef:
                 name: {{ include "vinette.fullname" . }}
             {{- end }}
+          {{- if and .Values.ha.enabled (gt (int .Values.ha.preStopSleepSeconds) 0) (semverCompare ">=1.30.0-0" .Capabilities.KubeVersion.Version) }}
+          # The service stops sending requests to a pod that is going away only a moment after the pod is told to stop: wait for that before closing connections.
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: {{ .Values.ha.preStopSleepSeconds }}
+          {{- end }}
           startupProbe:
             httpGet:
               path: /api/v1/health/live
@@ -73,8 +92,9 @@ spec:
             httpGet:
               path: /api/v1/health/ready
               port: http
-            periodSeconds: 10
+            periodSeconds: {{ if .Values.ha.enabled }}5{{ else }}10{{ end }}
             timeoutSeconds: 3
+            failureThreshold: 3
           # Live: the process runs. It does not look at Redis or the volume: a restart would not mend them.
           livenessProbe:
             httpGet:
@@ -119,7 +139,10 @@ spec:
       tolerations:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- with .Values.topologySpreadConstraints }}
+      {{- if .Values.topologySpreadConstraints }}
       topologySpreadConstraints:
-        {{- toYaml . | nindent 8 }}
+        {{- toYaml .Values.topologySpreadConstraints | nindent 8 }}
+      {{- else if .Values.ha.enabled }}
+      topologySpreadConstraints:
+        {{- include "vinette.haSpread" . | nindent 8 }}
       {{- end }}

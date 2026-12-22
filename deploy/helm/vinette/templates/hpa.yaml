@@ -1,0 +1,30 @@
+{{- if and .Values.ha.enabled .Values.ha.autoscaling.enabled }}
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ include "vinette.fullname" . }}
+  labels:
+    {{- include "vinette.labels" . | nindent 4 }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ include "vinette.fullname" . }}
+  minReplicas: {{ .Values.ha.autoscaling.minReplicas }}
+  maxReplicas: {{ .Values.ha.autoscaling.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ .Values.ha.autoscaling.targetCPUUtilizationPercentage }}
+  # Live connections are long: leave a pod only after a quiet quarter of an hour, and never more than one at a time.
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 900
+      policies:
+        - type: Pods
+          value: 1
+          periodSeconds: 300
+{{- end }}

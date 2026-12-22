@@ -1,0 +1,14 @@
+{{- if .Values.ha.enabled }}
+# A node drain may take at most this many pods at once (VIN-287): with the pods spread over nodes the site stays up while nodes are updated.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "vinette.fullname" . }}
+  labels:
+    {{- include "vinette.labels" . | nindent 4 }}
+spec:
+  maxUnavailable: {{ .Values.ha.podDisruptionBudget.maxUnavailable }}
+  selector:
+    matchLabels:
+      {{- include "vinette.selectorLabels" . | nindent 6 }}
+{{- end }}

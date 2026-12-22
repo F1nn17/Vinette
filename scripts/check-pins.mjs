@@ -1,7 +1,8 @@
 // Pins (VIN-281): what the build takes from outside is pinned, so that a changed upstream cannot change what we build or what we run.
 //   - every `uses:` in .github/workflows is a commit SHA of 40 hex digits (a tag can be moved); local `./` actions are fine;
 //   - every external `FROM` in a Dockerfile carries `@sha256:` (a stage of the same file does not);
-//   - the images of the development compose files have an exact version tag, not `latest` or no tag.
+//   - the images of the development compose files have an exact version tag, not `latest` or no tag;
+//   - the images of the Kubernetes manifests for the CI of the Helm chart (deploy/helm/ci) carry `@sha256:`.
 // Dependabot (.github/dependabot.yml) moves the pins forward. The pure functions are tested in check-pins.test.mjs.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -38,6 +39,14 @@ export function looseComposeImages(text) {
   return bad;
 }
 
+export function undigestedManifestImages(text) {
+  const bad = [];
+  for (const [, image] of text.matchAll(/^\s*-?\s*image:\s*(\S+)/gm)) {
+    if (!image.includes('@sha256:')) bad.push(image);
+  }
+  return bad;
+}
+
 function main() {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
   const problems = [];
@@ -53,6 +62,10 @@ function main() {
     if (/^compose.*\.ya?ml$/.test(file) && file !== 'compose.yaml') {
       for (const image of looseComposeImages(readFileSync(join(docker, file), 'utf8'))) problems.push(`deploy/docker/${file}: ${image} has no exact version tag`);
     }
+  }
+  const manifests = join(root, 'deploy', 'helm', 'ci');
+  for (const file of existsSync(manifests) ? readdirSync(manifests).filter((f) => /\.ya?ml$/.test(f)) : []) {
+    for (const image of undigestedManifestImages(readFileSync(join(manifests, file), 'utf8'))) problems.push(`deploy/helm/ci/${file}: ${image} has no @sha256 digest`);
   }
   for (const problem of problems) console.error(`pins: ${problem}`);
   if (problems.length > 0) process.exit(1);

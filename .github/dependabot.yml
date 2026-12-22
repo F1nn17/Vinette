@@ -45,6 +45,15 @@ updates:
       - dependency-name: "dotnet/aspnet"
         update-types: ["version-update:semver-major"]
 
+  # The images of the Kubernetes manifests that only the CI of the Helm chart uses (Redis, GreenMail; VIN-287, VIN-290): pinned by tag and digest, Dependabot moves them.
+  - package-ecosystem: docker
+    directory: /deploy/helm/ci
+    schedule:
+      interval: weekly
+    groups:
+      docker-helm-ci:
+        update-types: [minor, patch]
+
   # The images of the compose files (dev mail, Radicale, GreenMail) are pinned by exact version (scripts/check-pins.mjs): Dependabot moves them.
   - package-ecosystem: docker-compose
     directory: /deploy/docker

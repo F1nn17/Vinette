@@ -1,0 +1,87 @@
+# An example of values for the profile of high availability (VIN-287, docs/helm.md): several pods behind one service that survive a node drain, a rolling update and the
+# loss of a pod. Copy it, replace everything marked CHANGE, and install with:
+#   helm install vinette deploy/helm/vinette -f my-ha.yaml
+# It is checked in CI (helm lint --strict with this file), so it stays valid for the chart of the same version. It builds on values-pilot.example.yaml: read the checklist
+# there first (docs/pilot-checklist.md); this file only adds what several pods need.
+#
+# What you bring that the chart does not install:
+#   - Redis with a replica and Sentinel (or a managed Redis), AOF on, a password and TLS (docs/admin-guide.md, ADR-0032). One Redis is a single point of failure.
+#   - A volume that every pod can write: a storage class with ReadWriteMany (NFS, CephFS, a cloud file service; not SMB: it has no atomic "create new").
+#   - A Secret with the Redis connection:
+#       kubectl create secret generic vinette-secrets --from-literal=VINETTE_Redis__ConnectionString='sentinel1:26379,sentinel2:26379,sentinel3:26379,serviceName=mymaster,password=CHANGE,ssl=true'
+
+ha:
+  enabled: true
+  replicas: 3                          # CHANGE: at least 2; three survive a node drain during an update of another node
+  # autoscaling:                       # optional, needs the metrics server
+  #   enabled: true
+  #   minReplicas: 3
+  #   maxReplicas: 8
+
+image:
+  tag: ""                              # CHANGE: the version you tested, never "latest" (empty = the chart's appVersion)
+
+mail:
+  imap:
+    host: mail.example.com             # CHANGE
+    port: 993
+    security: Tls
+  smtp:
+    host: ""                           # empty: the same as the IMAP host
+    port: 587
+    security: StartTls
+
+allowedHosts:
+  - vinette.example.com                # CHANGE
+security:
+  trustedProxies:
+    - 10.0.0.0/8                       # CHANGE: the network of the ingress controller, nothing wider
+ingress:
+  enabled: true
+  className: nginx                     # CHANGE
+  annotations:
+    # Live updates are a WebSocket: the proxy must not cut it short.
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+  hosts:
+    - host: vinette.example.com        # CHANGE
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - secretName: vinette-tls
+      hosts: [vinette.example.com]     # CHANGE
+
+senderCheck:
+  trustedAuthservIds:
+    - mail.example.com                 # CHANGE
+
+# Only the ingress controller may talk to Vinette; only the mail server, DNS and Redis may be talked to.
+networkPolicy:
+  enabled: true
+  restrictEgress: true
+  from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: ingress-nginx   # CHANGE
+  extraPorts: [6379, 26379]            # Redis and Sentinel; add 443 for sign-in through the organization, 4190 for filters, and so on
+
+# The Secret with VINETTE_Redis__ConnectionString (see above); a certificate for the keys is advised for sign-in through the organization.
+secret:
+  existingSecret: vinette-secrets
+
+persistence:
+  enabled: true
+  storageClass: ""                     # CHANGE: a class with ReadWriteMany
+  accessModes: [ReadWriteMany]
+  size: 5Gi
+
+# Everything that must be the same on every pod lives in Redis.
+config:
+  Session__Store: Redis
+  Shared__Store: Redis
+  TwoFactor__Store: Redis
+  Scheduling__Store: Redis
+  # With the keys for scripts (Webhooks and AppTokens), also: AppTokens__Enabled: "true" and AppTokens__Store: Redis (Shared__Store is already Redis).
+  Imap__CaseSensitiveLogins: "false"
+  Imap__MaxConnections: "200"          # CHANGE: the sum over all the pods that the mail server may accept (Shared__Store=Redis counts it for all pods together)

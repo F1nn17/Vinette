@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { looseComposeImages, unpinnedActions, unpinnedFroms } from './check-pins.mjs';
+import { looseComposeImages, undigestedManifestImages, unpinnedActions, unpinnedFroms } from './check-pins.mjs';
 
 const sha = 'a'.repeat(40);
 
@@ -17,4 +17,9 @@ test('a FROM needs a digest unless it is a stage of the same file', () => {
 test('a compose image needs an exact tag', () => {
   const text = `services:\n  a:\n    image: foo/bar:1.2.3\n  b:\n    image: foo/baz:latest\n  c:\n    image: foo/qux\n  d:\n    image: host:5000/x:2@sha256:abc\n`;
   assert.deepEqual(looseComposeImages(text), ['foo/baz:latest', 'foo/qux']);
+});
+
+test('an image of a CI manifest needs a digest', () => {
+  const text = `containers:\n  - name: a\n    image: redis:7@sha256:abc\n  - name: b\n    image: redis:7\n`;
+  assert.deepEqual(undigestedManifestImages(text), ['redis:7']);
 });

@@ -59,3 +59,26 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- define "vinette.certDir" -}}
 /run/secrets/vinette-keys
 {{- end }}
+
+{{/* The number of pods: the profile of high availability brings its own. */}}
+{{- define "vinette.replicas" -}}
+{{- if .Values.ha.enabled }}{{ .Values.ha.replicas }}{{ else }}{{ .Values.replicaCount }}{{ end }}
+{{- end }}
+
+{{/* The pods are spread over nodes (and zones) unless the topologySpreadConstraints are given. */}}
+{{- define "vinette.haSpread" -}}
+- maxSkew: 1
+  topologyKey: kubernetes.io/hostname
+  whenUnsatisfiable: ScheduleAnyway
+  labelSelector:
+    matchLabels:
+      {{- include "vinette.selectorLabels" . | nindent 6 }}
+{{- if .Values.ha.spread.zones }}
+- maxSkew: 1
+  topologyKey: topology.kubernetes.io/zone
+  whenUnsatisfiable: ScheduleAnyway
+  labelSelector:
+    matchLabels:
+      {{- include "vinette.selectorLabels" . | nindent 6 }}
+{{- end }}
+{{- end }}

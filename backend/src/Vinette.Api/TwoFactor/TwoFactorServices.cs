@@ -17,7 +17,7 @@ public static class TwoFactorServices
         services.AddSingleton<ITwoFactorStore>(sp => sp.GetRequiredService<IOptions<TwoFactorOptions>>().Value.Store == DocumentStoreKind.Redis
             ? ActivatorUtilities.CreateInstance<RedisTwoFactorStore>(sp)
             : ActivatorUtilities.CreateInstance<FileTwoFactorStore>(sp));
-        services.AddHostedService(sp => new DocumentMigrationService(token => MigrateAsync(sp, token)));
+        services.AddDocumentMigration("two-factor", MigrateAsync);
         services.AddSingleton<TwoFactorTickets>();
         services.AddSingleton<TwoFactorService>();
         services.AddSingleton<PasskeyService>();

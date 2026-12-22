@@ -141,3 +141,23 @@ internal sealed class DocumentMigrationService(Func<CancellationToken, Task> run
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 }
+
+/// <summary>Says that a store registered the move of its files into Redis (<see cref="DocumentMigrationRegistrations.AddDocumentMigration"/>); there is one for each store.</summary>
+internal sealed record DocumentMigrationRegistration(string Name);
+
+internal static class DocumentMigrationRegistrations
+{
+    /// <summary>
+    /// Registers the move of one store's files into Redis, to run when the host starts. It does NOT use <c>AddHostedService</c>: that skips a service whose type is already registered, the
+    /// three stores (second step of sign-in, keys for scripts, the queue) all register <see cref="DocumentMigrationService"/>, and so only the first one ever ran and the files of the other two
+    /// stayed where they were while the store read Redis, empty: tokens and scheduled messages vanished, and a second factor with them (found by the test of the upgrade, VIN-290).
+    /// </summary>
+    public static IServiceCollection AddDocumentMigration(this IServiceCollection services, string name, Func<IServiceProvider, CancellationToken, Task> run)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(run);
+        services.AddSingleton(new DocumentMigrationRegistration(name));
+        services.AddSingleton<IHostedService>(sp => new DocumentMigrationService(token => run(sp, token)));
+        return services;
+    }
+}

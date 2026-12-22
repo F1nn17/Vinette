@@ -26,6 +26,37 @@ replicaCount: 1
 # need neither the shared volume nor the clocks in step. Read ADR-0007 and ADR-0009 first.
 acceptMultipleReplicas: false
 
+# The high-availability profile (VIN-287, docs/helm.md, docs/admin-guide.md): several pods behind one service that survive a node drain, a rolling update and the loss of a pod
+# without a break. It replaces `replicaCount` and `acceptMultipleReplicas` (switching it on is the decision that they ask for) and the chart refuses it unless what it needs is set:
+#   - config.Session__Store=Redis and config.Shared__Store=Redis, and the Redis connection (secret.existingSecret, or secret.values.Redis__ConnectionString);
+#   - config.TwoFactor__Store=Redis (unless config.TwoFactor__Enabled is "false") and, when the keys for scripts are on, config.AppTokens__Store=Redis (ADR-0032);
+#   - a volume that every pod can write (ReadWriteMany) or `persistence.existingClaim`: the keys of Data Protection, the settings and the attachments are still files.
+# Redis is not part of the chart: use a managed service or Redis with Sentinel and AOF (docs/admin-guide.md). deploy/helm/values-ha.example.yaml is a full example.
+ha:
+  enabled: false
+  replicas: 2
+  # The volume is ReadWriteOnce, but all the pods run on one node (a trial, kind): accept it. On several nodes a ReadWriteOnce volume leaves pods waiting.
+  acceptReadWriteOnce: false
+  # A new pod must be ready this long before the next old one is stopped.
+  minReadySeconds: 5
+  # How many pods a voluntary disruption (a node drain) may take at once.
+  podDisruptionBudget:
+    maxUnavailable: 1
+  # Spread the pods over nodes and zones, unless `topologySpreadConstraints` below is set. "ScheduleAnyway": a cluster with one node or one zone still works.
+  spread:
+    zones: true
+  # A pod that is being stopped waits this long before it closes its connections, so that the service stops sending requests to it first (needs Kubernetes 1.30 or newer;
+  # older clusters skip it). 0 switches it off.
+  preStopSleepSeconds: 10
+  # The time for the pod to finish its requests and close the live connections (the application waits up to 30 seconds) after the wait above.
+  terminationGracePeriodSeconds: 60
+  # Optional: more pods under load. Needs the metrics server; `replicas` is then only the start.
+  autoscaling:
+    enabled: false
+    minReplicas: 2
+    maxReplicas: 6
+    targetCPUUtilizationPercentage: 70
+
 # The mail server. The password of a user is never in the chart: users sign in with their mailbox password.
 mail:
   imap:
