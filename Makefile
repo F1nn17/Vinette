@@ -96,6 +96,9 @@ test-long: ## Run the long fuzz tests (Category=Long; minutes, no Docker)
 load-test: ## Load test of a running Vinette (LOAD_ARGS="--users 50 --duration 120"; see docs/performance.md)
 	$(DOTNET) run --project tests/Vinette.LoadTest -c Release -- $(LOAD_ARGS)
 
+backup-test: ## Backup, wipe, restore of a Vinette container against the dev mail (make dev-mail and make docker first; docs/backup-restore.md)
+	bash scripts/backup-restore-test.sh
+
 e2e: ## Run Playwright e2e tests against the running app (starts backend + frontend; E2E_MAIL=0 skips the dev mail server)
 ifneq ($(E2E_MAIL),0)
 	$(MAKE) dev-mail
