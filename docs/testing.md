@@ -11,6 +11,8 @@
 | Интеграционные тесты против Dovecot | `Integration tests` | каждый PR и `main` | да |
 | e2e (Playwright) | `End-to-end tests` | каждый PR и `main` | да |
 | «Все задания прошли» | `CI result` | каждый PR и `main` | да (его и надо делать обязательным, см. [releasing.md](releasing.md)) |
+| Профиль высокой доступности в kind (`scripts/helm-ha-check.sh`: обновление и потеря пода без неудачного запроса, отказ и возврат Redis) | шаг «High availability in kind» задания `Helm chart` | каждый PR и `main` | да (через `CI result`) |
+| Обновление с предыдущего выпуска в kind (`scripts/upgrade-test.sh`, [upgrade.md](upgrade.md)) | `upgrade-test.yml` | при изменении `deploy/` и хранилищ состояния, раз в неделю, вручную | нет (задание, которое пропускается, условием быть не может) |
 | Мутационное тестирование `Vinette.Core` | `mutation.yml` | раз в неделю, вручную | нет |
 | Schemathesis и ZAP baseline | `api-fuzz.yml` | раз в неделю, вручную | нет |
 | OpenSSF Scorecard | `scorecard.yml` | раз в неделю, `main` | нет |

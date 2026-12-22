@@ -24,7 +24,7 @@ DOTNET := cd $(BACKEND) && dotnet
 PNPM := cd $(FRONTEND) && corepack pnpm
 
 .DEFAULT_GOAL := help
-.PHONY: help setup dev dev-backend dev-frontend dev-mail dev-mail-check dev-mail-down seed seed-reset load-test build test coverage test-integration e2e lint check-version check-bundle check-licenses check-pins check-quarantine third-party-licenses format check api-types docker scan-image package clean
+.PHONY: help setup dev dev-backend dev-frontend dev-mail dev-mail-check dev-mail-down seed seed-reset load-test build test coverage test-integration e2e lint check-version check-bundle check-licenses check-pins check-quarantine third-party-licenses format check api-types docker scan-image helm-ha-check upgrade-test package clean
 
 help: ## Show available targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -140,6 +140,12 @@ docker: ## Build the container image (IMAGE=vinette:dev)
 
 scan-image: ## Scan the container image for vulnerabilities (IMAGE=vinette:dev); SBOM=file.json also writes its SBOM
 	sh scripts/scan-image.sh $(IMAGE) $(SBOM)
+
+helm-ha-check: ## Try the high-availability profile of the Helm chart in the cluster of the current kubectl context (image vinette:dev loaded into it; docs/helm.md)
+	bash scripts/helm-ha-check.sh
+
+upgrade-test: ## Upgrade from the previous release in the cluster of the current kubectl context (a disposable one: kind; image vinette:dev loaded into it; docs/upgrade.md)
+	bash scripts/upgrade-test.sh
 
 package: ## Archive for a bare-metal install: artifacts/vinette-VERSION.tar.gz (the application with the front end, the unit file, the sample config)
 	$(PNPM) build

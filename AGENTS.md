@@ -76,6 +76,8 @@ GNU Make, .NET SDK (версия в [backend/global.json](backend/global.json)),
 | `make load-test` | нагрузочный прогон работающего Vinette (`LOAD_ARGS="--users 50 --duration 120"`; программа `backend/tests/Vinette.LoadTest`, без зависимостей; бюджеты и порядок — [docs/performance.md](docs/performance.md)); в `make check` не входит, в CI — ручное задание «Load test» |
 | `make e2e` | Playwright e2e: поднимает dev-почту и загружает в неё тестовые письма (`E2E_MAIL=0` — не трогать), запускает бэкенд и Vite, прогоняет `frontend/e2e` |
 | `make docker` | образ `vinette:dev` |
+| `make helm-ha-check` | профиль высокой доступности Helm-чарта в кластере текущего контекста kubectl (kind; образ `vinette:dev` загружен в него): два пода и Redis, обновление и потеря пода без единого неудачного запроса, отказ и возврат Redis (`scripts/helm-ha-check.sh`; в CI — задание «Helm chart»; [docs/helm.md](docs/helm.md)) |
+| `make upgrade-test` | обновление с предыдущего выпуска в одноразовом кластере (kind; образ `vinette:dev` загружен): чарт и образ прошлого выпуска, данные, `helm upgrade`, перенос очереди в Redis, проверка (`scripts/upgrade-test.sh`; в CI — `.github/workflows/upgrade-test.yml`: при изменении `deploy/` и хранилищ, раз в неделю, по запросу; [docs/upgrade.md](docs/upgrade.md)) |
 | `make scan-image` | скан образа `vinette:dev` на уязвимости (Trivy в Docker; `SBOM=файл.json` — ещё и состав образа); уязвимость HIGH или CRITICAL с исправлением даёт ошибку; в CI и релизе то же ([docs/image-security.md](docs/image-security.md)) |
 | `make package` | архив для установки на голое железо: `artifacts/vinette-X.Y.Z.tar.gz` (приложение с фронтендом, unit-файл, образец конфигурации) и `.sha256` |
 | `make clean` | удалить артефакты сборки |
