@@ -15,6 +15,10 @@ public sealed class RedisSentinelCluster : IAsyncDisposable
 {
     public const string ServiceName = "vinette";
 
+    private int FirstMasterPort { get; init; }
+
+    private int ReplicaPort { get; init; }
+
     private readonly IContainer container;
     private readonly int[] sentinelPorts;
 
@@ -52,7 +56,7 @@ public sealed class RedisSentinelCluster : IAsyncDisposable
 
         var container = builder.Build();
         await container.StartAsync(cancellationToken);
-        var cluster = new RedisSentinelCluster(container, sentinels);
+        var cluster = new RedisSentinelCluster(container, sentinels) { FirstMasterPort = master, ReplicaPort = replica };
         try
         {
             await UntilAsync(async () => await cluster.ReplicaIsSyncedAsync(cancellationToken), TimeSpan.FromSeconds(60), "the sentinels did not see a master with a replica", cancellationToken);
@@ -77,6 +81,15 @@ public sealed class RedisSentinelCluster : IAsyncDisposable
     {
         var port = await MasterPortAsync(cancellationToken);
         _ = await container.ExecAsync(["redis-cli", "-p", port.ToString(System.Globalization.CultureInfo.InvariantCulture), "shutdown", "nosave"], cancellationToken);
+    }
+
+    /// <summary>Cuts the replica off from the master (it keeps what it has): the writes that follow exist on the master only.</summary>
+    public async Task DetachReplicaAsync(CancellationToken cancellationToken)
+    {
+        var master = await MasterPortAsync(cancellationToken);
+        // The replica points at a port nobody listens on; a sentinel would point it back only after several seconds of this.
+        var replica = master == ReplicaPort ? FirstMasterPort : ReplicaPort;
+        _ = await RunAsync(replica, ["replicaof", "127.0.0.1", "1"], cancellationToken);
     }
 
     public async ValueTask DisposeAsync() => await container.DisposeAsync();
