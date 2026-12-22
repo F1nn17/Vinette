@@ -55,7 +55,7 @@ public sealed class SearchParameterMessagesTests
     {
         var query = "from since before minSize maxSize attachment unread flagged".Split(' ')
             .ToDictionary(k => k, _ => new StringValues(string.Empty), StringComparer.Ordinal);
-                query["q"] = "a";
+        query["q"] = "a";
         query["folder"] = string.Empty;
 
         Assert.True(SearchEndpoints.TryParse(query, out var request, out var error), error);
