@@ -1,0 +1,19 @@
+{{- if .Values.monitoring.prometheusRule.enabled }}
+{{- /* The same file as deploy/observability/prometheus-rules.yaml; job and Deployment are the names of this release. */}}
+{{- $name := include "vinette.fullname" . }}
+{{- $rules := .Files.Get "files/prometheus-rules.yaml" | replace "job=\"vinette\"" (printf "job=\"%s\"" $name) | replace "deployment=\"vinette\"" (printf "deployment=\"%s\"" $name) | fromYaml }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ $name }}
+  {{- with .Values.monitoring.prometheusRule.namespace }}
+  namespace: {{ . }}
+  {{- end }}
+  labels:
+    {{- include "vinette.labels" . | nindent 4 }}
+    {{- with .Values.monitoring.prometheusRule.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  {{- toYaml $rules | nindent 2 }}
+{{- end }}

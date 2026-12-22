@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.Extensions.Options;
 using Vinette.Api.Configuration;
 using Vinette.Core.Sessions;
+using Vinette.Core.Telemetry;
 
 namespace Vinette.Api.Oidc;
 
@@ -59,12 +60,20 @@ public sealed class OidcTokenClient(IOptionsMonitor<OpenIdConnectOptions> connec
         };
 
         HttpResponseMessage response;
+        using var call = ExternalCalls.Start(ExternalCalls.Targets.Oidc, "refresh");
         try
         {
             response = await options.Backchannel.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            call.Finish(response.IsSuccessStatusCode ? ExternalCalls.Outcomes.Ok : ExternalCalls.Outcomes.Refused);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            call.Finish(ExternalCalls.Outcomes.Cancelled);
+            throw;
         }
         catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
         {
+            call.Finish(exception is TaskCanceledException ? ExternalCalls.Outcomes.Timeout : ExternalCalls.Outcomes.Error);
             throw new IdentityProviderUnavailableException("The provider did not answer.", exception);
         }
 

@@ -64,4 +64,46 @@ public sealed class LoadTestToolTests
         _ = Assert.Throws<ArgumentException>(() => RunOptions.Parse(["--users"]));
         _ = Assert.Throws<ArgumentException>(() => RunOptions.Parse(["--users", "0"]));
     }
+
+    [Fact]
+    public void Every_Profile_Adds_Up_To_A_Hundred_And_Names_Only_Actions_The_User_Knows()
+    {
+        string[] known = ["list", "open", "search", "folders", "quota", "send", "schedule", "import"];
+
+        Assert.Equal(["mixed", "reader", "transfer", "writer"], RunOptions.Profiles.Keys.Order(StringComparer.Ordinal));
+        foreach (var (name, weights) in RunOptions.Profiles)
+        {
+            Assert.True(weights.Sum(w => w.Weight) == 100, $"The profile {name} does not add up to 100.");
+            Assert.All(weights, w => Assert.Contains(w.Action, known));
+        }
+    }
+
+    [Fact]
+    public void A_Profile_And_Limits_Of_Any_Action_Are_Read_And_A_Wrong_One_Is_Refused()
+    {
+        var options = RunOptions.Parse(["--profile", "writer", "--max-p95", "list=500, open=800.5,live-event=2000"])!;
+
+        Assert.Equal("writer", options.Profile);
+        Assert.Equal(500, options.MaxP95Ms["list"]);
+        Assert.Equal(800.5, options.MaxP95Ms["open"]);
+        Assert.Equal(2000, options.MaxP95Ms["live-event"]);
+        Assert.Equal("mixed", RunOptions.Parse([])!.Profile);
+        _ = Assert.Throws<ArgumentException>(() => RunOptions.Parse(["--profile", "heavy"]));
+        _ = Assert.Throws<ArgumentException>(() => RunOptions.Parse(["--max-p95", "list"]));
+    }
+
+    [Fact]
+    public void The_Rows_That_Are_Not_Requests_Stay_Out_Of_The_Totals()
+    {
+        var stats = new Stats();
+        stats.Record("list", 10, ok: true, failure: null);
+        stats.Record("live-event", 300, ok: true, failure: null);
+        stats.Record("import-busy", 0, ok: true, failure: null);
+
+        var summary = stats.Summarize(TimeSpan.FromSeconds(1));
+
+        Assert.Equal(1, summary.Requests);
+        Assert.Contains(summary.Actions, a => a.Action == "live-event" && a.P95Ms == 300);
+        Assert.Contains(summary.Actions, a => a.Action == "import-busy" && a.Requests == 1);
+    }
 }

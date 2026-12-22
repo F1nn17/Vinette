@@ -378,7 +378,9 @@ public sealed partial class ScheduledMailService(
     /// <summary>Sends the messages whose time has come (and the ones whose next try has). Returns how many it dealt with.</summary>
     public async Task<int> SendDueAsync(CancellationToken cancellationToken)
     {
-        var due = await store.DueAsync(time.GetUtcNow(), cancellationToken).ConfigureAwait(false);
+        var swept = time.GetUtcNow();
+        var due = await store.DueAsync(swept, cancellationToken).ConfigureAwait(false);
+        AppMetrics.ScheduledSweep(due.Count, due.Count == 0 ? TimeSpan.Zero : swept - due.Min(m => m.NextAttempt ?? m.SendAt));
         foreach (var item in due)
         {
             cancellationToken.ThrowIfCancellationRequested();

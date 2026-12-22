@@ -60,6 +60,7 @@ public sealed class AppTokenScopeMiddleware(RequestDelegate next)
         if (!decision.Allowed)
         {
             context.Response.Headers.RetryAfter = decision.RetryAfterSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            Vinette.Api.Endpoints.AppMetrics.RequestRefused("token_rate_limited");
             await RejectAsync(context, problems, StatusCodes.Status429TooManyRequests, "Too many requests with this token. Try again in a minute.", ErrorCodes.TokenRateLimited);
             return;
         }

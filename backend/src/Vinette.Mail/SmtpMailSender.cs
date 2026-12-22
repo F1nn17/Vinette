@@ -5,6 +5,7 @@ using MailKit.Security;
 using MimeKit;
 using Vinette.Core;
 using Vinette.Core.Mail;
+using Vinette.Core.Telemetry;
 
 namespace Vinette.Mail;
 
@@ -70,6 +71,7 @@ public sealed class SmtpMailSender(SmtpConnectionSettings configured) : IMailSen
         // server kept it, and sending again could deliver it twice. A break before that (at the greeting, the sender, a recipient) cannot have delivered anything, so the
         // user may simply try again (VIN-292). Taken from the answers of the server, not from the position in the code: the library may send the commands in a batch.
         var request = new TrackedSendRequest(parsed, sender, recipients);
+        using var call = ExternalCalls.Start(ExternalCalls.Targets.Smtp, "send");
         try
         {
             await client.ConnectAsync(settings.Host, settings.Port, ToSocketOptions(settings.Security), timeout.Token).ConfigureAwait(false);
@@ -79,19 +81,28 @@ public sealed class SmtpMailSender(SmtpConnectionSettings configured) : IMailSen
             }
 
             _ = await client.SendAsync(request, timeout.Token).ConfigureAwait(false);
+            call.Finish(ExternalCalls.Outcomes.Ok);
             await client.DisconnectAsync(quit: true, CancellationToken.None).ConfigureAwait(false);
         }
         catch (SmtpCommandException exception) when (IsRefusal(exception))
         {
+            call.Finish(ExternalCalls.Outcomes.Refused);
             throw Refusal(exception);
         }
         catch (MailKit.Security.AuthenticationException exception)
         {
+            call.Finish(ExternalCalls.Outcomes.Refused);
             throw new MailAccessRevokedException("The mail server rejected the credentials.", exception);
         }
         catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
         {
+            call.Finish(ExternalCalls.Outcomes.Timeout);
             throw new MailUnavailableException($"Timed out after {settings.Timeout.TotalSeconds:0.#} s", exception, request.RecipientsAccepted);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            call.Finish(ExternalCalls.Outcomes.Cancelled);
+            throw;
         }
         catch (Exception exception) when (exception is IOException or SocketException or ProtocolException or ServiceNotConnectedException
             or ServiceNotAuthenticatedException or CommandException or TimeoutException or SslHandshakeException)

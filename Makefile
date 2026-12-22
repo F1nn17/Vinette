@@ -24,7 +24,7 @@ DOTNET := cd $(BACKEND) && dotnet
 PNPM := cd $(FRONTEND) && corepack pnpm
 
 .DEFAULT_GOAL := help
-.PHONY: help setup dev dev-backend dev-frontend dev-mail dev-mail-check dev-mail-down seed seed-reset load-test build test coverage test-integration e2e lint check-version check-bundle check-licenses check-pins check-quarantine third-party-licenses format check api-types docker scan-image package clean
+.PHONY: help setup dev dev-backend dev-frontend dev-mail dev-mail-check dev-mail-down seed seed-reset load-test build test coverage test-integration e2e lint check-version check-bundle check-licenses check-pins check-quarantine check-observability third-party-licenses format check api-types docker scan-image package clean
 
 help: ## Show available targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -96,6 +96,9 @@ test-long: ## Run the long fuzz tests (Category=Long; minutes, no Docker)
 load-test: ## Load test of a running Vinette (LOAD_ARGS="--users 50 --duration 120"; see docs/performance.md)
 	$(DOTNET) run --project tests/Vinette.LoadTest -c Release -- $(LOAD_ARGS)
 
+backup-test: ## Backup, wipe, restore of a Vinette container against the dev mail (make dev-mail and make docker first; docs/backup-restore.md)
+	bash scripts/backup-restore-test.sh
+
 e2e: ## Run Playwright e2e tests against the running app (starts backend + frontend; E2E_MAIL=0 skips the dev mail server)
 ifneq ($(E2E_MAIL),0)
 	$(MAKE) dev-mail
@@ -103,7 +106,7 @@ ifneq ($(E2E_MAIL),0)
 endif
 	$(PNPM) e2e
 
-lint: check-version check-licenses check-pins check-quarantine ## Check code style, static analysis, versions and dependency licenses
+lint: check-version check-licenses check-pins check-quarantine check-observability ## Check code style, static analysis, versions and dependency licenses
 	$(DOTNET) format $(SLN) --verify-no-changes --no-restore
 	$(PNPM) lint
 
@@ -112,6 +115,9 @@ check-bundle: ## The built front end is within its size budget (run after build;
 
 check-pins: ## Actions, base images and dev images are pinned (commit SHA, digest, exact tag)
 	node scripts/check-pins.mjs
+
+check-observability: ## The alert rules and the dashboard agree with the chart's copies and with docs/observability.md
+	node scripts/check-observability.mjs
 
 check-quarantine: ## No unstable e2e scenario is in quarantine without an owner, or past its expiry date
 	node scripts/check-quarantine.mjs

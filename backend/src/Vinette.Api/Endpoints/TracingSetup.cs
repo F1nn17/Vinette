@@ -4,6 +4,7 @@ using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 using Vinette.Api.Configuration;
+using Vinette.Core.Telemetry;
 
 namespace Vinette.Api.Endpoints;
 
@@ -26,6 +27,7 @@ public static class TracingSetup
             .ConfigureResource(resource => resource.AddService("vinette", serviceVersion: version))
             .AddSource("Microsoft.AspNetCore") // the framework's own spans: no extra instrumentation package
             .AddSource(Vinette.Mail.MailMetrics.ActivitySourceName) // one span per mail server command, with its fixed outcome
+            .AddSource(ExternalCalls.Name) // one span per call to something outside: the kind of target, a fixed operation, the outcome, the attempts
             .SetSampler(new ParentBasedSampler(new TraceIdRatioBasedSampler(options.SampleRatio)))
             .AddProcessor(new RequestTagsProcessor())
             .AddOtlpExporter(exporter => exporter.Endpoint = endpoint));
@@ -34,7 +36,7 @@ public static class TracingSetup
         {
             // The same meters as the Prometheus address (Metrics:Enabled), pushed to the collector over OTLP too: for organizations that collect everything there.
             _ = services.AddOpenTelemetry().ConfigureResource(resource => resource.AddService("vinette", serviceVersion: version)).WithMetrics(metrics => metrics
-                .AddMeter(Vinette.Mail.MailMetrics.MeterName, AppMetrics.MeterName)
+                .AddMeter(Vinette.Mail.MailMetrics.MeterName, AppMetrics.MeterName, ExternalCalls.Name)
                 .AddMeter("Microsoft.AspNetCore.Hosting", "Microsoft.AspNetCore.Server.Kestrel", "Microsoft.AspNetCore.Http.Connections", "System.Runtime")
                 .AddOtlpExporter(exporter => exporter.Endpoint = endpoint));
         }
@@ -59,6 +61,9 @@ public sealed class RequestTagsProcessor : BaseProcessor<Activity>
         "network.protocol.version",
         "error.type",
         "vinette.outcome",
+        "vinette.target",
+        "vinette.operation",
+        "vinette.attempts",
     };
 
     public override void OnEnd(Activity data)
