@@ -1,7 +1,6 @@
-using System.Net;
 using Microsoft.Extensions.Options;
-using StackExchange.Redis;
 using Vinette.Api.Security;
+using Vinette.Api.SharedState;
 using Vinette.Core;
 
 namespace Vinette.Api.Configuration;
@@ -61,7 +60,7 @@ public sealed class HardeningConnectionsValidator(IConfiguration configuration) 
         }
 
         var redis = Read<RedisOptions>(RedisOptions.SectionName).ConnectionString;
-        if (!string.IsNullOrWhiteSpace(redis) && RedisProblem(redis) is { } problem)
+        if (!string.IsNullOrWhiteSpace(redis) && RedisConnectionProtection.Problem(redis) is { } problem)
         {
             yield return Refused(problem);
         }
@@ -85,28 +84,4 @@ public sealed class HardeningConnectionsValidator(IConfiguration configuration) 
     private static bool IsLocalUrl(string? url) => Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.IsLoopback;
 
     private static string Refused(string what) => $"Hardening:Enabled: {what} (docs/admin-guide.md, docs/upgrade.md).";
-
-    /// <summary>What is wrong with the connection to Redis, or null. The connection string holds the password: nothing of it goes into the message.</summary>
-    private static string? RedisProblem(string connectionString)
-    {
-        ConfigurationOptions parsed;
-        try
-        {
-            parsed = ConfigurationOptions.Parse(connectionString);
-        }
-        catch (ArgumentException)
-        {
-            return "Redis:ConnectionString cannot be read.";
-        }
-
-        var elsewhere = parsed.EndPoints.Any(endpoint => endpoint switch
-        {
-            DnsEndPoint dns => !TransportSecurityWarnings.IsThisMachine(dns.Host),
-            IPEndPoint ip => !IPAddress.IsLoopback(ip.Address),
-            _ => false, // a socket file of this machine
-        });
-        return elsewhere && (!parsed.Ssl || string.IsNullOrEmpty(parsed.Password))
-            ? "Redis:ConnectionString reaches another machine without ssl=true and a password: add both."
-            : null;
-    }
 }
