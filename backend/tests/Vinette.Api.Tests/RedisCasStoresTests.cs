@@ -33,7 +33,7 @@ public sealed class RedisCasStoresTests(RedisFixture redis) : IAsyncLifetime
     private readonly string prefix = $"cas-{Guid.NewGuid():N}:";
     private readonly string directory = Path.Combine(Path.GetTempPath(), "vinette-cas-test-" + Guid.NewGuid().ToString("N"));
     private readonly List<ConnectionMultiplexer> connections = [];
-    private readonly IDataProtectionProvider protection = new EphemeralDataProtectionProvider();
+    private readonly EphemeralDataProtectionProvider protection = new();
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -232,7 +232,8 @@ public sealed class RedisCasStoresTests(RedisFixture redis) : IAsyncLifetime
             new TwoFactorTickets(protection, TimeProvider.System),
             Options.Create(new TwoFactorOptions()),
             Options.Create(new BrandingOptions()),
-            TimeProvider.System);
+            TimeProvider.System,
+            new RecoveryCodeHasher(1_000));
         return (service, store);
     }
 
@@ -312,6 +313,7 @@ public sealed class RedisCasStoresTests(RedisFixture redis) : IAsyncLifetime
         Assert.Equal(SecondFactorKind.None, kind);
         Assert.False(record.HasSecondFactor);
         Assert.Empty(record.ProtectedRecoveryCodes);
+        Assert.Empty(record.RecoveryCodeHashes);
     }
 
     [Fact]
@@ -412,6 +414,46 @@ public sealed class RedisCasStoresTests(RedisFixture redis) : IAsyncLifetime
         var record = await new RedisTwoFactorStore(documents).GetAsync(Alice, Token);
         Assert.Equal(42, record.TotpLastStep);
         Assert.Equal(["one"], record.ProtectedRecoveryCodes);
+    }
+
+    [Fact]
+    public async Task A_Redis_Document_With_Encrypted_Recovery_Codes_Takes_A_Code_And_Keeps_The_Rest_As_Hashes()
+    {
+        var (service, store) = await NewFactorServiceAsync();
+        var protector = protection.CreateProtector("Vinette.TwoFactor.Secrets.v1");
+        var codes = RecoveryCodes.Generate();
+        _ = await store.UpdateAsync(Alice, r => r with
+        {
+            UserHandle = "handle",
+            Passkeys = [new StoredPasskey("credential-1", "Phone", "key", 0, Start, null)],
+            ProtectedRecoveryCodes = [.. codes.Select(c => Convert.ToBase64String(protector.Protect(System.Text.Encoding.UTF8.GetBytes(RecoveryCodes.Normalize(c)!))))],
+        }, Token);
+
+        Assert.Equal(SecondFactorKind.RecoveryCode, await service.VerifyCodeAsync(Alice, codes[2], Token));
+
+        var record = await service.GetAsync(Alice, Token);
+        Assert.Empty(record.ProtectedRecoveryCodes);
+        Assert.Equal(codes.Count - 1, record.RecoveryCodeHashes.Count);
+        Assert.Equal(SecondFactorKind.None, await service.VerifyCodeAsync(Alice, codes[2], Token));
+        Assert.Equal(SecondFactorKind.RecoveryCode, await service.VerifyCodeAsync(Alice, codes[7], Token));
+    }
+
+    [Fact]
+    public async Task A_Document_Of_The_New_Version_Moves_Between_Files_And_Redis_With_Its_Hashes()
+    {
+        var settings = Options.Create(new SettingsOptions { Path = directory });
+        using var files = new FileTwoFactorStore(settings);
+        var hash = new RecoveryCodeHasher(1_000).Hash("K7QF29XMPD");
+        _ = await files.UpdateAsync(Alice, r => r with { UserHandle = "handle", RecoveryCodeHashes = [hash] }, Token);
+        var documents = await NewDocumentsAsync();
+        var migration = new RedisDocumentMigration(RedisTwoFactorStore.Kind, Path.Combine(directory, "two-factor"), RedisTwoFactorStore.IsDocument, 64, documents, NullLogger<RedisDocumentMigration>.Instance);
+
+        Assert.Equal(1, await migration.ImportAsync(Token));
+        Assert.Equal([hash], (await new RedisTwoFactorStore(documents).GetAsync(Alice, Token)).RecoveryCodeHashes);
+
+        Assert.Equal(1, await migration.ExportAsync(Token)); // the way back keeps them too (an older version of Vinette cannot read them: docs/upgrade.md)
+        using var again = new FileTwoFactorStore(settings);
+        Assert.Equal([hash], (await again.GetAsync(Alice, Token)).RecoveryCodeHashes);
     }
 
     // ---- helpers ------------------------------------------------------------------------------------------------------------------------------------------

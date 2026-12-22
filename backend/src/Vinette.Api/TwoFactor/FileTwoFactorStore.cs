@@ -19,7 +19,12 @@ public sealed class FileTwoFactorStore : ITwoFactorStore, IDisposable
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
     /// <summary>The way a second-factor document is written and read, in files and in Redis (a version number for the day its shape changes, VIN-294).</summary>
-    internal static readonly VersionedJson<TwoFactorRecord> Format = new(Json);
+    /// <remarks>
+    /// Version 2 (VIN-309) keeps the recovery codes as hashes in <c>recoveryCodeHashes</c>. The step from 1 to 2 changes nothing in the JSON (a version 1 document has the encrypted codes in the old property,
+    /// and the service turns them into hashes at the first code used or the next set); the number is raised so that an earlier version of Vinette, which would read such a document as one without recovery
+    /// codes, refuses it instead (docs/upgrade.md: to go back, restore the documents from before the update).
+    /// </remarks>
+    internal static readonly VersionedJson<TwoFactorRecord> Format = new(Json, [document => document]);
 
     private readonly FileDocumentDirectory files;
     private readonly SharedState.IDistributedLock sharedLock;
