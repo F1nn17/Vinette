@@ -44,7 +44,7 @@
 | S/MIME: AES-GCM (`AuthEnvelopedData`) — отказ без падения (**не поддерживается**) | `openssl.test.ts` | проходит |
 | S/MIME: отделённая подпись браузера: `openssl cms -verify` принимает, подмена текста — отказ | `openssl.test.ts` | проходит |
 | S/MIME: целое письмо `multipart/signed` браузера: `openssl smime -verify` — «Verification successful» | `openssl.test.ts` | проходит |
-| S/MIME: векторы Project Wycheproof для RSA PKCS#1 | `rsa.test.ts` (VIN-278) | проходят при `WYCHEPROOF_DIR`; в CI не гоняются, файлы содержат закрытые ключи |
+| S/MIME: векторы Project Wycheproof для RSA PKCS#1 | `rsa.test.ts` (VIN-278) | проходят; каждую ночь и по запросу — задание «Wycheproof vectors» в [long-tests.yml](../.github/workflows/long-tests.yml); коммит и SHA-256 файлов закреплены в `scripts/fetch-wycheproof.mjs`, сами файлы (с закрытыми ключами) не в репозитории |
 
 Не автоматизировано: проверка с почтовыми программами (Thunderbird, Outlook, Apple Mail) и с настоящими сертификатами удостоверяющих центров. Это ручная проверка перед выпуском (`docs/pilot-checklist.md`).
 
@@ -74,7 +74,7 @@
 - Проверка отзыва сертификатов (OCSP, CRL) не делается.
 - Совместимость с Thunderbird, Outlook, Apple Mail не автоматизирована.
 - Тесты `gpg.test.ts` на Windows работают только с GnuPG из Git for Windows (путь `GNUPGHOME` в форме MSYS); на Linux и macOS — с любым GnuPG.
-- Векторы Wycheproof в CI не запускаются.
+- Векторы Wycheproof гоняются только ночным заданием и по запросу, не на каждый PR.
 - Независимый криптографический аудит и проверка библиотек на известные уязвимости сверх обычного скана зависимостей не проводились.
 
 ## Как повторить
