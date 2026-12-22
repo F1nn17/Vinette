@@ -61,6 +61,7 @@ public static class ConfigurationExtensions
         AddValidated<TwoFactorOptions>(services, configuration, TwoFactorOptions.SectionName);
         AddValidated<HardeningOptions>(services, configuration, HardeningOptions.SectionName);
         services.AddSingleton<IValidateOptions<HardeningOptions>, HardeningOptionsValidator>();
+        services.AddSingleton<IValidateOptions<HardeningOptions>, HardeningConnectionsValidator>();
         services.AddSingleton<IPostConfigureOptions<SessionLifetimeOptions>, HardeningSessionLimits>();
         services.AddSingleton<Vinette.Api.TwoFactor.SecondFactorPolicy>();
         _ = services.AddMemoryCache();

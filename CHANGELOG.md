@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Security
+- With `Hardening:Enabled` the application no longer starts with an unprotected connection to another machine: `Imap`, `Smtp` or `Filters` with `Security: None` or `AllowInvalidCertificate`, Redis without `ssl=true` and a password, an identity provider or `Tracing:OtlpEndpoint` over http. Check your settings before upgrading ([docs/upgrade.md](docs/upgrade.md)); addresses on the same machine are not affected (ASVS 12.3, 13.2.1).
 - The audit log now records every refusal of a security control: `access.denied` (401 and 403) and `request.rejected` (missing CSRF token, request from another site, repeated query parameter, rate limit), with the method and the route pattern only; at most 10 of one kind per address and 120 in all per minute, the rest are counted (ASVS 16.3.2, 16.3.3).
 - The RSA code that opens encrypted S/MIME messages is checked every night against the published test vectors of Project Wycheproof (pinned commit and SHA-256 of every file).
 - A repeated query parameter (`?q=a&q=b`) is refused on the whole API with `400 bad_request` instead of being read as the first value (only the lists `folder` of the search and `address` of the recipient lookup may be repeated).
