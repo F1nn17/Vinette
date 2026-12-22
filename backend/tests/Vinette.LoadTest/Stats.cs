@@ -7,6 +7,10 @@ internal sealed class Stats
 {
     private readonly ConcurrentDictionary<string, ConcurrentBag<double>> times = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, int> failures = new(StringComparer.Ordinal);
+
+    /// <summary>Rows that are not requests: how long the live channel took to tell of a new mail, and how many uploads the one-at-a-time rule turned away. They stay out of the totals.</summary>
+    private static readonly HashSet<string> Derived = new(["live-event", "import-busy"], StringComparer.Ordinal);
+
     private int signedIn;
     private int signInFailed;
     private int liveOpened;
@@ -56,8 +60,8 @@ internal sealed class Stats
             var bad = failures.Where(f => f.Key.StartsWith(pair.Key + ": ", StringComparison.Ordinal)).Sum(f => f.Value);
             return new ActionSummary(pair.Key, sorted.Length, bad, Percentile(sorted, 0.50), Percentile(sorted, 0.95), Percentile(sorted, 0.99), sorted.Length == 0 ? 0 : sorted[^1]);
         }).ToList();
-        var requests = actions.Sum(a => a.Requests);
-        var failed = actions.Sum(a => a.Failed);
+        var requests = actions.Where(a => !Derived.Contains(a.Action)).Sum(a => a.Requests);
+        var failed = actions.Where(a => !Derived.Contains(a.Action)).Sum(a => a.Failed);
         return new Summary(
             Math.Round(elapsed.TotalSeconds, 1),
             requests,

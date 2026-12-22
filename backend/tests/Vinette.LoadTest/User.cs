@@ -19,6 +19,8 @@ internal sealed class User(RunOptions options, Stats stats, int number) : IDispo
     private readonly Random random = new(number * 7919 + 17);
     private string csrf = string.Empty;
     private readonly List<string> messageIds = [];
+    private bool importFolderReady;
+    private long sentAt;
 
     public async Task RunAsync(DateTimeOffset until, CancellationToken cancellationToken)
     {
@@ -80,34 +82,47 @@ internal sealed class User(RunOptions options, Stats stats, int number) : IDispo
 
     private async Task ActAsync(CancellationToken cancellationToken)
     {
+        // The profile's weights add up to 100: a roll falls into one action.
         var roll = random.Next(100);
-        if (roll < 40)
+        var action = string.Empty;
+        foreach (var (name, weight) in RunOptions.Profiles[options.Profile])
         {
-            await ListAsync(cancellationToken);
+            action = name;
+            roll -= weight;
+            if (roll < 0)
+            {
+                break;
+            }
         }
-        else if (roll < 65)
+
+        switch (action)
         {
-            await OpenAsync(cancellationToken);
-        }
-        else if (roll < 75)
-        {
-            await SearchAsync(cancellationToken);
-        }
-        else if (roll < 82)
-        {
-            (await SendAsync(HttpMethod.Get, "/api/v1/folders", "folders", null, cancellationToken))?.Dispose();
-        }
-        else if (roll < 88)
-        {
-            (await SendAsync(HttpMethod.Get, "/api/v1/quota", "quota", null, cancellationToken))?.Dispose();
-        }
-        else if (roll < 94)
-        {
-            await SendToSelfAsync(cancellationToken);
-        }
-        else
-        {
-            await ScheduleAndCancelAsync(cancellationToken);
+            case "list":
+                await ListAsync(cancellationToken);
+                break;
+            case "open":
+                await OpenAsync(cancellationToken);
+                break;
+            case "search":
+                await SearchAsync(cancellationToken);
+                break;
+            case "folders":
+                (await SendAsync(HttpMethod.Get, "/api/v1/folders", "folders", null, cancellationToken))?.Dispose();
+                break;
+            case "quota":
+                (await SendAsync(HttpMethod.Get, "/api/v1/quota", "quota", null, cancellationToken))?.Dispose();
+                break;
+            case "send":
+                await SendToSelfAsync(cancellationToken);
+                break;
+            case "schedule":
+                await ScheduleAndCancelAsync(cancellationToken);
+                break;
+            case "import":
+                await ImportAsync(cancellationToken);
+                break;
+            default:
+                throw new InvalidOperationException($"The profile has an action that is not known: {action}.");
         }
     }
 
@@ -146,7 +161,39 @@ internal sealed class User(RunOptions options, Stats stats, int number) : IDispo
     private async Task SendToSelfAsync(CancellationToken cancellationToken)
     {
         var body = new { to = new[] { new { name = string.Empty, address = account.Address } }, subject = "load " + number + " " + random.Next(), text = "Load test message." };
-        (await SendAsync(HttpMethod.Post, "/api/v1/messages", "send", JsonContent.Create(body), cancellationToken))?.Dispose();
+        using var response = await SendAsync(HttpMethod.Post, "/api/v1/messages", "send", JsonContent.Create(body), cancellationToken);
+        if (response is { IsSuccessStatusCode: true })
+        {
+            // The live channel is asked how long it takes until it says something after this (the "live-event" row of the report).
+            _ = Interlocked.Exchange(ref sentAt, Stopwatch.GetTimestamp());
+        }
+    }
+
+    /// <summary>
+    /// Putting a mail file into a folder of the test's own ("LoadTest": made on the first use and left behind, delete it after a long run). One import per mailbox at a time
+    /// is the application's rule (VIN-277), so with many users on a few mailboxes most answers are 429: the "import-busy" row counts them, they are not failures.
+    /// </summary>
+    private async Task ImportAsync(CancellationToken cancellationToken)
+    {
+        if (!importFolderReady)
+        {
+            using var made = await SendAsync(HttpMethod.Post, "/api/v1/folders", "setup", JsonContent.Create(new { name = "LoadTest", parent = (string?)null }), cancellationToken);
+            importFolderReady = made is { IsSuccessStatusCode: true } || made?.StatusCode == HttpStatusCode.Conflict;
+            if (!importFolderReady)
+            {
+                return;
+            }
+        }
+
+        var mail = string.Join("\r\n", $"From: Load <load@load.test>", $"To: {account.Address}", $"Subject: load import {number}", "Date: Mon, 01 Dec 2025 10:00:00 +0000",
+            $"Message-ID: <load-{number}-{random.NextInt64()}@load.test>", "Content-Type: text/plain; charset=utf-8", string.Empty, "Load test message.", string.Empty);
+        var content = new ByteArrayContent(Encoding.UTF8.GetBytes(mail));
+        content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("message/rfc822");
+        using var response = await SendAsync(HttpMethod.Post, "/api/v1/folders/LoadTest/import", "import", content, cancellationToken);
+        if (response is { StatusCode: HttpStatusCode.TooManyRequests })
+        {
+            stats.Record("import-busy", 0, true, null);
+        }
     }
 
     private async Task ScheduleAndCancelAsync(CancellationToken cancellationToken)
@@ -186,7 +233,10 @@ internal sealed class User(RunOptions options, Stats stats, int number) : IDispo
             var response = await client.SendAsync(request, cancellationToken);
             watch.Stop();
             Remember(response);
-            var ok = response.IsSuccessStatusCode || (action == "cancel" && response.StatusCode == HttpStatusCode.NotFound);
+            var ok = response.IsSuccessStatusCode
+                || (action == "cancel" && response.StatusCode == HttpStatusCode.NotFound)
+                || (action == "setup" && response.StatusCode == HttpStatusCode.Conflict)
+                || (action == "import" && response.StatusCode == HttpStatusCode.TooManyRequests);
             stats.Record(action, watch.Elapsed.TotalMilliseconds, ok, ok ? null : ((int)response.StatusCode).ToString(System.Globalization.CultureInfo.InvariantCulture));
             return response;
         }
@@ -253,6 +303,11 @@ internal sealed class User(RunOptions options, Stats stats, int number) : IDispo
                     }
 
                     stats.LiveFrame();
+                    // An invocation (not the ping every few seconds): the first one after a send is the time until the channel told about the new mail.
+                    if (Encoding.UTF8.GetString(buffer, 0, read.Count).Contains("\"type\":1", StringComparison.Ordinal) && Interlocked.Exchange(ref sentAt, 0) is var started and not 0)
+                    {
+                        stats.Record("live-event", Stopwatch.GetElapsedTime(started).TotalMilliseconds, true, null);
+                    }
                 }
                 catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
                 {

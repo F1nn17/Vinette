@@ -74,6 +74,7 @@ GNU Make, .NET SDK (версия в [backend/global.json](backend/global.json)),
 | `make dev-mail-down` | остановить dev-почту и удалить её данные |
 | `make seed` | загрузить тестовые письма из `backend/tests/fixtures` в ящики alice и bob (идемпотентно; нужен Python 3) |
 | `make seed-reset` | удалить загруженные ранее письма и загрузить заново |
+| `make backup-test` | копия → удаление тома → восстановление настоящего контейнера Vinette против dev-почты на Dovecot (нужны `make dev-mail`, `make docker`, Docker и Node 24): второй шаг, метка, отложенное письмо и ключ для скриптов должны пережить восстановление, а тот же архив без ключей — провалить проверку; скрипты `scripts/backup.sh`, `scripts/restore.sh`, порядок — [docs/backup-restore.md](docs/backup-restore.md); в CI — задание «Backup and restore»; в `make check` не входит |
 | `make load-test` | нагрузочный прогон работающего Vinette (`LOAD_ARGS="--users 50 --duration 120"`; программа `backend/tests/Vinette.LoadTest`, без зависимостей; бюджеты и порядок — [docs/performance.md](docs/performance.md)); в `make check` не входит, в CI — ручное задание «Load test» |
 | `make e2e` | Playwright e2e: поднимает dev-почту и загружает в неё тестовые письма (`E2E_MAIL=0` — не трогать), запускает бэкенд и Vite, прогоняет `frontend/e2e` |
 | `make docker` | образ `vinette:dev` |

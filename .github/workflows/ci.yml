@@ -156,7 +156,7 @@ jobs:
   gate:
     name: CI result
     if: always()
-    needs: [dependencies, check, coverage, integration, e2e, helm, secrets, docker]
+    needs: [dependencies, check, coverage, integration, e2e, helm, secrets, docker, backup-restore]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -473,6 +473,34 @@ jobs:
           echo "${sha256}  /tmp/gitleaks.tar.gz" | sha256sum -c -
           tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
           /tmp/gitleaks detect --source . --redact --no-banner
+
+  # Backup, wipe, restore (VIN-289, docs/backup-restore.md): the image against a real Dovecot, a second factor, a label, a scheduled mail and a key for
+  # scripts survive scripts/backup.sh -> deleted volume -> scripts/restore.sh, and the same archive without the keys is told apart from a good one.
+  backup-restore:
+    name: Backup and restore
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+
+      - name: Dev mail (Dovecot)
+        run: docker compose -f deploy/docker/compose.dovecot.yaml up -d --wait mailserver
+
+      - name: Build the image
+        run: make docker
+
+      - name: Backup, wipe, restore
+        run: bash scripts/backup-restore-test.sh
+
+      - name: Show the log of the image when something failed
+        if: failure()
+        run: docker logs vinette-backup-test || true
 
   docker:
     name: Docker image build
