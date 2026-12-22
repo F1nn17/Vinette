@@ -52,6 +52,7 @@ public sealed class MailHubTests(DovecotFixture dovecot) : IDisposable
                     provider.GetRequiredService<IHubContext<MailHub>>(),
                     provider.GetRequiredService<SessionService>(),
                     provider.GetRequiredService<ILogger<MailHubConnections>>(),
+                    provider.GetRequiredService<RejectedSessions>(),
                     interval)));
             }
         });
@@ -300,6 +301,36 @@ public sealed class MailHubTests(DovecotFixture dovecot) : IDisposable
         var arrived = await hub.NextEventAsync("arrived", TimeSpan.FromSeconds(90));
         Assert.NotNull(arrived);
         Assert.Equal("While the network was away", arrived.Value.GetProperty("message").GetProperty("subject").GetString());
+    }
+
+    [Fact]
+    public async Task A_Mailbox_The_Server_No_Longer_Opens_Ends_Its_Sessions_Without_A_Request()
+    {
+        // VIN-319: the administrator closes the mailbox (here: another password) and drops its connections; nobody in the browser does anything.
+        var web = await StartAsync();
+        var user = await SignInAsync(web);
+        var other = await SignInAsync(web, user.Account); // a second device, with no open connection
+        var sessions = web.Services.GetRequiredService<SessionService>();
+        var watcher = (MailboxWatcher)web.Services.GetRequiredService<IMailboxWatcher>();
+        using var hub = await ConnectAsync(web, user, negotiate: false);
+        await WaitUntilAsync(() => watcher.ConnectionCount == 1);
+        await Task.Delay(2000, Token);
+
+        _ = await dovecot.ChangePasswordAsync(user.Account, "closed-by-the-administrator", Token);
+        await dovecot.DoveadmAsync(Token, "auth", "cache", "flush", user.Account.Address);
+        await dovecot.DoveadmAsync(Token, "kick", user.Account.Address);
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        timeout.CancelAfter(Long);
+        while ((await sessions.ListAsync(user.Account.Address, timeout.Token)).Count > 0)
+        {
+            await Task.Delay(100, timeout.Token);
+        }
+
+        Assert.Null(await sessions.PeekAsync(user.Session, Token));
+        Assert.Null(await sessions.PeekAsync(other.Session, Token));
+        var connections = web.Services.GetRequiredService<MailHubConnections>();
+        await WaitUntilAsync(() => connections.Count == 0);
     }
 
     [Fact]
