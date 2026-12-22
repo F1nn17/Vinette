@@ -121,6 +121,7 @@ app.UseVinetteSingleValuedQuery();
 app.UseRateLimiter();
 app.UseVinetteMetrics();
 
+app.UseSecurityTxt();
 app.UseStaticFiles(new StaticFileOptions
 {
     // The service worker is asked for again every time (a browser checks it for a new version), and may control the whole application.
