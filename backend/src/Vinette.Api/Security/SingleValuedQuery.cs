@@ -1,3 +1,4 @@
+using Vinette.Api.Audit;
 using Vinette.Api.Errors;
 
 namespace Vinette.Api.Security;
@@ -37,6 +38,7 @@ public static class SingleValuedQuery
         {
             if (context.Request.Path.StartsWithSegments("/api") && Repeated(context.Request.Path, context.Request.Query) is not null)
             {
+                RefusalAuditMiddleware.Mark(context, RefusalReason.RepeatedParameter);
                 await Results.Problem(
                     statusCode: StatusCodes.Status400BadRequest,
                     title: "A parameter of the request is given more than once.",

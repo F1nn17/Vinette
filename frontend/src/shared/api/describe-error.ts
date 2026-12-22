@@ -26,6 +26,7 @@ export function describeApiError(error: unknown, t: Translate): string {
       case 'identity_not_allowed':
       case 'two_factor_disabled':
       case 'two_factor_unavailable':
+      case 'shared_state_reset':
       case 'two_factor_conflict':
       case 'second_factor_required':
       case 'filters_disabled':

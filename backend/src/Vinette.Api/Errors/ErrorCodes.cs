@@ -223,6 +223,9 @@ public static class ErrorCodes
     /// <summary>The installation requires a second step of signing in, so the last one cannot be turned off (409).</summary>
     public const string SecondFactorRequired = "second_factor_required";
 
+    /// <summary>The security state in the shared store was lost or replaced: signing in is closed until an administrator accepts that (503, VIN-313).</summary>
+    public const string SharedStateReset = "shared_state_reset";
+
     /// <summary>Prefix of the ProblemDetails "type" URI.</summary>
     public const string TypePrefix = "urn:vinette:error:";
 

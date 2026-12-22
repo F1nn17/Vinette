@@ -25,6 +25,7 @@
       "unverified": "Votre organisation n’a pas confirmé votre adresse e-mail. Contactez votre administrateur.",
       "subjectMismatch": "Cette connexion ne correspond pas à la personne à laquelle cette boîte est liée dans votre organisation. Contactez votre administrateur.",
       "assurance": "Votre organisation n’a pas confirmé un mode de connexion assez sûr. Connectez-vous avec l’étape de vérification supplémentaire ou contactez votre administrateur.",
+      "reset": "La connexion est fermée pour le moment : une partie des données qui la protègent a été perdue. Prévenez votre administrateur.",
       "stale": "Votre connexion auprès de votre organisation est trop ancienne. Reconnectez-vous là-bas puis réessayez. Si cela ne suffit pas, contactez votre administrateur."
     },
     "errors": {
@@ -37,7 +38,8 @@
       "too_many_requests": "Trop de tentatives de connexion. Réessayez dans {{minutes}} min.",
       "validation_failed": "Vérifiez que l’adresse et le mot de passe sont complets et ne contiennent pas de caractères superflus.",
       "network": "Pas de connexion. Vérifiez votre connexion internet et réessayez.",
-      "unknown": "Connexion impossible. Réessayez."
+      "unknown": "Connexion impossible. Réessayez.",
+      "shared_state_reset": "La connexion est fermée pour le moment : une partie des données qui la protègent a été perdue. Prévenez votre administrateur."
     },
     "secondStep": {
       "lead": "Le mot de passe est correct. Encore une étape pour confirmer que c’est bien vous.",
@@ -709,7 +711,8 @@
     "webhooks_disabled": "L’annonce des nouveaux messages à une adresse web est désactivée ici.",
     "webhook_address_refused": "Cette adresse web ne peut pas être utilisée. Elle doit être une adresse sécurisée d’un site public, et non une adresse d’un réseau privé.",
     "calendar_not_organizer": "Seul l’organisateur de la réunion peut modifier la liste des participants.",
-    "second_factor_required": "Votre administrateur exige une seconde étape à la connexion : la dernière ne peut donc pas être retirée. Ajoutez-en d'abord une autre."
+    "second_factor_required": "Votre administrateur exige une seconde étape à la connexion : la dernière ne peut donc pas être retirée. Ajoutez-en d'abord une autre.",
+    "shared_state_reset": "La connexion est fermée pour le moment : une partie des données qui la protègent a été perdue. Prévenez votre administrateur."
   },
   "folders": {
     "inbox": "Boîte de réception",

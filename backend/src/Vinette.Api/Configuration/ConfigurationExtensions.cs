@@ -34,6 +34,7 @@ public static class ConfigurationExtensions
         AddValidated<MetricsOptions>(services, configuration, MetricsOptions.SectionName);
         AddValidated<AuditOptions>(services, configuration, AuditOptions.SectionName);
         services.AddSingleton<Vinette.Api.Audit.IAuditLog, Vinette.Api.Audit.AuditLog>();
+        services.AddSingleton<Vinette.Api.Audit.RefusalThrottle>();
         AddValidated<TracingOptions>(services, configuration, TracingOptions.SectionName);
         AddValidated<AuthOptions>(services, configuration, AuthOptions.SectionName);
         AddValidated<PasswordChangeOptions>(services, configuration, PasswordChangeOptions.SectionName);
@@ -61,6 +62,7 @@ public static class ConfigurationExtensions
         AddValidated<SecurityTxtOptions>(services, configuration, SecurityTxtOptions.SectionName);
         AddValidated<HardeningOptions>(services, configuration, HardeningOptions.SectionName);
         services.AddSingleton<IValidateOptions<HardeningOptions>, HardeningOptionsValidator>();
+        services.AddSingleton<IValidateOptions<HardeningOptions>, HardeningConnectionsValidator>();
         services.AddSingleton<IPostConfigureOptions<SessionLifetimeOptions>, HardeningSessionLimits>();
         services.AddSingleton<Vinette.Api.TwoFactor.SecondFactorPolicy>();
         _ = services.AddMemoryCache();

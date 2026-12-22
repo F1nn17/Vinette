@@ -7,7 +7,8 @@
 #   3. DISASTER: the application, its volume, Redis and its volume are deleted. The mail server is not ours and survives;
 #   4. restore as docs/backup-restore.md says, the clock runs (RTO); then sign-in, the second factor, a spent recovery code, the label, the key for
 #      scripts and the delivery of the scheduled mail by the restored instance are checked (scripts/backup-restore-check.mjs);
-#   5. the control: the same restore WITHOUT the Redis snapshot must fail the check, or the drill proves nothing.
+#   5. the control: the same restore WITHOUT the Redis snapshot. The volume remembers the marker of the state that Redis lost, so sign-in has to stay
+#      closed (shared_state_reset, VIN-313); after the administrator accepts the loss the check must still fail, or the drill proves nothing.
 # Needs docker and the image (IMAGE, default vinette:dev: make docker). Nothing is published on the host and nothing is left behind.
 # The summary goes to $GITHUB_STEP_SUMMARY when it is set.
 set -euo pipefail
@@ -92,12 +93,28 @@ restore() { # $1: "with-redis" or "without-redis"
   start_redis --appendonly yes --appendfsync everysec --save ""
   [ "$1" = with-redis ] && { [ "$(docker exec "$PREFIX-redis" redis-cli dbsize)" -gt 0 ] || fail "the data was lost when AOF was switched back on"; }
   start_vinette "$data" redis:6379
-  wait_ready 90
+}
+
+# wait_reset SECONDS: until the readiness of Vinette says that the shared state of Redis is lost.
+wait_reset() {
+  docker run --rm --label "vinette.test=$PREFIX" --network "$NETWORK" "$NODE_IMAGE" node -e "
+    const end = Date.now() + $1 * 1000;
+    (async () => {
+      while (Date.now() < end) {
+        try {
+          const r = await fetch('http://app:8080/api/v1/health/ready', { signal: AbortSignal.timeout(2000) });
+          if (r.status === 503 && (await r.json()).reason === 'shared_state_reset') return;
+        } catch {}
+        await new Promise((r) => setTimeout(r, 500));
+      }
+      process.exit(1);
+    })();" || { docker logs --tail 60 "$PREFIX-app" >&2 || true; fail "Vinette did not report shared_state_reset within $1 seconds"; }
 }
 
 step "4. Restore on a clean stand; the clock runs"
 restore_started=$(now)
 restore with-redis
+wait_ready 90
 ready_seconds=$(($(now) - restore_started))
 node_check backup-restore-check.mjs verify http://app:8080 /state/state.json
 verified_seconds=$(($(now) - restore_started))
@@ -106,6 +123,10 @@ step "5. The control: without the Redis snapshot the check has to fail"
 docker rm -f "$PREFIX-app" "$PREFIX-redis" >/dev/null
 docker volume rm "$data" "$redisdata" >/dev/null
 restore without-redis
+wait_reset 90
+echo "Sign-in is closed with shared_state_reset, as it has to be."
+docker exec "$PREFIX-app" dotnet /app/Vinette.Api.dll admin accept-shared-state-reset
+wait_ready 30
 if node_check backup-restore-check.mjs verify http://app:8080 /state/state.json; then
   fail "the check passed on a restore without the Redis snapshot: the check proves nothing"
 fi
@@ -121,5 +142,6 @@ echo "The check failed without the Redis snapshot, as it has to."
   echo "| Start of the restore to every check passed (includes the wait for the scheduled mail and for a new authenticator code) | $verified_seconds |"
   echo
   echo "Restored and checked: sign-in, second factor, a spent recovery code stays spent, label and colour, key for scripts, scheduled mail delivered."
+  echo "Control without the Redis snapshot: sign-in closed (shared_state_reset) until the loss was accepted, then the check failed."
   echo "RPO (ADR-0032): everything written after the backup is lost with the volumes. The time does not include fetching a backup, DNS or a new machine."
 } | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
