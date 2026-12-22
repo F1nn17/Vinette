@@ -73,8 +73,10 @@
 
 | Что | Статус | Источник |
 | --- | --- | --- |
-| Chromium (Playwright, «Desktop Chrome») — все сквозные сценарии, axe-core по ключевым экранам | Проверяется | `frontend/playwright.config.ts`, [accessibility.md](accessibility.md) |
-| Firefox, Safari (включая iOS), Edge, мобильные браузеры | Не проверялось в CI. Интерфейс использует стандартные возможности современных браузеров (Web Crypto, Service Worker, IndexedDB); расхождения возможны, прежде всего в PWA и уведомлениях | — |
+| Chromium (Playwright, «Desktop Chrome») — все сквозные сценарии, axe-core по ключевым экранам и по экранам, появившимся позже ([a11y-screens.spec.ts](../frontend/e2e/a11y-screens.spec.ts)) | Проверяется | `frontend/playwright.config.ts`, [accessibility.md](accessibility.md) |
+| Firefox (Playwright, «Desktop Firefox») — ключевые сценарии: вход и выход, чтение письма, написание и отправка, настройки, календарь (`auth`, `reading`, `compose`, `settings`, `calendar`) | Проверяется по расписанию (раз в неделю) и вручную, не обязательное условие слияния: [browsers.yml](../.github/workflows/browsers.yml), `make e2e-browsers`. Локально 2026-12-22 вместе с Chromium прошли 45 из 45 сценариев | `frontend/playwright.config.ts` (`crossBrowser`) |
+| Safari / WebKit (Playwright, «Desktop Safari») | **Не проверялось.** WebKit не возвращает серверу куки `__Host-` (Secure) по обычному `http://localhost`: вход невозможен, а на https в CI пока ничего не поднято. Проект WebKit включается в `playwright.config.ts`, только если `VINETTE_E2E_URL` начинается с `https://` (например, образ за TLS-прокси). Вручную в Safari и на iOS не открывалось | `frontend/playwright.config.ts` |
+| Edge, мобильные браузеры, Safari на iOS | Не проверялось. Интерфейс использует стандартные возможности современных браузеров (Web Crypto, Service Worker, IndexedDB); расхождения возможны, прежде всего в PWA и уведомлениях | — |
 | Шифрование писем в браузере (PGP, S/MIME): закрытые ключи только в IndexedDB этого браузера | Проверяется модульными тестами (Vitest); в Chromium не прогоняется как сквозной сценарий | [ADR-0027](adr/0027-pgp-and-smime.md) |
 
 ## Что проверяет CI
