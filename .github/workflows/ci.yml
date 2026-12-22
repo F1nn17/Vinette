@@ -355,10 +355,10 @@ jobs:
           retention-days: 7
 
   lighthouse:
-    name: Lighthouse (optional, report only)
+    name: Lighthouse (optional)
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # Not a gate (VIN-279): there are no thresholds yet; the report is kept as an artifact and read by a person.
+    # Not a gate (VIN-279): a score below the thresholds in frontend/lighthouserc.json turns this job red, but it does not block a merge.
     continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -384,6 +384,11 @@ jobs:
       - name: Measure the sign-in page (mobile profile)
         working-directory: frontend
         run: npx --yes @lhci/cli@0.18.0 collect --config=lighthouserc.json && npx --yes @lhci/cli@0.18.0 upload --config=lighthouserc.json
+
+      # The thresholds are what four runs of this job measured (VIN-317, docs/testing.md); the job itself stays optional.
+      - name: Hold the scores to the thresholds
+        working-directory: frontend
+        run: npx --yes @lhci/cli@0.18.0 assert --config=lighthouserc.json
 
       - name: Keep the report
         if: always()
