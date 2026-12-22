@@ -52,10 +52,13 @@ jobs:
         working-directory: backend/src/Vinette.Core
         env:
           EVENT: ${{ github.event_name }}
+          # The long fuzz rounds (Category=Long) are skipped: 8 tests take twenty times as long as the other 630, and each of them has a quick twin.
+          VINETTE_MUTATION_RUN: "1"
         run: |
+          # The break threshold is the score of the whole project, so the one-file check of a pull request is not held to it.
           extra=()
-          if [ "$EVENT" = "pull_request" ]; then extra=(--mutate "TwoFactor/Totp.cs"); fi
-          dotnet dotnet-stryker --config-file ../../stryker-config.json "${extra[@]}"
+          if [ "$EVENT" = "pull_request" ]; then extra=(--mutate "TwoFactor/Totp.cs" --break-at 0); fi
+          dotnet dotnet-stryker --config-file ../../stryker-config.json --concurrency 4 "${extra[@]}"
 
       - name: Score in the job summary
         if: always()

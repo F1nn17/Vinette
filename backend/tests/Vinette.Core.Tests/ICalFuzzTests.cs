@@ -35,7 +35,7 @@ public sealed class ICalFuzzTests
     [Fact]
     public void A_Damaged_Calendar_Is_Read_Written_And_Opened_Without_An_Exception_Quick() => DamagedCalendars(FuzzSupport.Quick);
 
-    [Fact]
+    [Fact(SkipWhen = nameof(FuzzSupport.MutationRun), SkipType = typeof(FuzzSupport), Skip = FuzzSupport.LongSkipped)]
     [Trait("Category", "Long")]
     public void A_Damaged_Calendar_Is_Read_Written_And_Opened_Without_An_Exception_Long() => DamagedCalendars(FuzzSupport.Long);
 
@@ -65,7 +65,7 @@ public sealed class ICalFuzzTests
     [Fact]
     public void A_Random_Rule_Opened_Far_From_Its_Start_Stays_Within_The_Time_Quick() => RandomRules(FuzzSupport.Quick);
 
-    [Fact]
+    [Fact(SkipWhen = nameof(FuzzSupport.MutationRun), SkipType = typeof(FuzzSupport), Skip = FuzzSupport.LongSkipped)]
     [Trait("Category", "Long")]
     public void A_Random_Rule_Opened_Far_From_Its_Start_Stays_Within_The_Time_Long() => RandomRules(FuzzSupport.Long / 4);
 
@@ -165,7 +165,7 @@ public sealed class ICalFuzzTests
     /// The measurement behind the default budget (docs/performance.md): the largest request the limits allow for one file (500 events, 200 000 steps each),
     /// opened without a shared budget. It prints the steps and the time; the assertion is only that it ends.
     /// </summary>
-    [Fact]
+    [Fact(SkipWhen = nameof(FuzzSupport.MutationRun), SkipType = typeof(FuzzSupport), Skip = FuzzSupport.LongSkipped)]
     [Trait("Category", "Long")]
     public void The_Worst_Case_Of_One_File_Without_A_Shared_Budget_Is_Measured()
     {

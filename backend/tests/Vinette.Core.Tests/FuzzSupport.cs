@@ -15,6 +15,14 @@ internal static class FuzzSupport
     /// <summary>Rounds of a test of the long category.</summary>
     public const int Long = 40_000;
 
+    /// <summary>
+    /// Set by the mutation run (<c>mutation.yml</c>): Stryker repeats the tests for thousands of changed copies of the code, and the long rounds alone take
+    /// twenty times as long as all other tests. Their quick twins, with the same seeds, stay in.
+    /// </summary>
+    public static bool MutationRun => Environment.GetEnvironmentVariable("VINETTE_MUTATION_RUN") == "1";
+
+    public const string LongSkipped = "The long rounds are left out of the mutation run.";
+
     /// <summary>The longest time one input may take to read, even on a slow runner.</summary>
     public static readonly TimeSpan PerInput = TimeSpan.FromSeconds(5);
 
