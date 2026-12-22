@@ -74,8 +74,36 @@ public sealed class ICalSeriesTests
     [InlineData("FREQ=MONTHLY;BYDAY=-1FR", "20261127", "2027-01-31", "2026-11-27 2026-12-25 2027-01-29")]
     [InlineData("FREQ=MONTHLY;BYDAY=5MO", "20261130", "2027-05-01", "2026-11-30 2027-03-29")]
     [InlineData("FREQ=MONTHLY;BYDAY=-5MO", "20261102", "2027-05-01", "2026-11-02 2027-03-01")]
+    // The 31st only in the months that have one, and either of two weekdays on the 13th.
+    [InlineData("FREQ=MONTHLY;BYMONTHDAY=31", "20260131", "2026-06-01", "2026-01-31 2026-03-31 2026-05-31")]
+    [InlineData("FREQ=MONTHLY;BYMONTHDAY=13;BYDAY=FR,SA", "20260213", "2026-12-01", "2026-02-13 2026-03-13 2026-06-13 2026-11-13")]
     public void A_Series_Happens_On_The_Days_Of_Its_Rule(string rule, string start, string to, string expected) =>
         Assert.Equal(expected.Split(' '), Times(rule, start + "T080000Z", "2026-01-01T00:00:00", to + "T00:00:00"));
+
+    [Fact]
+    public void A_Single_Event_Is_Not_Marked_As_Repeating_And_A_Changed_Occurrence_Is()
+    {
+        var single = ICalCodec.Parse(Ics(Event("DTSTART:20261120T100000Z")))!.Events;
+        var changed = ICalCodec.Parse(Ics(Event("RECURRENCE-ID:20261120T100000Z", "DTSTART:20261120T110000Z")))!.Events;
+        var from = Utc("2026-11-01T00:00:00");
+        var to = Utc("2026-12-01T00:00:00");
+
+        Assert.False(Assert.Single(ICalCodec.Expand(single, from, to)).Repeating);
+        Assert.True(Assert.Single(ICalCodec.Expand(changed, from, to)).Repeating);
+    }
+
+    [Fact]
+    public void A_Series_Is_Cut_When_The_Budget_Of_Steps_Runs_Out()
+    {
+        var events = ICalCodec.Parse(Ics(Event("DTSTART:20261101T080000Z", "RRULE:FREQ=DAILY")))!.Events;
+        var budget = new ExpansionBudget(10);
+
+        var times = ICalCodec.Expand(events, Utc("2026-11-01T00:00:00"), Utc("2026-12-01T00:00:00"), budget: budget);
+
+        // A step for each period of the rule and one for each day in it.
+        Assert.Equal(5, times.Count);
+        Assert.True(budget.Exhausted);
+    }
 
     [Fact]
     public void A_Series_Runs_To_The_Last_Year_There_Is()

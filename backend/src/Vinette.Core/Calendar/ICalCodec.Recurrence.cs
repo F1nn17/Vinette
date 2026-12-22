@@ -242,7 +242,9 @@ public static partial class ICalCodec
                 yield break;
             }
 
-            if (Period(first, rule, k) is not { } days)
+            // Declared apart from the check: a pattern variable is unassigned once a mutation drops the break, and Stryker then skips the whole method.
+            var days = Period(first, rule, k);
+            if (days is null)
             {
                 yield break; // past the year 9999
             }
