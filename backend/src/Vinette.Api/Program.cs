@@ -131,6 +131,10 @@ app.UseStaticFiles(new StaticFileOptions
             context.Context.Response.Headers.CacheControl = "no-cache";
             context.Context.Response.Headers["Service-Worker-Allowed"] = "/";
         }
+        else if (string.Equals(context.File.Name, "security.txt", StringComparison.Ordinal))
+        {
+            context.Context.Response.ContentType = "text/plain; charset=utf-8"; // RFC 9116 asks for the charset (VIN-320)
+        }
     },
 });
 app.UseAuthentication();
