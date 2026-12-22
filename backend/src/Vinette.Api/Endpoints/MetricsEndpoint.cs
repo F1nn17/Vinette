@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using OpenTelemetry.Metrics;
 using Vinette.Api.Configuration;
 using Vinette.Api.Errors;
+using Vinette.Core.Telemetry;
 using Vinette.Mail;
 
 namespace Vinette.Api.Endpoints;
@@ -28,7 +29,7 @@ public static class MetricsEndpoint
         // The framework's own meters need no extra package: requests (rate, time, status by route template, never the real path), the web
         // server (connections), live connections of the update channel, and the runtime (memory, collections, threads).
         _ = services.AddOpenTelemetry().WithMetrics(metrics => metrics
-            .AddMeter(MailMetrics.MeterName, AppMetrics.MeterName)
+            .AddMeter(MailMetrics.MeterName, AppMetrics.MeterName, ExternalCalls.Name)
             .AddMeter("Microsoft.AspNetCore.Hosting", "Microsoft.AspNetCore.Server.Kestrel", "Microsoft.AspNetCore.Http.Connections", "System.Runtime")
             .AddPrometheusExporter());
         return services;

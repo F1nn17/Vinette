@@ -10,6 +10,7 @@ using Vinette.Api.SharedState;
 using Vinette.Api.TwoFactor;
 using Vinette.Core.Mail;
 using Vinette.Core.Sessions;
+using Vinette.Mail;
 
 namespace Vinette.Api.Accounts;
 
@@ -86,6 +87,7 @@ public static class AccountEndpoints
         IOptions<AccountsOptions> options,
         SessionService sessions,
         IMailSessionFactory factory,
+        ShortConnectionGate checkGate,
         ILoginAttempts attempts,
         IMailboxGate gate,
         IAuditLog audit,
@@ -167,6 +169,8 @@ public static class AccountEndpoints
                 try
                 {
                     // Only the servers of the list are ever reached: the route comes from the configuration, not from the request.
+                    // A place for the connection, as for a sign-in (VIN-292): a crowd of mailboxes connected at once must not open that many connections.
+                    using var place = await checkGate.EnterAsync(cancellationToken);
                     await using var opened = await factory.OpenAsync(probe, cancellationToken);
                 }
                 catch (MailAccessRevokedException)

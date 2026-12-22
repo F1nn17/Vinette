@@ -1,0 +1,126 @@
+# Alert rules for Vinette (VIN-288), as a plain Prometheus rule file: `promtool check rules deploy/observability/prometheus-rules.yaml`.
+# The Helm chart wraps the same file in a PrometheusRule (monitoring.prometheusRule.enabled); `job="vinette"` and `deployment="vinette"` are replaced there by the
+# name of the release. Without the chart, replace them by the job of your scrape and the name of your Deployment.
+#
+# THE THRESHOLDS ARE STARTING VALUES, NOT MEASUREMENTS. They are guesses for a small installation (some tens of mailboxes). Watch the dashboard for a
+# few weeks, then set them to what your own installation does: a rule that fires every day is turned off by the people it should wake.
+# Metric names and what they count: docs/observability.md.
+groups:
+  - name: vinette-availability
+    rules:
+      - alert: VinetteDown
+        expr: up{job="vinette"} == 0
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: Vinette does not answer the scrape
+          description: Prometheus cannot read /metrics of {{ $labels.instance }} for 5 minutes (the pod is down, or the token of the metrics is wrong).
+
+      - alert: VinetteReplicasShort
+        # Needs kube-state-metrics.
+        expr: kube_deployment_status_replicas_available{deployment="vinette"} < kube_deployment_spec_replicas{deployment="vinette"}
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: Fewer Vinette pods are ready than asked for
+          description: '{{ $value }} pods are ready; the Deployment asks for more. With one replica this means the application is down.'
+
+      - alert: VinetteHigh5xxShare
+        expr: |
+          sum(rate(http_server_request_duration_seconds_count{job="vinette",http_response_status_code=~"5.."}[5m]))
+            / sum(rate(http_server_request_duration_seconds_count{job="vinette"}[5m])) > 0.05
+          and sum(rate(http_server_request_duration_seconds_count{job="vinette"}[5m])) > 0.1
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: More than 5 % of the requests fail with a server error
+          description: Look at the 503 codes first (mail server, Redis), then at the logs by the CorrelationId of a failed request.
+
+  - name: vinette-dependencies
+    rules:
+      - alert: VinetteMailServerUnavailable
+        expr: sum(rate(vinette_mail_errors_total{job="vinette",kind="unavailable"}[5m])) > 0.2
+        for: 10m
+        labels: {severity: critical}
+        annotations:
+          summary: The mail server (IMAP) is not reachable for Vinette
+          description: Requests end with 503 mail_unavailable. Check the mail server, the network between the two and the certificate.
+
+      - alert: VinetteSubmissionFailing
+        expr: |
+          sum(rate(vinette_external_call_duration_seconds_count{job="vinette",target="smtp",outcome=~"error|timeout"}[10m]))
+            / sum(rate(vinette_external_call_duration_seconds_count{job="vinette",target="smtp"}[10m])) > 0.2
+          and sum(rate(vinette_external_call_duration_seconds_count{job="vinette",target="smtp"}[10m])) > 0.02
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: Sending mail (SMTP submission) fails more than one time in five
+
+      - alert: VinetteSlowMailCommands
+        expr: histogram_quantile(0.95, sum by (le) (rate(vinette_mail_command_duration_seconds_bucket{job="vinette"}[10m]))) > 5
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: Mail server commands are slow (95th percentile above 5 s)
+
+      - alert: VinetteSharedStateUnavailable
+        # Redis away: what it guards (limits, tokens, second factor, queues) is refused, never let through.
+        expr: sum(increase(vinette_shared_state_unavailable_total{job="vinette"}[5m])) > 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: Redis (the shared state) cannot be reached
+          description: Sign-in, sending, script keys and queues are refused with 503 until it is back.
+
+      - alert: VinetteExternalCallsFailing
+        expr: |
+          sum by (target) (rate(vinette_external_call_duration_seconds_count{job="vinette",target=~"webhook|webpush|dav|wkd|oidc|managesieve",outcome=~"error|timeout"}[15m]))
+            / sum by (target) (rate(vinette_external_call_duration_seconds_count{job="vinette",target=~"webhook|webpush|dav|wkd|oidc|managesieve"}[15m])) > 0.5
+          and sum by (target) (rate(vinette_external_call_duration_seconds_count{job="vinette",target=~"webhook|webpush|dav|wkd|oidc|managesieve"}[15m])) > 0.02
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: 'More than half of the calls to {{ $labels.target }} fail'
+          description: Webhooks and push services of users can fail on their own; calendars, contacts, filters and the identity provider are yours to look at.
+
+  - name: vinette-queues
+    rules:
+      - alert: VinetteWebhookQueueGrowing
+        expr: max(vinette_webhooks_queued{job="vinette"}) > 500 or max(vinette_webhooks_oldest_age_seconds{job="vinette"}) > 900
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: Webhook announcements wait too long (more than 500 queued, or the oldest older than 15 minutes)
+          description: A receiver does not answer, or the instance cannot keep up. The queue is bounded (Webhooks:MaxQueued); when it is full the mailbox is not read further, nothing is lost.
+
+      - alert: VinetteScheduledMailOverdue
+        expr: max(vinette_scheduled_oldest_overdue_seconds{job="vinette"}) > 300
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: A scheduled message is more than 5 minutes past its time
+
+      - alert: VinetteSharedWriteConflicts
+        # Writers that lost the compare-and-set and redid the change; a few are normal, a steady stream means instances fight over one document.
+        expr: sum(rate(vinette_shared_state_conflicts_total{job="vinette"}[10m])) > 1
+        for: 15m
+        labels: {severity: info}
+        annotations:
+          summary: Instances often lose the race for a shared document
+
+      - alert: VinetteTransfersRefused
+        expr: sum(rate(vinette_requests_refused_total{job="vinette",reason="transfer_capacity"}[10m])) > 0
+        for: 10m
+        labels: {severity: info}
+        annotations:
+          summary: Imports and exports are turned away because the instance is full (Transfer limits)
+
+  - name: vinette-resources
+    rules:
+      - alert: VinetteMemoryHigh
+        # The chart asks for a limit of 512Mi; set the number to about 85 % of the limit you use.
+        expr: max(dotnet_process_memory_working_set_bytes{job="vinette"}) > 435 * 1024 * 1024
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: A Vinette pod is near its memory limit

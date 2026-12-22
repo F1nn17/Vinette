@@ -1,6 +1,6 @@
 # Runbook: что делать, когда что-то не так
 
-Для дежурного. Для каждого симптома: как понять, что случилось, и что делать. Справочник настроек — [admin-guide.md](admin-guide.md), копии и откат — [backup-and-update.md](backup-and-update.md).
+Для дежурного. Для каждого симптома: как понять, что случилось, и что делать. Справочник настроек — [admin-guide.md](admin-guide.md), копии и откат — [backup-and-update.md](backup-and-update.md), восстановление по шагам — [backup-restore.md](backup-restore.md).
 
 ## Быстрая диагностика
 

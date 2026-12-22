@@ -60,6 +60,7 @@ public static class TransferEndpoints
     private static IResult Refused(HttpContext http, TransferRefusal refusal, TransferOptions limits)
     {
         http.Response.Headers.RetryAfter = limits.RetryAfterSeconds.ToString(CultureInfo.InvariantCulture);
+        Vinette.Api.Endpoints.AppMetrics.RequestRefused(refusal == TransferRefusal.Busy ? "transfer_busy" : "transfer_capacity");
         return refusal == TransferRefusal.Busy
             ? Problem(StatusCodes.Status429TooManyRequests, "A transfer of this mailbox is already running.", ErrorCodes.TransferBusy)
             : Problem(StatusCodes.Status503ServiceUnavailable, "The server is moving as much mail as it can. Try again in a moment.", ErrorCodes.TransferCapacity);

@@ -27,7 +27,7 @@ internal static class LoadTestProgram
             return 0;
         }
 
-        Console.WriteLine($"Load test of {options.Url}: {options.Users} users, {options.Duration.TotalSeconds:0}s after a {options.RampUp.TotalSeconds:0}s ramp-up.");
+        Console.WriteLine($"Load test of {options.Url}, profile {options.Profile}: {options.Users} users, {options.Duration.TotalSeconds:0}s after a {options.RampUp.TotalSeconds:0}s ramp-up.");
         var stats = new Stats();
         var watch = Stopwatch.StartNew();
         var started = DateTimeOffset.UtcNow;
@@ -94,6 +94,20 @@ internal static class LoadTestProgram
         {
             Console.Error.WriteLine($"FAIL: listing a folder has p95 {list.P95Ms:0} ms, above {maxList:0} ms.");
             failed = true;
+        }
+
+        foreach (var (action, limit) in options.MaxP95Ms)
+        {
+            if (summary.Actions.FirstOrDefault(a => a.Action == action) is not { } found)
+            {
+                Console.Error.WriteLine($"FAIL: the limit for '{action}' is set, but the run made no such request.");
+                failed = true;
+            }
+            else if (found.P95Ms > limit)
+            {
+                Console.Error.WriteLine($"FAIL: {action} has p95 {found.P95Ms:0} ms, above {limit:0} ms.");
+                failed = true;
+            }
         }
 
         return failed ? 1 : 0;

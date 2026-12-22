@@ -75,6 +75,7 @@ docker compose -f deploy/docker/compose.yaml up -d
 - [docs/admin-guide.md](docs/admin-guide.md) — руководство администратора: все настройки, данные, журнал, обновление
 - [docs/mail-server.md](docs/mail-server.md) — требования к почтовому серверу
 - [docs/backup-and-update.md](docs/backup-and-update.md) — резервные копии, восстановление, обновление
+- [docs/backup-restore.md](docs/backup-restore.md) — полный перечень данных, скрипты копии и восстановления, порядок для дежурного
 - [docs/upgrade.md](docs/upgrade.md) — обновление между выпусками: что проверено, переход на Redis, откат
 - [docs/reverse-proxy.md](docs/reverse-proxy.md) — HTTPS и reverse proxy (nginx, Caddy, Traefik)
 - [docs/white-label.md](docs/white-label.md) — свой бренд
