@@ -25,8 +25,6 @@ public sealed class RedisTwoFactorStore(RedisCasDocuments documents) : ITwoFacto
     private const int MaxAttempts = 40;
     private const int MaxDocumentBytes = 256 * 1024;
 
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
-
     /// <summary>For tests only: runs between reading a document and writing the change, to let another instance in.</summary>
     internal Func<Task>? AfterRead { get; set; }
 
@@ -38,17 +36,7 @@ public sealed class RedisTwoFactorStore(RedisCasDocuments documents) : ITwoFacto
     }
 
     /// <summary>Whether bytes are a second-factor document (an import must not take in what it cannot read).</summary>
-    internal static bool IsDocument(byte[] bytes)
-    {
-        try
-        {
-            return JsonSerializer.Deserialize<TwoFactorRecord>(bytes, Json) is not null;
-        }
-        catch (JsonException)
-        {
-            return false;
-        }
-    }
+    internal static bool IsDocument(byte[] bytes) => FileTwoFactorStore.Format.IsReadable(bytes);
 
     public async Task<TwoFactorRecord> GetAsync(string mailbox, CancellationToken cancellationToken) =>
         (await ReadAsync(IdOf(mailbox), cancellationToken).ConfigureAwait(false)).Record;
@@ -71,7 +59,7 @@ public sealed class RedisTwoFactorStore(RedisCasDocuments documents) : ITwoFacto
                 return changed; // nothing to write (a refused code, a change that found nothing to do)
             }
 
-            var bytes = JsonSerializer.SerializeToUtf8Bytes(changed, Json);
+            var bytes = FileTwoFactorStore.Format.Serialize(changed);
             if (bytes.Length > MaxDocumentBytes)
             {
                 throw new TwoFactorUnavailableException("The document is too large.");
@@ -119,7 +107,7 @@ public sealed class RedisTwoFactorStore(RedisCasDocuments documents) : ITwoFacto
 
         try
         {
-            return (stored.Version, JsonSerializer.Deserialize<TwoFactorRecord>(stored.Bytes, Json) ?? throw new JsonException("The document is empty."));
+            return (stored.Version, FileTwoFactorStore.Format.Deserialize(stored.Bytes) ?? throw new JsonException("The document is empty."));
         }
         catch (JsonException exception)
         {

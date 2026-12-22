@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Options;
 using Vinette.Api.Configuration;
 using Vinette.Api.Settings;
+using Vinette.Api.Storage;
 using Vinette.Core.Mail;
 using Vinette.Core.Tokens;
 
@@ -17,45 +18,36 @@ namespace Vinette.Api.Tokens;
 /// </summary>
 public sealed class FileAppTokenStore : IAppTokenStore, IDisposable
 {
-    private const int LockStripes = 64;
     private const long MaxDocumentBytes = 1024 * 1024;
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
-    private readonly string directory;
-    private readonly SemaphoreSlim[] locks = [.. Enumerable.Range(0, LockStripes).Select(_ => new SemaphoreSlim(1, 1))];
+    private readonly FileDocumentDirectory files;
 
     public FileAppTokenStore(IOptions<SettingsOptions> settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        directory = Path.Combine(FileUserSettingsStore.ResolveDirectory(settings.Value.Path), "app-tokens");
-        _ = Directory.CreateDirectory(directory);
-        if (!OperatingSystem.IsWindows())
-        {
-            File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        }
+        files = new FileDocumentDirectory(Path.Combine(FileUserSettingsStore.ResolveDirectory(settings.Value.Path), "app-tokens"));
     }
 
     /// <summary>For tests only: runs between reading a document and changing it, to lay two instances' writes over each other (VIN-275, the known gap N-01 / VIN-276).</summary>
     internal Func<Task>? AfterRead { get; set; }
 
-    private sealed record Document(List<AppTokenRecord> Tokens);
+    /// <summary>The document of one mailbox; the Redis store keeps the same one (<see cref="Format"/> writes and reads it for both).</summary>
+    internal sealed record Document(List<AppTokenRecord> Tokens);
+
+    /// <summary>The way a token document is written and read, in files and in Redis (a version number for the day its shape changes, VIN-294).</summary>
+    internal static readonly VersionedJson<Document> Format = new(Json);
 
     public string MailboxPart(string address) => HashOf(address)[..32];
 
     private static string HashOf(string address) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(MailboxKey.Of(address))));
 
-    private string PathOfPart(string part, out SemaphoreSlim gate)
-    {
-        gate = locks[Convert.ToInt32(part[..2], 16) % LockStripes];
-        return Path.Combine(directory, part + ".json");
-    }
-
     private static bool IsPart(string part) => part.Length == 32 && part.All(char.IsAsciiHexDigitLower);
 
     public async Task<IReadOnlyList<AppTokenRecord>> ListAsync(string address, CancellationToken cancellationToken)
     {
-        var path = PathOfPart(MailboxPart(address), out var gate);
+        var path = files.PathOfId(MailboxPart(address), out var gate);
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -74,7 +66,7 @@ public sealed class FileAppTokenStore : IAppTokenStore, IDisposable
             return null;
         }
 
-        var path = PathOfPart(mailboxPart, out var gate);
+        var path = files.PathOfId(mailboxPart, out var gate);
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -160,7 +152,7 @@ public sealed class FileAppTokenStore : IAppTokenStore, IDisposable
     public async Task<IReadOnlyList<AppTokenRecord>> ListWithWebhooksAsync(CancellationToken cancellationToken)
     {
         var found = new List<AppTokenRecord>();
-        foreach (var file in Directory.EnumerateFiles(directory, "*.json"))
+        foreach (var file in Directory.EnumerateFiles(files.Path, "*.json"))
         {
             var part = Path.GetFileNameWithoutExtension(file);
             if (!IsPart(part))
@@ -168,7 +160,7 @@ public sealed class FileAppTokenStore : IAppTokenStore, IDisposable
                 continue;
             }
 
-            var path = PathOfPart(part, out var gate);
+            var path = files.PathOfId(part, out var gate);
             await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
@@ -186,7 +178,7 @@ public sealed class FileAppTokenStore : IAppTokenStore, IDisposable
     public async Task<IReadOnlyList<AppTokenRecord>> RemoveExpiredAsync(DateTimeOffset expiredBefore, CancellationToken cancellationToken)
     {
         var removed = new List<AppTokenRecord>();
-        foreach (var file in Directory.EnumerateFiles(directory, "*.json"))
+        foreach (var file in Directory.EnumerateFiles(files.Path, "*.json"))
         {
             var part = Path.GetFileNameWithoutExtension(file);
             if (!IsPart(part))
@@ -194,7 +186,7 @@ public sealed class FileAppTokenStore : IAppTokenStore, IDisposable
                 continue;
             }
 
-            var path = PathOfPart(part, out var gate);
+            var path = files.PathOfId(part, out var gate);
             await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
@@ -221,7 +213,7 @@ public sealed class FileAppTokenStore : IAppTokenStore, IDisposable
 
     private async Task ChangeAsync(string address, Func<Document, Document> change, CancellationToken cancellationToken)
     {
-        var path = PathOfPart(MailboxPart(address), out var gate);
+        var path = files.PathOfId(MailboxPart(address), out var gate);
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -247,13 +239,13 @@ public sealed class FileAppTokenStore : IAppTokenStore, IDisposable
             return;
         }
 
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(changed, Json);
+        var bytes = Format.Serialize(changed);
         if (bytes.Length > MaxDocumentBytes)
         {
             throw new AppTokensUnavailableException("The document is too large.");
         }
 
-        await FileUserSettingsStore.WriteAsync(path, bytes, cancellationToken).ConfigureAwait(false);
+        await FileDocuments.WriteAtomicAsync(path, bytes, cancellationToken).ConfigureAwait(false);
     }
 
     private static async Task<Document> ReadAsync(string path, CancellationToken cancellationToken)
@@ -272,7 +264,7 @@ public sealed class FileAppTokenStore : IAppTokenStore, IDisposable
             }
 
             await using var stream = File.OpenRead(path);
-            return await JsonSerializer.DeserializeAsync<Document>(stream, Json, cancellationToken).ConfigureAwait(false)
+            return await Format.DeserializeAsync(stream, cancellationToken).ConfigureAwait(false)
                 ?? throw new JsonException("The document is empty.");
         }
         catch (JsonException exception)
@@ -285,13 +277,7 @@ public sealed class FileAppTokenStore : IAppTokenStore, IDisposable
         }
     }
 
-    public void Dispose()
-    {
-        foreach (var gate in locks)
-        {
-            gate.Dispose();
-        }
-    }
+    public void Dispose() => files.Dispose();
 }
 
 /// <summary>The token documents cannot be read or written (damaged, no space): nothing is changed and nothing is answered from a guess.</summary>

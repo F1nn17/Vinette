@@ -4,6 +4,7 @@ using System.Text.Json;
 using Vinette.Api.SharedState;
 using Vinette.Core.Mail;
 using Vinette.Core.Tokens;
+using Document = Vinette.Api.Tokens.FileAppTokenStore.Document;
 
 namespace Vinette.Api.Tokens;
 
@@ -31,29 +32,15 @@ public sealed class RedisAppTokenStore(RedisCasDocuments documents) : IAppTokenS
     private const int MaxAttempts = 40;
     private const int MaxDocumentBytes = 1024 * 1024;
 
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
-
     /// <summary>For tests only: runs between reading a document and writing the change, to let another instance in.</summary>
     internal Func<Task>? AfterRead { get; set; }
-
-    private sealed record Document(List<AppTokenRecord> Tokens);
 
     public string MailboxPart(string address) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(MailboxKey.Of(address))))[..32];
 
     private static bool IsPart(string part) => part.Length == 32 && part.All(char.IsAsciiHexDigitLower);
 
     /// <summary>Whether bytes are a token document (an import must not take in what it cannot read).</summary>
-    internal static bool IsDocument(byte[] bytes)
-    {
-        try
-        {
-            return JsonSerializer.Deserialize<Document>(bytes, Json) is not null;
-        }
-        catch (JsonException)
-        {
-            return false;
-        }
-    }
+    internal static bool IsDocument(byte[] bytes) => FileAppTokenStore.Format.IsReadable(bytes);
 
     public async Task<IReadOnlyList<AppTokenRecord>> ListAsync(string address, CancellationToken cancellationToken) =>
         (await ReadAsync(MailboxPart(address), cancellationToken).ConfigureAwait(false)).Document.Tokens;
@@ -192,7 +179,7 @@ public sealed class RedisAppTokenStore(RedisCasDocuments documents) : IAppTokenS
 
         try
         {
-            return (stored.Version, JsonSerializer.Deserialize<Document>(stored.Bytes, Json) ?? throw new JsonException("The document is empty."));
+            return (stored.Version, FileAppTokenStore.Format.Deserialize(stored.Bytes) ?? throw new JsonException("The document is empty."));
         }
         catch (JsonException exception)
         {
@@ -221,7 +208,7 @@ public sealed class RedisAppTokenStore(RedisCasDocuments documents) : IAppTokenS
                 return;
             }
 
-            var bytes = document.Tokens.Count == 0 ? Array.Empty<byte>() : JsonSerializer.SerializeToUtf8Bytes(document, Json);
+            var bytes = document.Tokens.Count == 0 ? Array.Empty<byte>() : FileAppTokenStore.Format.Serialize(document);
             if (bytes.Length > MaxDocumentBytes)
             {
                 throw new AppTokensUnavailableException("The document is too large.");

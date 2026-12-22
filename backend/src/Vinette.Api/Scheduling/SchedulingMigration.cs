@@ -4,6 +4,7 @@ using Vinette.Api.Configuration;
 using Vinette.Api.Oidc;
 using Vinette.Api.Settings;
 using Vinette.Api.SharedState;
+using Vinette.Api.Storage;
 
 namespace Vinette.Api.Scheduling;
 
@@ -138,7 +139,7 @@ internal sealed partial class SchedulingMigration(SchedulingOptions options, Red
                 if (current.Bytes is not null)
                 {
                     _ = Directory.CreateDirectory(ChainsRoot);
-                    await FileUserSettingsStore.WriteAsync(Path.Combine(ChainsRoot, id + ".chain"), current.Bytes, cancellationToken).ConfigureAwait(false);
+                    await FileDocuments.WriteAtomicAsync(Path.Combine(ChainsRoot, id + ".chain"), current.Bytes, cancellationToken).ConfigureAwait(false);
                 }
 
                 done = await documents.TryWriteAsync(RedisRefreshChains.Kind, id, current.Version, [], cancellationToken, ShellKept).ConfigureAwait(false);

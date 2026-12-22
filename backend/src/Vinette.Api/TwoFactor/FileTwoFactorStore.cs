@@ -1,9 +1,8 @@
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
 using Vinette.Api.Configuration;
 using Vinette.Api.Settings;
+using Vinette.Api.Storage;
 using Vinette.Core.TwoFactor;
 
 namespace Vinette.Api.TwoFactor;
@@ -15,30 +14,26 @@ namespace Vinette.Api.TwoFactor;
 /// </summary>
 public sealed class FileTwoFactorStore : ITwoFactorStore, IDisposable
 {
-    private const int LockStripes = 64;
     private const long MaxDocumentBytes = 256 * 1024;
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
-    private readonly string directory;
+    /// <summary>The way a second-factor document is written and read, in files and in Redis (a version number for the day its shape changes, VIN-294).</summary>
+    internal static readonly VersionedJson<TwoFactorRecord> Format = new(Json);
+
+    private readonly FileDocumentDirectory files;
     private readonly SharedState.IDistributedLock sharedLock;
-    private readonly SemaphoreSlim[] locks = [.. Enumerable.Range(0, LockStripes).Select(_ => new SemaphoreSlim(1, 1))];
 
     public FileTwoFactorStore(IOptions<SettingsOptions> settings, SharedState.IDistributedLock? sharedLock = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         this.sharedLock = sharedLock ?? new SharedState.NoDistributedLock();
-        directory = System.IO.Path.Combine(FileUserSettingsStore.ResolveDirectory(settings.Value.Path), "two-factor");
-        Directory.CreateDirectory(directory);
-        if (!OperatingSystem.IsWindows())
-        {
-            File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        }
+        files = new FileDocumentDirectory(System.IO.Path.Combine(FileUserSettingsStore.ResolveDirectory(settings.Value.Path), "two-factor"));
     }
 
     public async Task<TwoFactorRecord> GetAsync(string mailbox, CancellationToken cancellationToken)
     {
-        var path = PathOf(mailbox, out var gate);
+        var path = files.PathOfMailbox(mailbox, out var gate);
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -53,21 +48,21 @@ public sealed class FileTwoFactorStore : ITwoFactorStore, IDisposable
     public async Task<TwoFactorRecord> UpdateAsync(string mailbox, Func<TwoFactorRecord, TwoFactorRecord> change, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(change);
-        var path = PathOf(mailbox, out var gate);
+        var path = files.PathOfMailbox(mailbox, out var gate);
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             await using var shared = await sharedLock.AcquireAsync("two-factor:" + Vinette.Core.Mail.MailboxKey.Of(mailbox), cancellationToken).ConfigureAwait(false);
             var current = await ReadAsync(path, cancellationToken).ConfigureAwait(false);
             var changed = change(current);
-            var document = JsonSerializer.SerializeToUtf8Bytes(changed, Json);
+            var document = Format.Serialize(changed);
             if (document.Length > MaxDocumentBytes)
             {
                 throw new TwoFactorUnavailableException("The document is too large.");
             }
 
             await shared.EnsureHeldAsync(cancellationToken).ConfigureAwait(false);
-            await FileUserSettingsStore.WriteAsync(path, document, cancellationToken).ConfigureAwait(false);
+            await FileDocuments.WriteAtomicAsync(path, document, cancellationToken).ConfigureAwait(false);
             return changed;
         }
         finally
@@ -76,21 +71,7 @@ public sealed class FileTwoFactorStore : ITwoFactorStore, IDisposable
         }
     }
 
-    public void Dispose()
-    {
-        foreach (var gate in locks)
-        {
-            gate.Dispose();
-        }
-    }
-
-    private string PathOf(string mailbox, out SemaphoreSlim gate)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(mailbox);
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(Vinette.Core.Mail.MailboxKey.Of(mailbox)));
-        gate = locks[hash[0] % LockStripes];
-        return System.IO.Path.Combine(directory, Convert.ToHexStringLower(hash) + ".json");
-    }
+    public void Dispose() => files.Dispose();
 
     private static async Task<TwoFactorRecord> ReadAsync(string path, CancellationToken cancellationToken)
     {
@@ -108,7 +89,7 @@ public sealed class FileTwoFactorStore : ITwoFactorStore, IDisposable
             }
 
             await using var stream = File.OpenRead(path);
-            return await JsonSerializer.DeserializeAsync<TwoFactorRecord>(stream, Json, cancellationToken).ConfigureAwait(false)
+            return await Format.DeserializeAsync(stream, cancellationToken).ConfigureAwait(false)
                 ?? throw new JsonException("The document is empty.");
         }
         catch (JsonException exception)

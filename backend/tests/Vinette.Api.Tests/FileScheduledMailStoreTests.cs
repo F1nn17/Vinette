@@ -53,6 +53,24 @@ public sealed class FileScheduledMailStoreTests : IDisposable
         Assert.Equal(expected.Bcc, actual.Bcc);
     }
 
+    [Fact]
+    public async Task A_Description_Carries_The_Version_Reads_Without_It_And_One_Of_A_Newer_Version_Is_Left_Alone()
+    {
+        var item = Item();
+        await Store().AddAsync(item, Mail, Token);
+        var path = Directory.GetFiles(directory, item.Id + ".json", SearchOption.AllDirectories).Single();
+        Assert.Matches("^\\s*\\{\\s*\"schemaVersion\":\\s*1,", await File.ReadAllTextAsync(path, Token));
+
+        var text = await File.ReadAllTextAsync(path, Token);
+        await File.WriteAllTextAsync(path, System.Text.RegularExpressions.Regex.Replace(text, "\"schemaVersion\":\\s*1,\\s*", string.Empty), Token); // written before there was a number
+        AssertSame(item, await Store().GetAsync(item.Mailbox, item.Id, Token));
+
+        await File.WriteAllTextAsync(path, text.Replace("\"schemaVersion\":1", "\"schemaVersion\":9", StringComparison.Ordinal).Replace("\"schemaVersion\": 1", "\"schemaVersion\": 9", StringComparison.Ordinal), Token);
+        Assert.Null(await Store().GetAsync(item.Mailbox, item.Id, Token)); // not a message for this version...
+        Assert.Contains("\"schemaVersion\"", await File.ReadAllTextAsync(path, Token), StringComparison.Ordinal); // ...and not deleted or rewritten
+        Assert.Contains("9", await File.ReadAllTextAsync(path, Token), StringComparison.Ordinal);
+    }
+
     private static readonly byte[] Mail = Encoding.UTF8.GetBytes("Subject: s" + (char)13 + (char)10 + (char)13 + (char)10 + "body");
 
     [Fact]

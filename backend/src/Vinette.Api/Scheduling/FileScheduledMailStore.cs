@@ -5,6 +5,7 @@ using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Options;
 using Vinette.Api.Configuration;
+using Vinette.Api.Storage;
 using Vinette.Core.Mail;
 using Vinette.Core.Scheduling;
 
@@ -28,6 +29,9 @@ public sealed partial class FileScheduledMailStore : IScheduledMailStore
     {
         Converters = { new JsonStringEnumConverter() },
     };
+
+    /// <summary>The way a scheduled message is written and read, in files and in Redis (a version number for the day its shape changes, VIN-294).</summary>
+    internal static readonly VersionedJson<ScheduledMail> Format = new(Json);
 
     private readonly string root;
     private readonly ConcurrentDictionary<string, SemaphoreSlim> locks = new(StringComparer.Ordinal);
@@ -64,7 +68,7 @@ public sealed partial class FileScheduledMailStore : IScheduledMailStore
         {
             // The mail first: a description without its mail would be a message that cannot be sent.
             await WriteAtomicAsync(Mail(item.Id), raw, cancellationToken).ConfigureAwait(false);
-            await WriteAtomicAsync(Description(item.Id), JsonSerializer.SerializeToUtf8Bytes(item, Json), cancellationToken).ConfigureAwait(false);
+            await WriteAtomicAsync(Description(item.Id), Format.Serialize(item), cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -203,7 +207,7 @@ public sealed partial class FileScheduledMailStore : IScheduledMailStore
 
         // Places above the current revision that nobody finished (their writers are dead or stalled for long) are skipped over, not reused.
         var next = item with { Revision = Math.Max(above.Count == 0 ? 0 : above.Max(f => f.Number), current.Revision) + 1 };
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(next, Json);
+        var bytes = Format.Serialize(next);
         var fence = Fence(item.Id, next.Revision);
         var startedAt = Clock();
         if (!await PublishAsync(fence, bytes, cancellationToken).ConfigureAwait(false))
@@ -303,7 +307,7 @@ public sealed partial class FileScheduledMailStore : IScheduledMailStore
         {
             try
             {
-                await WriteAtomicAsync(Description(id), JsonSerializer.SerializeToUtf8Bytes(published, Json), cancellationToken).ConfigureAwait(false); // finish the copy
+                await WriteAtomicAsync(Description(id), Format.Serialize(published), cancellationToken).ConfigureAwait(false); // finish the copy
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
@@ -505,13 +509,13 @@ public sealed partial class FileScheduledMailStore : IScheduledMailStore
                 }
 
                 var bytes = await File.ReadAllBytesAsync(file, cancellationToken).ConfigureAwait(false);
-                var item = JsonSerializer.Deserialize<ScheduledMail>(bytes, Json);
+                var item = Format.Deserialize(bytes);
                 // A file whose name and id differ was not written by this store.
                 return item is not null && (idOfFile ?? System.IO.Path.GetFileNameWithoutExtension(file)) == item.Id && WellFormedId().IsMatch(item.Id) ? item : null;
             }
-            catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException or JsonException)
+            catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException or JsonException or UnsupportedDocumentVersionException)
             {
-                return null; // removed meanwhile, or damaged: not a message
+                return null; // removed meanwhile, damaged, or written by a newer version (left where it is): not a message for this one
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {

@@ -1,9 +1,8 @@
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Options;
 using Vinette.Api.Configuration;
+using Vinette.Api.Storage;
 using Vinette.Core.Mail;
 using Vinette.Core.Settings;
 
@@ -17,8 +16,6 @@ namespace Vinette.Api.Settings;
 /// </summary>
 public sealed partial class FileSnoozeStore : ISnoozeStore, IDisposable
 {
-    private const int LockStripes = 64;
-
     /// <summary>Far more than <see cref="SnoozeNames.MaxEntries"/> times of the longest Message-ID and folder name take.</summary>
     private const long DefaultMaxDocumentBytes = 1024 * 1024;
 
@@ -29,11 +26,12 @@ public sealed partial class FileSnoozeStore : ISnoozeStore, IDisposable
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
-    private readonly string directory;
+    private static readonly VersionedJson<Document> Format = new(Json);
+
+    private readonly FileDocumentDirectory files;
     private readonly IUserSettingsStore settings;
     private readonly ILogger<FileSnoozeStore> logger;
     private readonly SharedState.IDistributedLock sharedLock;
-    private readonly SemaphoreSlim[] locks = [.. Enumerable.Range(0, LockStripes).Select(_ => new SemaphoreSlim(1, 1))];
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> moved = new(StringComparer.Ordinal);
 
     /// <summary>The size above which a document is neither read nor written; settable for tests.</summary>
@@ -45,18 +43,13 @@ public sealed partial class FileSnoozeStore : ISnoozeStore, IDisposable
         this.settings = settings;
         this.logger = logger;
         this.sharedLock = sharedLock ?? new SharedState.NoDistributedLock();
-        directory = System.IO.Path.Combine(FileUserSettingsStore.ResolveDirectory(options.Value.Path), "snooze");
-        Directory.CreateDirectory(directory);
-        if (!OperatingSystem.IsWindows())
-        {
-            File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        }
+        files = new FileDocumentDirectory(System.IO.Path.Combine(FileUserSettingsStore.ResolveDirectory(options.Value.Path), "snooze"));
     }
 
     public async Task<IReadOnlyList<SnoozeEntry>> GetAsync(string mailbox, CancellationToken cancellationToken)
     {
         await MoveFromSettingsAsync(mailbox, cancellationToken).ConfigureAwait(false);
-        var path = PathOf(mailbox, out var gate);
+        var path = files.PathOfMailbox(mailbox, out var gate);
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -77,14 +70,14 @@ public sealed partial class FileSnoozeStore : ISnoozeStore, IDisposable
 
     private async Task<IReadOnlyList<SnoozeEntry>> ChangeAsync(string mailbox, Func<IReadOnlyList<SnoozeEntry>, IReadOnlyList<SnoozeEntry>> change, CancellationToken cancellationToken)
     {
-        var path = PathOf(mailbox, out var gate);
+        var path = files.PathOfMailbox(mailbox, out var gate);
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             await using var shared = await sharedLock.AcquireAsync("snooze:" + mailbox.Trim(), cancellationToken).ConfigureAwait(false);
             for (var attempt = 0; attempt < 3; attempt++)
             {
-                var before = await ReadRawAsync(path, cancellationToken).ConfigureAwait(false);
+                var before = await FileDocuments.ReadRawAsync(path, cancellationToken).ConfigureAwait(false);
                 var current = await ReadAsync(path, cancellationToken).ConfigureAwait(false);
                 var changed = change(current);
                 if (changed.Count > SnoozeNames.MaxEntries)
@@ -92,19 +85,19 @@ public sealed partial class FileSnoozeStore : ISnoozeStore, IDisposable
                     throw new TooManySnoozesException();
                 }
 
-                var document = JsonSerializer.SerializeToUtf8Bytes(new Document(changed), Json);
+                var document = Format.Serialize(new Document(changed));
                 if (document.Length > MaxDocumentBytes)
                 {
                     throw new TooManySnoozesException(); // the lawful limits of one time make this unreachable for MaxEntries times; if it is reached, nothing more is kept
                 }
 
                 await shared.EnsureHeldAsync(cancellationToken).ConfigureAwait(false);
-                if (!(await ReadRawAsync(path, cancellationToken).ConfigureAwait(false)).AsSpan().SequenceEqual(before))
+                if (!(await FileDocuments.ReadRawAsync(path, cancellationToken).ConfigureAwait(false)).AsSpan().SequenceEqual(before))
                 {
                     continue; // someone wrote while this holder stood still: the change is made again on what they wrote
                 }
 
-                await FileUserSettingsStore.WriteAsync(path, document, cancellationToken).ConfigureAwait(false);
+                await FileDocuments.WriteAtomicAsync(path, document, cancellationToken).ConfigureAwait(false);
                 return changed;
             }
 
@@ -140,33 +133,7 @@ public sealed partial class FileSnoozeStore : ISnoozeStore, IDisposable
         moved[key] = true;
     }
 
-    public void Dispose()
-    {
-        foreach (var gate in locks)
-        {
-            gate.Dispose();
-        }
-    }
-
-    private string PathOf(string mailbox, out SemaphoreSlim gate)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(mailbox);
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(Vinette.Core.Mail.MailboxKey.Of(mailbox)));
-        gate = locks[hash[0] % LockStripes];
-        return System.IO.Path.Combine(directory, Convert.ToHexStringLower(hash) + ".json");
-    }
-
-    private static async Task<byte[]> ReadRawAsync(string path, CancellationToken cancellationToken)
-    {
-        try
-        {
-            return await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
-        {
-            return [];
-        }
-    }
+    public void Dispose() => files.Dispose();
 
     private async Task<IReadOnlyList<SnoozeEntry>> ReadAsync(string path, CancellationToken cancellationToken)
     {
@@ -184,7 +151,7 @@ public sealed partial class FileSnoozeStore : ISnoozeStore, IDisposable
             }
 
             await using var stream = File.OpenRead(path);
-            var document = await JsonSerializer.DeserializeAsync<Document>(stream, Json, cancellationToken).ConfigureAwait(false);
+            var document = await Format.DeserializeAsync(stream, cancellationToken).ConfigureAwait(false);
             if (document?.Entries is not { } entries || entries.Count > SnoozeNames.MaxEntries
                 || entries.Any(e => !Enum.IsDefined(e.Kind) || !SnoozeNames.CanKeepUnder(e.MessageId) || e.Folder is not { Length: > 0 and <= 255 } || e.Folder.Any(char.IsControl)))
             {
@@ -196,15 +163,7 @@ public sealed partial class FileSnoozeStore : ISnoozeStore, IDisposable
         catch (JsonException)
         {
             // Not what this store wrote: kept aside for the administrator. The times are lost; a message that waits without a time comes back at the next check.
-            try
-            {
-                File.Move(path, $"{path}.damaged", overwrite: true);
-            }
-            catch (IOException)
-            {
-                // It stays where it is and is replaced by the next change.
-            }
-
+            FileDocuments.SetAside(path);
             LogDamaged();
             return [];
         }
