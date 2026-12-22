@@ -65,6 +65,7 @@ builder.Services.AddVinetteSessions();
 builder.Services.AddVinetteSettings();
 builder.Services.AddVinetteTwoFactor();
 builder.Services.AddVinetteAppTokens();
+builder.Services.AddVinetteSecurityJournal();
 builder.Services.AddVinetteAttachments();
 builder.Services.AddVinetteScheduling();
 builder.Services.AddVinetteAuthentication(builder.Configuration);

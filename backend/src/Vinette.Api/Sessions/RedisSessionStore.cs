@@ -3,6 +3,7 @@ using System.Text;
 using Microsoft.Extensions.Options;
 using StackExchange.Redis;
 using Vinette.Api.Configuration;
+using Vinette.Api.SharedState;
 using Vinette.Core.Sessions;
 
 namespace Vinette.Api.Sessions;
@@ -20,7 +21,8 @@ public sealed class RedisSessionStore(
     IConnectionMultiplexer redis,
     IOptions<RedisOptions> redisOptions,
     IOptions<SessionLifetimeOptions> lifetimeOptions,
-    ICredentialProtector protector) : ISessionStore
+    ICredentialProtector protector,
+    ISecurityJournal? journal = null) : ISessionStore, ISecurityReplay
 {
     private const string Sid = "sid";
     private const string Address = "address";
@@ -180,11 +182,22 @@ public sealed class RedisSessionStore(
     public async Task<bool> RemoveAccountAsync(string sessionId, string handle, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        var primary = journal?.Primary;
         var result = await Database
             .ScriptEvaluateAsync(RemoveAccountScript, [(RedisKey)SessionKey(sessionId)], [(RedisValue)(AccountPrefix + handle)])
             .WaitAsync(cancellationToken)
             .ConfigureAwait(false);
-        return (long)result == 1;
+        if ((long)result != 1)
+        {
+            return false;
+        }
+
+        if (journal is not null)
+        {
+            await journal.WrittenAsync("session", primary, [new SecurityRecord(SecurityOps.SessionAccountRemove, Digest(sessionId), handle)]).ConfigureAwait(false);
+        }
+
+        return true;
     }
 
     // The password inside is already encrypted by the caller; the rest is the login and the ids, kept like the address of the session.
@@ -209,9 +222,18 @@ public sealed class RedisSessionStore(
     public async Task<bool> RemoveAsync(string sessionId, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var key = SessionKey(sessionId);
-        return await RemoveByDigestAsync(Digest(sessionId), cancellationToken).ConfigureAwait(false);
+        var primary = journal?.Primary;
+        var digest = Digest(sessionId);
+        var removed = await RemoveByDigestAsync(digest, cancellationToken).ConfigureAwait(false);
+        if (removed && journal is not null)
+        {
+            await journal.WrittenAsync("session", primary, [Ended(digest)]).ConfigureAwait(false);
+        }
+
+        return removed;
     }
+
+    private static SecurityRecord Ended(string digest) => new(SecurityOps.SessionEnd, digest, string.Empty);
 
     private async Task<bool> RemoveByDigestAsync(string digest, CancellationToken cancellationToken)
     {
@@ -256,17 +278,36 @@ public sealed class RedisSessionStore(
         cancellationToken.ThrowIfCancellationRequested();
         var addressKey = AddressKey(address);
         var digests = await Database.SetMembersAsync(addressKey).WaitAsync(cancellationToken).ConfigureAwait(false);
-        var removed = 0;
+        var primary = journal?.Primary;
+        var ended = new List<SecurityRecord>();
         foreach (var digest in digests)
         {
             if (await Database.KeyDeleteAsync(SessionKeyOfDigest(digest.ToString())).WaitAsync(cancellationToken).ConfigureAwait(false))
             {
-                removed++;
+                ended.Add(Ended(digest.ToString()));
             }
         }
 
         await Database.KeyDeleteAsync(addressKey).WaitAsync(cancellationToken).ConfigureAwait(false);
-        return removed;
+        if (journal is not null && ended.Count > 0)
+        {
+            await journal.WrittenAsync("session", primary, ended).ConfigureAwait(false);
+        }
+
+        return ended.Count;
+    }
+
+    bool ISecurityReplay.Covers(string op) => op is SecurityOps.SessionEnd or SecurityOps.SessionAccountRemove;
+
+    async Task<ReplayOutcome> ISecurityReplay.ReplayAsync(SecurityRecord record, CancellationToken cancellationToken)
+    {
+        var done = record.Op == SecurityOps.SessionEnd
+            ? await RemoveByDigestAsync(record.Subject, cancellationToken).ConfigureAwait(false)
+            : (long)await Database
+                .ScriptEvaluateAsync(RemoveAccountScript, [(RedisKey)SessionKeyOfDigest(record.Subject)], [(RedisValue)(AccountPrefix + record.Value)])
+                .WaitAsync(cancellationToken)
+                .ConfigureAwait(false) == 1;
+        return done ? ReplayOutcome.Applied : ReplayOutcome.Unchanged;
     }
 
     private static HashEntry[] ToEntries(Session session)
