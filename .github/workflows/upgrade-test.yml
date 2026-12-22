@@ -1,10 +1,11 @@
 name: Upgrade test
 
-# The upgrade from the previous release (VIN-290, docs/upgrade.md): the chart and the image of the PREVIOUS release are installed in kind and given data (settings, a label,
-# a scheduled message), then `helm upgrade` to the chart and the image of this branch with the queue moved into Redis; nothing may be lost, and the new version must
-# send the message the old one queued. It runs when something that can change what is on disk or how it is read changes, every week (a release that cannot be
-# upgraded to is found before it is cut) and on request. It is not a condition of merging (a job that is skipped when nothing relevant changed cannot be), the
-# ordinary CI is.
+# The upgrade to this branch from EVERY published release, and the rollback (VIN-290, VIN-323, docs/upgrade.md): the chart and the image of the release are
+# installed in kind and given data (settings, a label, a scheduled message, the second step of sign-in where the release has one), then `helm upgrade` to the
+# chart and the image of this branch, once keeping the files and once moving them into Redis; nothing may be lost and the new version must send the message
+# the old one queued; then `helm rollback`. It runs when something that can change what is on disk or how it is read changes, every week (a release that
+# cannot be upgraded to is found before it is cut) and on request. The table of the outcomes is in the summary of the last job. It is not a condition of
+# merging (a job that is skipped when nothing relevant changed cannot be), the ordinary CI is.
 on:
   pull_request:
     paths:
@@ -25,22 +26,56 @@ on:
   workflow_dispatch:
     inputs:
       from_ref:
-        description: "The git tag of the release to upgrade from (its image is ghcr.io/f1nn17/vinette:<tag without v>); empty: the newest release"
+        description: "The git tag of one release to upgrade from (its image is ghcr.io/f1nn17/vinette:<tag without v>); empty: every release"
         required: false
 
 permissions:
   contents: read
 
+concurrency:
+  group: upgrade-test-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  upgrade:
-    name: Upgrade from the previous release (kind)
+  releases:
+    name: The published releases
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 5
+    outputs:
+      refs: ${{ steps.list.outputs.refs }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-          # The tags: the chart of the previous release is read from its tag.
+          fetch-depth: 0
+
+      # A release is a tag without a suffix (a release candidate is not one). New releases join the matrix by themselves.
+      - name: List them
+        id: list
+        env:
+          FROM_REF: ${{ inputs.from_ref }}
+        run: |
+          if [ -n "$FROM_REF" ]; then tags="$FROM_REF"; else tags="$(git tag --list 'v[0-9]*' --sort=v:refname | grep -v -- -)"; fi
+          refs="$(printf '%s\n' $tags | jq --raw-input . | jq --compact-output --slurp .)"
+          echo "refs=$refs" >> "$GITHUB_OUTPUT"
+          echo "$refs"
+
+  upgrade:
+    name: ${{ matrix.from }} to this branch (${{ matrix.mode }})
+    needs: releases
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        from: ${{ fromJSON(needs.releases.outputs.refs) }}
+        mode: [files, redis]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          # The tags: the chart of the release is read from its tag.
           fetch-depth: 0
 
       - name: Build the image
@@ -50,9 +85,48 @@ jobs:
         with:
           cluster_name: vinette
 
-      - name: Upgrade
+      - name: Upgrade and rollback
         env:
-          FROM_REF: ${{ inputs.from_ref }}
+          FROM_REF: ${{ matrix.from }}
+          MODE: ${{ matrix.mode }}
+          RESULT_FILE: ${{ runner.temp }}/result.md
         run: |
           kind load docker-image vinette:dev --name vinette
           scripts/upgrade-test.sh
+
+      - name: Keep the outcome for the table
+        if: always()
+        env:
+          FROM_REF: ${{ matrix.from }}
+          MODE: ${{ matrix.mode }}
+        run: |
+          [ -f "$RUNNER_TEMP/result.md" ] || echo "| ${FROM_REF#v} | $MODE | FAILED | see the job |" > "$RUNNER_TEMP/result.md"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: upgrade-${{ matrix.from }}-${{ matrix.mode }}
+          path: ${{ runner.temp }}/result.md
+          retention-days: 14
+
+  table:
+    name: Table of the outcomes
+    needs: upgrade
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: upgrade-*
+          path: results
+
+      - name: Write it
+        run: |
+          {
+            echo "### Upgrade from each release to $GITHUB_SHA and rollback"
+            echo
+            echo "| From | Mode | Upgrade and rollback | After the rollback |"
+            echo "| --- | --- | --- | --- |"
+            cat results/*/result.md | sort --version-sort
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -6,6 +6,8 @@
 //                               back, and a code is used once), then with the authenticator, finds the label and its colour and the scheduled mail,
 //                               and reads the mailbox with the key for scripts (the keys of Data Protection came back: the key holds the encrypted password).
 // The account is the dev mail's alice. Exit code 1 on the first thing that did not come back.
+// CHECK_SEND_IN_SECONDS (the drill of disaster recovery, VIN-321): the mail is scheduled that soon instead of in three hours, and verify waits for the restored
+// instance to deliver it: the queue came back, and so did the keys that open the password saved with it.
 import { createHmac } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 
@@ -18,6 +20,7 @@ const ADDRESS = process.env.CHECK_ADDRESS ?? 'alice@vinette.test';
 const PASSWORD = process.env.CHECK_PASSWORD ?? 'alice-pass';
 const LABEL = 'Резерв e2e';
 const SUBJECT = 'Письмо из копии';
+const SEND_IN = Number(process.env.CHECK_SEND_IN_SECONDS ?? 0);
 
 // ---- TOTP (RFC 6238, SHA-1, 6 digits, 30 s: what the application issues) ----
 function base32Decode(text) {
@@ -106,13 +109,15 @@ if (phase === 'seed') {
   const token = await session.request('POST', '/api/v1/tokens', { name: 'Копия', scope: 'read', expiresInDays: 30, password: PASSWORD });
   expect(token.status === 201, `creating the key answered ${token.status}`);
 
+  const sendAt = new Date(Date.now() + (SEND_IN || 3 * 3600) * 1000).toISOString();
+  const subject = SEND_IN ? `${SUBJECT} ${Date.now()}` : SUBJECT;
   const scheduled = await session.request('POST', '/api/v1/scheduled', {
-    sendAt: new Date(Date.now() + 3 * 3600 * 1000).toISOString(),
+    sendAt,
     fromName: null,
     to: [{ name: '', address: ADDRESS }],
     cc: [],
     bcc: [],
-    subject: SUBJECT,
+    subject,
     text: 'Это письмо ждёт своего часа.',
     html: null,
     attachmentIds: [],
@@ -124,7 +129,7 @@ if (phase === 'seed') {
 
   writeFileSync(
     stateFile,
-    JSON.stringify({ secret: begin.json.secret, recoveryCodes, key: token.json.token, scheduledId: scheduled.json.item.id, seededStep: step() }),
+    JSON.stringify({ secret: begin.json.secret, recoveryCodes, key: token.json.token, scheduledId: scheduled.json.item.id, seededStep: step(), sendAt, subject }),
   );
   console.log(`seeded: second factor (${recoveryCodes.length} recovery codes), label, key for scripts, scheduled mail ${scheduled.json.item.id}`);
 } else {
@@ -157,8 +162,20 @@ if (phase === 'seed') {
   expect(labels.json.labels.some((l) => l.name === LABEL), 'the label did not come back');
   const settings = await third.request('GET', '/api/v1/settings');
   expect(settings.json.labelColors[LABEL] === 'bills', 'the colour of the label did not come back');
-  const scheduled = await third.request('GET', '/api/v1/scheduled');
-  expect(scheduled.json.items.some((m) => m.id === state.scheduledId), 'the scheduled mail did not come back');
+  const queued = await third.request('GET', '/api/v1/scheduled');
+  const inQueue = queued.json.items.some((m) => m.id === state.scheduledId);
+  if (!SEND_IN) expect(inQueue, 'the scheduled mail did not come back');
+  else {
+    const deadline = Math.max(Date.parse(state.sendAt), Date.now()) + 180_000;
+    let delivered = false;
+    while (!delivered && Date.now() < deadline) {
+      const list = await third.request('GET', '/api/v1/folders/INBOX/messages?limit=50&preview=false');
+      delivered = list.json?.items?.some((m) => m.subject === state.subject) === true;
+      if (!delivered) await new Promise((resolve) => setTimeout(resolve, 3000));
+    }
+    expect(delivered, 'the restored instance did not send the scheduled mail');
+    console.log('the scheduled mail was delivered by the restored instance');
+  }
 
   // 5. The key for scripts works: no cookies, the key only. It holds the password encrypted with the keys of Data Protection, so this also
   // proves the keys are the same ones.

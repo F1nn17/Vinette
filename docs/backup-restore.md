@@ -69,7 +69,16 @@ scripts/restore.sh --kubectl vinette pod/restore-helper ./backups/vinette-data-2
 
 Скрипт отказывается распаковывать архив с неверной контрольной суммой и непустой каталог (`--force` распаковывает поверх, ничего не удаляя).
 
-**Redis.** Остановите Redis, положите `vinette-redis-….rdb` в его каталог данных как `dump.rdb` (если включён AOF, сначала уберите старый `appendonlydir`), запустите Redis, потом Vinette.
+**Redis.** Redis с включённым AOF (`appendonly yes`) снимок `dump.rdb` **не читает**: стартует пустым и тут же заводит новый AOF, то есть данные молча «пропадают». Порядок (его выполняет учение, [scripts/dr-drill.sh](../scripts/dr-drill.sh)):
+
+1. Остановите Redis. В пустой каталог данных положите `vinette-redis-….rdb` под именем `dump.rdb`; `appendonlydir` там быть не должно.
+2. Запустите Redis **с выключенным AOF** (`redis-server --appendonly no`) и убедитесь, что ключи на месте: `redis-cli dbsize` не ноль.
+3. Включите AOF на ходу: `redis-cli CONFIG SET appendonly yes`; дождитесь `aof_rewrite_in_progress:0` и `aof_rewrite_scheduled:0` (`redis-cli INFO persistence`).
+4. Перезапустите Redis с обычными настройками (`appendonly yes`), ещё раз проверьте `dbsize`, затем запускайте Vinette.
+
+В управляемом сервисе восстановление из снимка делает провайдер: следуйте его инструкции и проверьте, что ключи на месте.
+
+**Маркер состояния (VIN-313).** Том `/data` помнит, с каким Redis он работал (`settings/shared-epoch`). Если восстановить том без снимка Redis (Redis пуст) или со снимком, в котором другой маркер (снят до принятой потери), вход будет закрыт: `503 shared_state_reset`, `/api/v1/health/ready` отвечает 503 с `"reason":"shared_state_reset"`. Это не поломка восстановления. Верните подходящий снимок; если его нет, примите потерю командой `dotnet Vinette.Api.dll admin accept-shared-state-reset` — что при этом пропадает и что сказать людям, описано в [disaster-recovery.md](disaster-recovery.md#1-недоступен-или-потерян-redis-storeredis).
 
 ### Проверка после восстановления
 
@@ -121,4 +130,4 @@ scripts/restore.sh --kubectl vinette pod/restore-helper ./backups/vinette-data-2
 
 Локально: `make dev-mail`, `make docker`, затем `bash scripts/backup-restore-test.sh` (нужны Docker и Node 24).
 
-Что тест **не** проверяет: Helm и тома Kubernetes, Redis-хранилища (их восстановление проверено интеграционными тестами хранилищ, но не копией Redis), время восстановления, копии `attachments/` и журнала аудита.
+Что тест **не** проверяет: Helm и тома Kubernetes, копии `attachments/` и журнала аудита. Redis-хранилища, снимок Redis и время восстановления проверяет отдельное недельное учение ([disaster-recovery.md](disaster-recovery.md#учения-по-расписанию)).

@@ -1,0 +1,28 @@
+# Sigstore policy-controller (https://docs.sigstore.dev/policy-controller/overview/): only images of Vinette that the release workflow of this repository
+# signed may run (VIN-322, docs/image-security.md). An EXAMPLE: read it before applying it. It was tried with policy-controller 0.13.1 (chart 0.10.8) by
+# scripts/policy-test.sh.
+#   kubectl label namespace mail policy.sigstore.dev/include=true
+#   kubectl apply -f deploy/policy/policy-controller-verify-image.yaml
+# NOTE: in a namespace with the label, policy-controller refuses by default every image that NO policy matches (Redis, sidecars, ...): give those their own
+# policy, or set `no-match-policy` in its ConfigMap config-policy-controller.
+apiVersion: policy.sigstore.dev/v1beta1
+kind: ClusterImagePolicy
+metadata:
+  name: verify-vinette-image
+spec:
+  images:
+    - glob: "ghcr.io/f1nn17/vinette**"
+  authorities:
+    - name: release-workflow
+      # The releases sign with cosign's bundle format.
+      signatureFormat: bundle
+      keyless:
+        url: https://fulcio.sigstore.dev
+        identities:
+          - issuer: https://token.actions.githubusercontent.com
+            subjectRegExp: ^https://github\.com/F1nn17/Vinette/\.github/workflows/release\.yml@refs/tags/v.*$
+      ctlog:
+        url: https://rekor.sigstore.dev
+      attestations:
+        - name: signature
+          predicateType: https://sigstore.dev/cosign/sign/v1

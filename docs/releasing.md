@@ -113,6 +113,10 @@ sh scripts/verify-release.sh 0.3.0-rc.1
 - В Settings → Actions → General: **Workflow permissions — Read repository contents**, «Allow GitHub Actions to create and approve pull requests» выключено; **Require approval for all outside collaborators**.
 - Security → включить **Dependabot alerts**, **Secret scanning** и **Push protection**.
 
+Что есть на 2026-12-22 (правило `protect-main`, прочитано через API): PR с одним одобрением, обязательные проверки `CI result`, интеграционные и сквозные тесты, ветка должна быть свежей, запрещены удаление и принудительная запись. Scorecard даёт за Branch-Protection 5 из 10 и называет недостающее: «Dismiss stale approvals», «Require approval of the most recent push», «Require review from Code Owners» (нужен файл `CODEOWNERS`), второе одобрение и правила для администраторов (сейчас роль Admin обходит правило через PR). Пока разработчик один, второе одобрение, Code Owners и запрет обхода заблокируют ему самому слияние: это осознанный остаток. Без помех можно включить «Dismiss stale approvals» и «Require conversation resolution».
+
+Остальные замечания Scorecard: `Code-Review` (нет второго рецензента), `Maintained` (репозиторию меньше 90 дней), `CII-Best-Practices` (значок заполняет владелец на bestpractices.dev), `Pinned-Dependencies` для `dotnet restore` (нужны `packages.lock.json` и `--locked-mode`; версии пакетов уже заданы точно в `Directory.Packages.props`, отдельная задача).
+
 Недельный OpenSSF Scorecard (`scorecard.yml`) показывает, чего из этого не хватает; результат — во вкладке Security и в сводке задания, на слияние он не влияет.
 
 ## Что проверяет CI, кроме `make check`

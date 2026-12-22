@@ -24,7 +24,7 @@ DOTNET := cd $(BACKEND) && dotnet
 PNPM := cd $(FRONTEND) && corepack pnpm
 
 .DEFAULT_GOAL := help
-.PHONY: help setup dev dev-backend dev-frontend dev-mail dev-mail-check dev-mail-down seed seed-reset load-test build test coverage test-integration e2e e2e-browsers lint check-version release-check check-bundle check-licenses check-pins check-quarantine check-observability check-docs check-openapi helm-ha-check upgrade-test third-party-licenses format check api-types docker scan-image package clean
+.PHONY: help setup dev dev-backend dev-frontend dev-mail dev-mail-check dev-mail-down seed seed-reset load-test build test coverage test-integration e2e e2e-browsers lint check-version release-check check-bundle check-licenses check-pins check-quarantine check-observability check-docs check-alerts dr-drill redis-sentinel-test policy-test check-openapi helm-ha-check upgrade-test third-party-licenses format check api-types docker scan-image package clean
 
 help: ## Show available targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -125,6 +125,18 @@ check-pins: ## Actions, base images and dev images are pinned (commit SHA, diges
 
 check-observability: ## The alert rules and the dashboard agree with the chart's copies and with docs/observability.md
 	node scripts/check-observability.mjs
+
+check-alerts: ## Unit tests of the alert rules as the chart renders them (helm and docker; docs/observability.md)
+	sh scripts/check-alerts.sh
+
+dr-drill: ## Drill of disaster recovery: lose everything, restore from a backup, check, measure (docker and the image vinette:dev; docs/disaster-recovery.md)
+	bash scripts/dr-drill.sh
+
+redis-sentinel-test: ## Loss of the Redis master behind Sentinel, with the image vinette:dev (docker; docs/disaster-recovery.md)
+	bash scripts/redis-sentinel-test.sh
+
+policy-test: ## Try the image signature policies of deploy/policy in the cluster of the current kubectl context (a disposable one: kind)
+	bash scripts/policy-test.sh
 
 check-docs: ## ROADMAP counters, links between the documents and the make targets named in them agree with the repository
 	node scripts/check-docs.mjs
