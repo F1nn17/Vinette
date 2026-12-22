@@ -1,0 +1,106 @@
+name: Release dry run
+
+# The release is made once in a while, and a pipeline that is used once in a while rots: a new version of the scanner, of the SBOM format, of the archive (VIN-303).
+# This run goes the same way as the release, up to the point where something would be published or signed, and publishes nothing: no tag, no push to the
+# registry, no Release, no signature, and the token cannot write. It checks the version, the notes, the archive, the scan and both SBOMs of the image.
+# What it cannot check, because it needs the signing identity of a tag: the signature, the attestations and the provenance (the job "Verify the published
+# release from outside" of the release does that, and a pre-release tag does it first; docs/releasing.md).
+on:
+  schedule:
+    - cron: "41 5 * * 3"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/release.yml"
+      - ".github/workflows/release-dry-run.yml"
+      - "scripts/scan-image.sh"
+      - "scripts/release-*"
+      - "scripts/check-sbom*"
+      - "scripts/verify-release.sh"
+      - "deploy/docker/Dockerfile"
+      - "Makefile"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-dry-run-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dry-run:
+    name: Release pipeline without publishing
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          global-json-file: backend/global.json
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+
+      - name: One version, and the tag a release would get
+        id: version
+        run: |
+          node scripts/check-version.mjs
+          version="$(sed -n 's:.*<VersionPrefix>\(.*\)</VersionPrefix>.*:\1:p' backend/Directory.Build.props)"
+          # A suffix makes it a pre-release: its notes come from [Unreleased], exactly like the notes of a test tag.
+          echo "tag=v${version}-dryrun" >> "$GITHUB_OUTPUT"
+          echo "version=${version}-dryrun" >> "$GITHUB_OUTPUT"
+
+      - name: The checklist of what a machine can check
+        run: node scripts/release-checklist.mjs || true
+
+      - name: Release notes
+        run: |
+          sh scripts/release-notes.sh "${{ steps.version.outputs.tag }}" release-notes.md
+          wc -l release-notes.md
+
+      - name: Archive for a bare-metal install
+        run: |
+          corepack enable
+          make setup
+          make package VERSION="${{ steps.version.outputs.version }}"
+          archive="artifacts/vinette-${{ steps.version.outputs.version }}.tar.gz"
+          (cd artifacts && sha256sum -c "vinette-${{ steps.version.outputs.version }}.tar.gz.sha256")
+          # What a customer needs in the archive: the license texts, the unit file, the sample configuration, the application with its front end.
+          listing="$(tar -tzf "$archive")"
+          for need in LICENSE NOTICE THIRD-PARTY-LICENSES.md vinette.service appsettings.example.json app/wwwroot/index.html licenses/; do
+            echo "$listing" | grep -q "$need" || { echo "The archive has no $need" >&2; exit 1; }
+          done
+
+      - name: Build the image (linux/amd64)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          file: deploy/docker/Dockerfile
+          load: true
+          tags: vinette:scan
+          build-args: |
+            VERSION=${{ steps.version.outputs.version }}
+            REVISION=${{ github.sha }}
+
+      - name: Scan the image and write its SBOMs
+        run: sh scripts/scan-image.sh vinette:scan vinette.spdx.json vinette.cdx.json
+
+      - name: The SBOMs list the components of the image
+        run: node scripts/check-sbom.mjs vinette.spdx.json vinette.cdx.json
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-dry-run
+          path: |
+            vinette.spdx.json
+            vinette.cdx.json
+            release-notes.md
+            artifacts/vinette-*.tar.gz*
+          if-no-files-found: error
+          retention-days: 7
