@@ -394,6 +394,50 @@ public sealed class ScheduledMailServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task A_Message_Goes_Out_From_The_Address_It_Was_Written_From_Not_From_The_Login()
+    {
+        var service = Service();
+        var shared = Message() with { From = new MailAddressInfo("Shop", "shop@vinette.test") };
+        _ = await service.ScheduleAsync(Credentials, shared, Now.AddMinutes(10), Token);
+
+        clock.Utc = Now.AddMinutes(11);
+        _ = await service.SendDueAsync(Token);
+
+        var (_, sent) = Assert.Single(outgoing.Sent);
+        Assert.Equal("shop@vinette.test", sent.Envelope.From);
+    }
+
+    [Fact]
+    public async Task A_Login_Without_A_Domain_Sends_From_The_Address_It_Was_Written_From()
+    {
+        var service = Service();
+        var plain = new MailCredentials("session-2", "alice", "very-secret-pw");
+        _ = await service.ScheduleAsync(plain, Message(), Now.AddMinutes(10), Token);
+
+        clock.Utc = Now.AddMinutes(11);
+        _ = await service.SendDueAsync(Token);
+
+        var (_, sent) = Assert.Single(outgoing.Sent);
+        Assert.Equal("me@vinette.test", sent.Envelope.From);
+    }
+
+    [Fact]
+    public async Task A_Message_Queued_Before_The_Sender_Was_Kept_Fails_Plainly_When_The_Login_Is_Not_An_Address()
+    {
+        var service = Service();
+        var plain = new MailCredentials("session-2", "alice", "very-secret-pw");
+        var item = await service.ScheduleAsync(plain, Message(), Now.AddMinutes(10), Token);
+        Assert.True(await NewStore().UpdateAsync(item with { Sender = null }, Token)); // as an older version wrote it
+
+        clock.Utc = Now.AddMinutes(11);
+        _ = await service.SendDueAsync(Token);
+
+        Assert.Empty(outgoing.Sent);
+        var failed = await NewStore().GetAsync("alice", item.Id, Token);
+        Assert.Equal((ScheduledState.Failed, "sender_rejected"), (failed!.State, failed.Problem)); // not "may have gone"
+    }
+
+    [Fact]
     public async Task A_Mailbox_Cannot_Queue_More_Bytes_Than_Allowed_And_Room_Comes_Back_When_A_Message_Leaves()
     {
         var options = new SchedulingOptions();

@@ -150,7 +150,8 @@ public sealed partial class ScheduledMailService(
             OAuth: oauth,
             ChainId: oauth ? credentials.RefreshChainId : null,
             Size: composed.Raw.Length,
-            OnBehalfOf: onBehalfOf);
+            OnBehalfOf: onBehalfOf,
+            Sender: composed.Envelope.From);
         await turn.EnsureHeldAsync(cancellationToken).ConfigureAwait(false); // the count above holds only while the turn does (ADR-0014)
         if (chainTurn is not null)
         {
@@ -541,10 +542,20 @@ public sealed partial class ScheduledMailService(
             return;
         }
 
+        // Out from the address the message was written from (as when it is sent at once), not from the login: that may be a saved or a shared address, or no address at all
+        // (a login without a domain). A message queued by an older version has no such address and goes out from the mailbox when that is one; if it is not, nothing can be done.
+        var from = item.Sender ?? item.Mailbox;
+        if (!from.Contains('@', StringComparison.Ordinal))
+        {
+            await FailAsync(item, "sender_rejected", credentials, claim, cancellationToken).ConfigureAwait(false);
+            await gateway.ReleaseAsync(credentials.SessionId, CancellationToken.None).ConfigureAwait(false);
+            return;
+        }
+
         var everyone = item.To.Concat(item.Cc).Concat(item.Bcc).Select(a => a.Address).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         try
         {
-            _ = await outgoing.SendComposedAsync(credentials, new ComposedMessage(raw, new OutgoingEnvelope(item.Mailbox, everyone), item.MessageId), cancellationToken).ConfigureAwait(false);
+            _ = await outgoing.SendComposedAsync(credentials, new ComposedMessage(raw, new OutgoingEnvelope(from, everyone), item.MessageId), cancellationToken).ConfigureAwait(false);
             // The mail went: whoever holds the claim now, the truth is known to this call alone, so the message leaves the queue in any case.
             _ = await store.RemoveAsync(item.Mailbox, item.Id, CancellationToken.None).ConfigureAwait(false);
             await claims.ForgetAsync(item.Id, CancellationToken.None).ConfigureAwait(false);

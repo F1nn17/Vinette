@@ -1,5 +1,6 @@
 using MailKit.Net.Smtp;
 using MimeKit;
+using Vinette.Core;
 using Vinette.Core.Mail;
 
 namespace Vinette.Mail.Tests;
@@ -77,5 +78,18 @@ public sealed class SmtpRefusalTests
     public void Only_An_Answer_That_Refuses_Counts_As_A_Refusal(SmtpErrorCode code, SmtpStatusCode status, bool refusal)
     {
         Assert.Equal(refusal, SmtpMailSender.IsRefusal(Answer(code, status)));
+    }
+
+    [Theory]
+    [InlineData("alice", "to@example.org", SendRejection.Sender)] // a login without a domain is no sender address
+    [InlineData("me@example.org", "not an address", SendRejection.Recipient)]
+    public async Task An_Address_That_Is_Not_An_Address_Is_Refused_Plainly_Before_Any_Connection_Is_Made(string from, string to, SendRejection expected)
+    {
+        var sender = new SmtpMailSender(new SmtpConnectionSettings("127.0.0.1", 1, ConnectionSecurity.None, TimeSpan.FromSeconds(1)));
+        var message = System.Text.Encoding.UTF8.GetBytes("From: me@example.org\r\nTo: to@example.org\r\nSubject: s\r\nMessage-ID: <x@example.org>\r\n\r\nHi\r\n");
+
+        var refused = await Assert.ThrowsAsync<MailRejectedException>(() => sender.SendAsync(new MailCredentials("s", "alice", "pw"), new OutgoingEnvelope(from, [to]), message, TestContext.Current.CancellationToken));
+
+        Assert.Equal(expected, refused.Reason);
     }
 }
