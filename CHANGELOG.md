@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- The HTML cleaner took an address in the `href` of a picture for its source: it could be offered for loading and was left in the result. Now an address stays only where the element uses it (found by the new coverage-guided fuzzer).
 - A calendar event or an invitation in a letter with a date at the very edge of the calendar (year 1 or 9999), or with an impossibly long duration, is read instead of failing with an error; a weekly series that runs into the year 9999 now ends there (VIN-317).
 - Turning a repeating event into a single one could leave a previously changed occurrence behind as a second, ghost event, when another program had written it before the series itself (VIN-317).
 - In the month view and the all-day strip, a screen reader and voice control now hear a timed event as the cell shows it: the start time, then the title.
