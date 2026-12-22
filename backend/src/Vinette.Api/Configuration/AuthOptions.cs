@@ -81,6 +81,41 @@ public sealed class OidcOptions
     /// </summary>
     public bool EndProviderSession { get; set; }
 
+    /// <summary>
+    /// The levels of authentication (<c>acr</c> claim of the identity token) that may sign in, separated by spaces or commas; one of them is enough. Empty (default): not checked.
+    /// A sign-in whose token has none of them is refused (VIN-308, ADR-0036). The values are the provider's own (for example <c>urn:example:mfa</c>).
+    /// </summary>
+    [StringLength(500)]
+    public string? RequiredAcr { get; set; }
+
+    /// <summary>The values of <see cref="RequiredAcr"/>, one by one.</summary>
+    public string[] RequiredAcrList() => SplitList(RequiredAcr);
+
+    /// <summary>
+    /// The methods of authentication (<c>amr</c> claim, RFC 8176; for example <c>mfa</c>, <c>hwk</c>, <c>otp</c>) of which the identity token must name at least one, separated by spaces or commas.
+    /// Empty (default): not checked. A sign-in without one of them is refused (VIN-308, ADR-0036).
+    /// </summary>
+    [StringLength(500)]
+    public string? RequiredAmr { get; set; }
+
+    /// <summary>The values of <see cref="RequiredAmr"/>, one by one.</summary>
+    public string[] RequiredAmrList() => SplitList(RequiredAmr);
+
+    /// <summary>
+    /// Where Vinette remembers which person (<c>iss</c> and <c>sub</c> of the identity token) each mailbox belongs to: <c>File</c> (default; one instance) or <c>Redis</c> (several instances, ADR-0032;
+    /// needs <c>Redis:ConnectionString</c>). See ADR-0036.
+    /// </summary>
+    public DocumentStoreKind Store { get; set; } = DocumentStoreKind.File;
+
+    /// <summary>With <c>Store=Redis</c>: move the <c>*.json</c> files of the <c>oidc-subjects</c> directory into Redis at start (default on; they are renamed to <c>*.json.migrated</c>).</summary>
+    public bool ImportFromFiles { get; set; } = true;
+
+    /// <summary>With <c>Store=Redis</c>: the way back. Writes every record from Redis into files and empties it in Redis at start (instead of the import); then set <c>Store=File</c>.</summary>
+    public bool ExportToFiles { get; set; }
+
+    private static string[] SplitList(string? value) =>
+        (value ?? string.Empty).Split([' ', ',', ';', '\t', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
     /// <summary>Plain HTTP for the provider's metadata. Off: only for a test provider on a developer's machine.</summary>
     public bool AllowInsecureMetadata { get; set; }
 }
@@ -129,6 +164,15 @@ public sealed class AuthOptionsValidator : IValidateOptions<AuthOptions>
             if (domain.Length == 0 || domain.Any(c => !(char.IsAsciiLetterOrDigit(c) || c is '.' or '-')))
             {
                 failures.Add("Auth:Oidc:AllowedDomains must list domain names (example.org), separated by spaces or commas.");
+                break;
+            }
+        }
+
+        foreach (var value in oidc.RequiredAcrList().Concat(oidc.RequiredAmrList()))
+        {
+            if (value.Length > 200 || value.Any(char.IsControl))
+            {
+                failures.Add("Auth:Oidc:RequiredAcr and RequiredAmr must be lists of values (one or more, separated by spaces or commas) of at most 200 characters.");
                 break;
             }
         }

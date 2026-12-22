@@ -140,14 +140,17 @@ public sealed partial class StoredDocumentVersionTests : IDisposable
     {
         _ = await TwoFactorStore().UpdateAsync(Alice, r => r with { TotpLastStep = 42 }, Token);
         var path = TheFile(Path.Combine(directory, "two-factor"));
-        Assert.Matches("^\\s*\\{\\s*\"schemaVersion\":\\s*1,", File.ReadAllText(path));
+        Assert.Matches("^\\s*\\{\\s*\"schemaVersion\":\\s*2,", File.ReadAllText(path)); // 2: the recovery codes as hashes (VIN-309)
 
         WithoutVersion(path);
         Assert.Equal(42, (await TwoFactorStore().GetAsync(Alice, Token)).TotpLastStep);
 
-        WithVersion(path, 2);
+        WithVersion(path, 1); // a document of the first version (encrypted codes) still reads
+        Assert.Equal(42, (await TwoFactorStore().GetAsync(Alice, Token)).TotpLastStep);
+
+        WithVersion(path, 3);
         var newer = await Assert.ThrowsAsync<UnsupportedDocumentVersionException>(async () => await TwoFactorStore().GetAsync(Alice, Token));
-        Assert.Equal(2, newer.Found); // never read as an empty record: the second step must not turn itself off
+        Assert.Equal(3, newer.Found); // never read as an empty record: the second step must not turn itself off
         Assert.Empty(Directory.GetFiles(Path.Combine(directory, "two-factor"), "*.damaged"));
     }
 

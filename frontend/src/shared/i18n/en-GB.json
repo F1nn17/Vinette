@@ -4,7 +4,9 @@
     "sso": "Sign in with your organisation",
     "ssoNote": "You enter your password only on your organisation's page.",
     "ssoErrors": {
-      "unverified": "Your organisation has not confirmed your email address. Contact your administrator."
+      "unverified": "Your organisation has not confirmed your email address. Contact your administrator.",
+      "subjectMismatch": "This sign-in does not match the person this mailbox is tied to in your organisation. Contact your administrator.",
+      "assurance": "Your organisation did not confirm a strong enough way of signing in. Sign in with the extra verification step or contact your administrator."
     }
   },
   "compose": {

@@ -89,6 +89,40 @@ public sealed class RedisCasStoresTests(RedisFixture redis) : IAsyncLifetime
         await stale;
     }
 
+    // ---- VIN-308: the mailbox is tied to one person, however many instances sign them in at once ----
+
+    [Fact]
+    public async Task Sixteen_First_Sign_Ins_Through_Two_Instances_Tie_The_Mailbox_To_Exactly_One_Person()
+    {
+        var a = new Vinette.Api.Oidc.RedisOidcSubjectBindings(await NewDocumentsAsync());
+        var b = new Vinette.Api.Oidc.RedisOidcSubjectBindings(await NewDocumentsAsync());
+
+        var checks = await Task.WhenAll(Enumerable.Range(0, 16).Select(i => Task.Run(
+            () => (i % 2 == 0 ? a : b).CheckOrBindAsync(Alice, "https://sso.example.org", i < 8 ? "person-a" : "person-b", Start, Token), Token)));
+
+        Assert.Equal(1, checks.Count(c => c == Vinette.Api.Oidc.SubjectCheck.Bound));
+        Assert.Equal(7, checks.Count(c => c == Vinette.Api.Oidc.SubjectCheck.Matches));
+        Assert.Equal(8, checks.Count(c => c == Vinette.Api.Oidc.SubjectCheck.Mismatch));
+    }
+
+    [Fact]
+    public async Task A_Binding_Written_By_One_Instance_Is_Seen_By_The_Other_And_A_Reset_Frees_The_Mailbox()
+    {
+        var documents = await NewDocumentsAsync();
+        var a = new Vinette.Api.Oidc.RedisOidcSubjectBindings(documents);
+        var b = new Vinette.Api.Oidc.RedisOidcSubjectBindings(await NewDocumentsAsync());
+        Assert.Equal(Vinette.Api.Oidc.SubjectCheck.Bound, await a.CheckOrBindAsync(Alice, "https://sso.example.org", "person-a", Start, Token));
+
+        Assert.Equal(Vinette.Api.Oidc.SubjectCheck.Matches, await b.CheckOrBindAsync(Alice, "https://sso.example.org", "person-a", Start, Token));
+        Assert.Equal(Vinette.Api.Oidc.SubjectCheck.Mismatch, await b.CheckOrBindAsync(Alice, "https://sso.example.org", "person-b", Start, Token));
+
+        // the administrator's reset (docs/admin-guide.md): an empty document, as the sweeps leave it
+        var id = Vinette.Api.Oidc.OidcSubjectDocument.IdOf(Alice);
+        var stored = await documents.ReadAsync(Vinette.Api.Oidc.OidcSubjectDocument.Kind, id, Token);
+        Assert.True(await documents.TryWriteAsync(Vinette.Api.Oidc.OidcSubjectDocument.Kind, id, stored.Version, [], Token));
+        Assert.Equal(Vinette.Api.Oidc.SubjectCheck.Bound, await b.CheckOrBindAsync(Alice, "https://sso.example.org", "person-b", Start, Token));
+    }
+
     // ---- N-01: the four races of the token files, refused ------------------------------------------------------------------------------------------------
 
     [Fact]
