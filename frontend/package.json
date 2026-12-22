@@ -20,6 +20,7 @@
     "test:coverage": "vitest run --coverage --testTimeout=60000 --reporter=default --reporter=junit --outputFile.junit=test-results/junit.xml",
     "test:watch": "vitest",
     "e2e": "playwright test",
+    "e2e:browsers": "playwright test --project=firefox --project=webkit",
     "api-types": "openapi-typescript ../backend/openapi/Vinette.Api.json -o src/shared/api/schema.d.ts"
   },
   "dependencies": {

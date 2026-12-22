@@ -17,6 +17,9 @@ const quarantined = (
   }
 ).entries.map((entry) => entry.test.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
 
+// The scenarios every engine runs when `VINETTE_E2E_BROWSERS=all`: signing in and out, reading, writing and sending, the settings and the calendar.
+const crossBrowser = /(smoke|auth|reading|compose|settings|calendar)\.spec\.ts$/;
+
 export default defineConfig({
   testDir: './e2e',
   // One worker: the scenarios share one backend and one mail server, and Dovecot delays logins per address.
@@ -36,7 +39,21 @@ export default defineConfig({
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    // The other engines (VIN-304, docs/support-matrix.md): only on request (`make e2e-browsers`, the weekly job), and only the key scenarios in
+    // `crossBrowser`. The rest of the scenarios stay on Chromium: the mail server and the backend are shared, so every engine repeats the whole wait.
+    // WebKit only against an address with `https://` (VINETTE_E2E_URL): it does not send the `__Host-` cookies (Secure) back over plain http://localhost,
+    // so no sign-in can succeed there. Firefox treats localhost as secure, like Chromium.
+    ...(process.env.VINETTE_E2E_BROWSERS === 'all'
+      ? [
+          { name: 'firefox', use: { ...devices['Desktop Firefox'] }, testMatch: crossBrowser },
+          ...(external?.startsWith('https://')
+            ? [{ name: 'webkit', use: { ...devices['Desktop Safari'] }, testMatch: crossBrowser }]
+            : []),
+        ]
+      : []),
+  ],
   webServer: external
     ? undefined
     : [
