@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.Extensions.Options;
+using Vinette.Api.Audit;
 using Vinette.Api.Configuration;
 using Vinette.Api.Errors;
 
@@ -85,12 +86,14 @@ public sealed class CsrfProtectionMiddleware(
         if ((isHub || changesState)
             && !OriginPolicy.IsAllowed(request, options.Value.TrustedOrigins, requireHeader: changesState))
         {
+            RefusalAuditMiddleware.Mark(context, RefusalReason.Origin);
             await RejectAsync(context, "The request does not come from this application.", ErrorCodes.OriginNotAllowed);
             return;
         }
 
         if (changesState && !isHub && !await antiforgery.IsRequestValidAsync(context))
         {
+            RefusalAuditMiddleware.Mark(context, RefusalReason.Csrf);
             await RejectAsync(context, "The security token is missing or no longer valid.", ErrorCodes.CsrfFailed);
             return;
         }
