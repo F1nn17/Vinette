@@ -138,6 +138,20 @@ public static partial class AuthEndpoints
             var session = await sessions.CreateAsync(address, body.NewPassword, current.RememberMe, clientIp, cancellationToken, Vinette.Core.Sessions.SessionDevice.FromUserAgent(http.Request.Headers.UserAgent.ToString()));
             SessionCookie.Write(http.Response, session.Id, current.RememberMe, sessionOptions.Value, time);
             await attempts.RegisterSuccessAsync(address, clientIp, cancellationToken);
+
+            // Every trusted browser stops being trusted (VIN-338); this one has just shown the password and is trusted anew.
+            var trusted = http.RequestServices.GetRequiredService<TrustedDevices>();
+            try
+            {
+                await trusted.RevokeAllAsync(address, cancellationToken);
+                await trusted.RememberAsync(http, address, cancellationToken);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SharedStateUnavailableException)
+            {
+                // The password is changed: that answer must not turn into a failure.
+                LogTrustNotWithdrawn(logger, address, exception.GetType().Name);
+            }
+
             LogPasswordChanged(logger, address, ended.Count);
             audit.Record(new AuditEvent("auth.password_change", "succeeded", address, clientIp, new Dictionary<string, string>
             {
@@ -157,6 +171,9 @@ public static partial class AuthEndpoints
 
     private static IResult Problem(int status, string title, string code) =>
         Results.Problem(statusCode: status, title: title, extensions: new Dictionary<string, object?> { ["code"] = code });
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "The trusted browsers of {Address} could not be withdrawn after the password change ({Reason}); use \"sign out everywhere\"")]
+    private static partial void LogTrustNotWithdrawn(ILogger logger, string address, string reason);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "{Address} changed the password ({Count} other session(s) ended)")]
     private static partial void LogPasswordChanged(ILogger logger, string address, int count);

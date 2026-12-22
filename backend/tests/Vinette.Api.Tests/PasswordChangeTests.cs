@@ -72,6 +72,7 @@ public sealed class PasswordChangeTests : IDisposable
             b.UseSetting("Attachments:Path", directory);
             b.UseSetting("Scheduling:Path", Path.Combine(directory, "scheduled"));
             b.UseSetting("Scheduling:Enabled", "false");
+            b.UseSetting("Settings:Path", Path.Combine(directory, "settings"));
             b.ConfigureTestServices(services =>
             {
                 services.RemoveAll<IAuthenticator>();
@@ -131,6 +132,23 @@ public sealed class PasswordChangeTests : IDisposable
         Assert.Equal(HttpStatusCode.Unauthorized, await MeAsync(phone, phone.Session));
         Assert.Contains(laptop.Session, gateway.Released);
         Assert.Contains(phone.Session, gateway.Released);
+    }
+
+    [Fact]
+    public async Task A_Change_Withdraws_The_Trusted_Browsers_And_Trusts_This_One_Anew()
+    {
+        _ = await SignInAsync(factory); // the phone
+        var laptop = await SignInAsync(factory);
+        var store = factory.Services.GetRequiredService<ITrustedDeviceStore>();
+        var before = await store.GetAsync("alice@vinette.test", Token);
+        Assert.Equal(2, before.Count);
+
+        var response = await ChangeAsync(laptop, Password, NewPassword);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        var after = Assert.Single(await store.GetAsync("alice@vinette.test", Token));
+        Assert.DoesNotContain(before, d => d.Hash == after.Hash);
+        Assert.Contains(response.Headers.GetValues("Set-Cookie"), c => c.StartsWith(TrustedDevices.CookieName + "=", StringComparison.Ordinal));
     }
 
     [Fact]
