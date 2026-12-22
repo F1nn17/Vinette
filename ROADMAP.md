@@ -40,6 +40,7 @@
 | M27 Эксплуатация и HA | VIN-287 … VIN-292 | 6 из 6 |
 | M28 Архитектура и документы | VIN-293 … VIN-298 | 6 из 6 |
 | M29 Безопасность и выпуск | VIN-299 … VIN-312 | 14 из 14 |
+| M30 Аудит 22.12 | VIN-318 … VIN-320 | 3 из 3 |
 
 ---
 
@@ -829,3 +830,12 @@
   Готово, когда: тест API и экрана, e2e в `settings.spec.ts`, строка 7.4.3 в [asvs.md](docs/asvs.md) — «выполнено».
 - [x] **VIN-304 · Матрица браузеров и доступность новых экранов** (2026-12-22, 4e6c771) (A09) — Firefox в ключевых сквозных сценариях (`auth`, `reading`, `compose`, `settings`, `calendar`): `make e2e-browsers`, необязательное задание [browsers.yml](.github/workflows/browsers.yml) раз в неделю и вручную; WebKit включается только против адреса `https://` (по `http://localhost` он не возвращает куки `__Host-`, вход невозможен). Второй проход доступности: [a11y-screens.spec.ts](frontend/e2e/a11y-screens.spec.ts) (окна ключей PGP и S/MIME, второй шаг, ключи для скриптов и уведомления, карточки шифрования и приглашения, общая папка, форма события с гостями, напоминанием и повторением, перекомпоновка на 320 пикселей и уменьшение движения на поздних экранах). [docs/accessibility.md](docs/accessibility.md), [docs/support-matrix.md](docs/support-matrix.md).
   Готово, когда: 18 сценариев доступности и 45 сценариев Chromium и Firefox зелёные (локально против dev-почты). Нарушений axe на этих экранах не найдено, исправлять было нечего. Не проверено: WebKit и Safari (в том числе iOS), скринридер и клавиатура вручную (список в accessibility.md), задание «Browsers» на GitHub.
+
+## M30 — Аудит 22.12
+
+- [x] **VIN-318 · Свежесть входа у провайдера в профиле `Hardening`** (2026-12-22, 1e45da7) (аудит № 14, T-3; ASVS 5.0 6.8.4) — `max_age` в запросе и проверка `auth_time` ([ADR-0037](docs/adr/0037-sign-in-freshness-and-closed-mailboxes.md)).
+  Готово, когда: тесты на `auth_time` и `max_age` в `OidcSignInTests`.
+- [x] **VIN-319 · Сессии закрытого ящика завершаются без запроса человека** (2026-12-22, 5b974c9) (аудит № 14, T-3; ASVS 5.0 7.4.2) — отказ пароля на наблюдающем соединении завершает сессии.
+  Готово, когда: тесты `MailboxWatcherTests`, `RejectedSessionsTests` и `MailHubTests` против Dovecot.
+- [x] **VIN-320 · Пакет для пентеста, security.txt, остатки ASVS, модель угроз** (2026-12-22, 266717d, d116c21) (аудит № 14, T-3) — [pentest-package.md](docs/pentest-package.md), [access-and-data.md](docs/access-and-data.md), таблица остатков в [asvs.md](docs/asvs.md). Пентест не заказывается, остатки не принимаются без владельца.
+  Готово, когда: `make lint` зелёный, `security.txt` отдаётся сервером, таблица остатков в PR.
