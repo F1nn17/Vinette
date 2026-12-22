@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- The documented way to restore Redis from an RDB snapshot lost the data: a Redis with `appendonly yes` does not read `dump.rdb` and starts empty. [docs/backup-restore.md](docs/backup-restore.md) and the message of `scripts/restore.sh --redis-rdb` now say to load the snapshot with AOF off, switch AOF on and restart (VIN-321). If you have restored Redis this way, check that the second sign-in step, the keys for scripts and the scheduled mail are there.
+
+### Added
+- Examples of policies that let a cluster run only signed Vinette images: `deploy/policy/` for Kyverno and the Sigstore policy-controller ([docs/image-security.md](docs/image-security.md)); unit tests of the alert rules (`make check-alerts`) (VIN-322).
+- A weekly drill of disaster recovery and of the loss of the Redis master behind Sentinel, with what is lost written down ([docs/disaster-recovery.md](docs/disaster-recovery.md)); the upgrade test covers every published release and the rollback (VIN-321, VIN-323).
+
 ### Security
 - The RSA code that opens encrypted S/MIME messages is checked every night against the published test vectors of Project Wycheproof (pinned commit and SHA-256 of every file).
 - A repeated query parameter (`?q=a&q=b`) is refused on the whole API with `400 bad_request` instead of being read as the first value (only the lists `folder` of the search and `address` of the recipient lookup may be repeated).
