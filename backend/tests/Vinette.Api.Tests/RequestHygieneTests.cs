@@ -1,6 +1,8 @@
 using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Vinette.Api.Security;
 
 namespace Vinette.Api.Tests;
 
@@ -39,6 +41,38 @@ public sealed class RequestHygieneTests(WebApplicationFactory<Program> factory) 
         var response = await client.GetAsync("/api/v1/search?q=a&folder=INBOX&folder=Sent", Token);
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode); // past the check, stopped by the missing session
+    }
+
+    [Fact]
+    public async Task The_Addresses_Of_A_Lookup_May_Be_Repeated_Too()
+    {
+        var client = factory.CreateClient();
+
+        var response = await client.GetAsync("/api/v1/recipients/lookup?address=a@example.org&address=b@example.org", Token);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public void Every_Query_Parameter_That_Is_A_List_Is_Named_In_The_Rule()
+    {
+        // A new endpoint with a parameter like `string[] ids` would be refused as a repeated parameter: it must be named in SingleValuedQuery.Lists on purpose.
+        var endpoints = factory.Services.GetRequiredService<Microsoft.AspNetCore.Routing.EndpointDataSource>().Endpoints.OfType<Microsoft.AspNetCore.Routing.RouteEndpoint>();
+        foreach (var endpoint in endpoints.Where(e => e.RoutePattern.RawText?.StartsWith("/api/", StringComparison.OrdinalIgnoreCase) == true))
+        {
+            var method = endpoint.Metadata.OfType<System.Reflection.MethodInfo>().FirstOrDefault();
+            foreach (var parameter in method?.GetParameters() ?? [])
+            {
+                var element = parameter.ParameterType.IsArray ? parameter.ParameterType.GetElementType() : parameter.ParameterType.IsGenericType && Nullable.GetUnderlyingType(parameter.ParameterType) is null ? parameter.ParameterType.GetGenericArguments()[0] : null;
+                var isList = parameter.ParameterType != typeof(string) && element is not null && (element == typeof(string) || element.IsPrimitive); // services are not query parameters
+                var fromRoute = endpoint.RoutePattern.Parameters.Any(p => string.Equals(p.Name, parameter.Name, StringComparison.OrdinalIgnoreCase));
+                var isBody = endpoint.Metadata.OfType<Microsoft.AspNetCore.Http.Metadata.IAcceptsMetadata>().Any();
+                if (isList && !fromRoute && !isBody)
+                {
+                    Assert.True(SingleValuedQuery.IsList(endpoint.RoutePattern.RawText!, parameter.Name!), $"{endpoint.RoutePattern.RawText}: the list parameter {parameter.Name} is not named in SingleValuedQuery.Lists");
+                }
+            }
+        }
     }
 
     [Fact]

@@ -10,14 +10,18 @@ namespace Vinette.Api.Security;
 public static class SingleValuedQuery
 {
     /// <summary>The parameters that are lists: the path (lower case) and the name.</summary>
-    private static readonly (string Path, string Name)[] Lists = [("/api/v1/search", "folder")];
+    private static readonly (string Path, string Name)[] Lists = [("/api/v1/search", "folder"), ("/api/v1/recipients/lookup", "address")];
+
+    /// <summary>Whether <paramref name="name"/> is a list on <paramref name="path"/>: the one that may come more than once.</summary>
+    internal static bool IsList(string path, string name) =>
+        Lists.Any(l => string.Equals(l.Name, name, StringComparison.OrdinalIgnoreCase) && string.Equals(l.Path, path, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>The name of the first parameter that came twice, or null when no one did.</summary>
     internal static string? Repeated(PathString path, IQueryCollection query)
     {
         foreach (var (name, values) in query)
         {
-            if (values.Count > 1 && !Lists.Any(l => string.Equals(l.Name, name, StringComparison.Ordinal) && path.Equals(l.Path, StringComparison.OrdinalIgnoreCase)))
+            if (values.Count > 1 && !IsList(path.Value ?? string.Empty, name))
             {
                 return name;
             }
