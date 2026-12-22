@@ -116,6 +116,8 @@ ZoneData.WarnIfMissing(app.Logger, app.Services.GetRequiredService<IOptions<Cale
 
 app.UseVinetteForwardedHeaders();
 app.UseVinetteSecurityHeaders();
+// Outside everything that can refuse a request, to see the answer (VIN-330).
+app.UseMiddleware<Vinette.Api.Audit.RefusalAuditMiddleware>();
 app.UseVinetteProblemDetails();
 app.UseVinetteSingleValuedQuery();
 app.UseRateLimiter();

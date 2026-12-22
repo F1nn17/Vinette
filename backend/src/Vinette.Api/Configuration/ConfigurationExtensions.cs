@@ -34,6 +34,7 @@ public static class ConfigurationExtensions
         AddValidated<MetricsOptions>(services, configuration, MetricsOptions.SectionName);
         AddValidated<AuditOptions>(services, configuration, AuditOptions.SectionName);
         services.AddSingleton<Vinette.Api.Audit.IAuditLog, Vinette.Api.Audit.AuditLog>();
+        services.AddSingleton<Vinette.Api.Audit.RefusalThrottle>();
         AddValidated<TracingOptions>(services, configuration, TracingOptions.SectionName);
         AddValidated<AuthOptions>(services, configuration, AuthOptions.SectionName);
         AddValidated<PasswordChangeOptions>(services, configuration, PasswordChangeOptions.SectionName);

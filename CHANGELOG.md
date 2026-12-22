@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Security
+- The audit log now records every refusal of a security control: `access.denied` (401 and 403) and `request.rejected` (missing CSRF token, request from another site, repeated query parameter, rate limit), with the method and the route pattern only; at most 10 of one kind per address and 120 in all per minute, the rest are counted (ASVS 16.3.2, 16.3.3).
 - The RSA code that opens encrypted S/MIME messages is checked every night against the published test vectors of Project Wycheproof (pinned commit and SHA-256 of every file).
 - A repeated query parameter (`?q=a&q=b`) is refused on the whole API with `400 bad_request` instead of being read as the first value (only the lists `folder` of the search and `address` of the recipient lookup may be repeated).
 - A type of an e-mail address or a phone number of a contact can no longer start a new parameter or property of the contact card; the name of a downloaded export is cleaned like the name of an attachment.
