@@ -4,3 +4,5 @@ export { ContactsPage } from './ContactsPage';
 export { FiltersPage } from './FiltersPage';
 export { ScheduledPage } from './ScheduledPage';
 export { SettingsPage } from './SettingsPage';
+// The setup of the second step that the hardened profile asks for (VIN-305): it shares the card with the settings, so it goes in the same file.
+export { SecondFactorSetup } from '@/features/auth/SecondFactorSetup';

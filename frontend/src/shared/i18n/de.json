@@ -410,7 +410,8 @@
         "second_factor_invalid": "Das hat nicht funktioniert. Prüfen Sie den Code und versuchen Sie es erneut.",
         "two_factor_conflict": "Verbinden Sie zuerst eine App oder einen Passkey: Wiederherstellungscodes ersetzen sie.",
         "two_factor_unavailable": "Die Anmeldeeinstellungen konnten gerade nicht geändert werden, und es hat sich nichts geändert. Versuchen Sie es später erneut."
-      }
+      },
+      "requiredNote": "Ihre Administration verlangt einen zweiten Schritt beim Anmelden, daher lässt sich der letzte nicht entfernen. Richten Sie zuerst einen anderen ein."
     },
     "conversations": {
       "title": "Unterhaltungen",
@@ -456,7 +457,14 @@
       "passphrase": "Schlüsselpasswort",
       "passphraseAgain": "Passwort noch einmal",
       "passphraseMismatch": "Die Passwörter stimmen nicht überein.",
-      "passphraseShort": "Das Passwort ist zu kurz: mindestens 8 Zeichen.",
+      "passphraseShort": "Das Passwort ist zu kurz: mindestens {{count}} Zeichen.",
+      "passphraseHint": "Mindestens {{count}} Zeichen. Mehrere Wörter hintereinander sind stärker.",
+      "strength": {
+        "short": "Noch kürzer als {{count}} Zeichen.",
+        "weak": "Das Passwort ist schwach.",
+        "fair": "Das Passwort ist mittelmäßig.",
+        "good": "Das Passwort ist stark."
+      },
       "importTitle": "Eigenen Schlüssel hinzufügen",
       "importText": "Fügen Sie den privaten Schlüssel ein (der Text, der mit „-----BEGIN PGP PRIVATE KEY BLOCK-----“ beginnt). Hat er kein Passwort, sperren wir ihn mit dem, das Sie unten eingeben.",
       "privateKeyText": "Privater Schlüssel",
@@ -683,7 +691,8 @@
     "app_tokens_disabled": "Zugangsschlüssel für Skripte und Programme sind hier ausgeschaltet.",
     "webhooks_disabled": "Benachrichtigungen über neue Nachrichten an eine Webadresse sind hier ausgeschaltet.",
     "webhook_address_refused": "Diese Webadresse kann nicht verwendet werden. Sie muss eine gesicherte Adresse einer öffentlichen Seite sein, keine Adresse in einem privaten Netz.",
-    "calendar_not_organizer": "Nur der Organisator des Termins kann die Teilnehmerliste ändern."
+    "calendar_not_organizer": "Nur der Organisator des Termins kann die Teilnehmerliste ändern.",
+    "second_factor_required": "Ihre Administration verlangt einen zweiten Schritt beim Anmelden, daher lässt sich der letzte nicht entfernen. Richten Sie zuerst einen anderen ein."
   },
   "folders": {
     "inbox": "Posteingang",
@@ -1430,5 +1439,12 @@
       "removeNamed": "Entfernen: Gerät {{name}}",
       "failed": "Das hat nicht geklappt. Bitte versuchen Sie es noch einmal."
     }
+  },
+  "twoFactorGate": {
+    "title": "Zweiten Schritt beim Anmelden einschalten",
+    "intro": "Ihre Administration verlangt einen zweiten Schritt beim Anmelden. Verbinden Sie eine App oder einen Passkey und speichern Sie die Wiederherstellungscodes: bis dahin bleibt das Postfach geschlossen.",
+    "steps": "Verbinden Sie eine App oder einen Passkey und speichern Sie die Wiederherstellungscodes. Dann klicken Sie auf „Weiter“.",
+    "continue": "Weiter",
+    "signOut": "Abmelden"
   }
 }

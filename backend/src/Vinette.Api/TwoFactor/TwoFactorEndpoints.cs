@@ -138,6 +138,7 @@ public static partial class TwoFactorEndpoints
             .Produces<TwoFactorStatusResponse>()
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
         group.MapPost("/recovery-codes", RegenerateRecoveryCodesAsync)
@@ -167,6 +168,7 @@ public static partial class TwoFactorEndpoints
             .Produces<TwoFactorStatusResponse>()
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
         return api;
@@ -252,7 +254,7 @@ public static partial class TwoFactorEndpoints
         });
     }
 
-    private static async Task<IResult> DisableAuthenticatorAsync(ConfirmPasswordBody body, HttpContext http, SettingsGuard guard, TwoFactorService twoFactor, PasskeyService passkeys, CancellationToken cancellationToken)
+    private static async Task<IResult> DisableAuthenticatorAsync(ConfirmPasswordBody body, HttpContext http, SettingsGuard guard, TwoFactorService twoFactor, PasskeyService passkeys, SecondFactorPolicy policy, CancellationToken cancellationToken)
     {
         if (await guard.EnterAsync(http, body.CurrentPassword, "disable_authenticator", cancellationToken) is { } refused)
         {
@@ -262,6 +264,11 @@ public static partial class TwoFactorEndpoints
         var address = http.GetSession()!.Address;
         return await GuardAsync(async () =>
         {
+            if (policy.Enforced && !SecondFactorPolicy.KeepsAStepWithoutAuthenticator(await twoFactor.GetAsync(address, cancellationToken)))
+            {
+                return Problem(StatusCodes.Status409Conflict, "This installation requires a second step of signing in: add a passkey first, or keep the authenticator app.", ErrorCodes.SecondFactorRequired);
+            }
+
             var record = await twoFactor.DisableTotpAsync(address, cancellationToken);
             guard.Record(http, "authenticator_disabled", address);
             return Results.Ok(Status(record, passkeys));
@@ -333,7 +340,7 @@ public static partial class TwoFactorEndpoints
         });
     }
 
-    private static async Task<IResult> RemovePasskeyAsync(string id, ConfirmPasswordBody body, HttpContext http, SettingsGuard guard, PasskeyService passkeys, CancellationToken cancellationToken)
+    private static async Task<IResult> RemovePasskeyAsync(string id, ConfirmPasswordBody body, HttpContext http, SettingsGuard guard, PasskeyService passkeys, TwoFactorService twoFactor, SecondFactorPolicy policy, CancellationToken cancellationToken)
     {
         if (await guard.EnterAsync(http, body.CurrentPassword, "remove_passkey", cancellationToken) is { } refused)
         {
@@ -343,6 +350,11 @@ public static partial class TwoFactorEndpoints
         var address = http.GetSession()!.Address;
         return await GuardAsync(async () =>
         {
+            if (policy.Enforced && !SecondFactorPolicy.KeepsAStepWithoutPasskey(await twoFactor.GetAsync(address, cancellationToken)))
+            {
+                return Problem(StatusCodes.Status409Conflict, "This installation requires a second step of signing in: set up the authenticator app before removing the last passkey.", ErrorCodes.SecondFactorRequired);
+            }
+
             if (await passkeys.RemoveAsync(address, id, cancellationToken) is not { } record)
             {
                 return Problem(StatusCodes.Status404NotFound, "There is no such passkey.", ErrorCodes.NotFound);

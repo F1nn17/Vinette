@@ -1897,6 +1897,10 @@ export interface components {
             canUseAppTokens: boolean;
             /** @default false */
             canTransfer: boolean;
+            /** @default false */
+            secondFactorRequired: boolean;
+            /** @default false */
+            secondFactorSetupRequired: boolean;
         };
         MessageBatchRequest: {
             ids: null | string[];
@@ -7746,6 +7750,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Too Many Requests */
             429: {
                 headers: {
@@ -7954,6 +7967,15 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

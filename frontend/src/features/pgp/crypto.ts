@@ -120,6 +120,17 @@ export async function protectPrivate(armoredPrivate: string, passphrase: string)
   }
 }
 
+/** True when the private key is already locked with a password (such a key keeps its own password on import). */
+export async function isPrivateKeyProtected(armoredPrivate: string): Promise<boolean> {
+  const pgp = await openpgp();
+  try {
+    const key = await pgp.readPrivateKey({ armoredKey: armoredPrivate });
+    return !key.isDecrypted();
+  } catch {
+    throw new PgpError('badKey');
+  }
+}
+
 /** How a signature turned out. `unknown`: signed, but with a key the reader has not got. */
 export type SignatureOutcome = 'good' | 'bad' | 'unknown' | 'none';
 

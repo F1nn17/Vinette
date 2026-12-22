@@ -116,3 +116,20 @@ export function useCanUseAccounts(): boolean {
   });
   return data?.canUseAccounts === true;
 }
+
+/**
+ * What the administrator asks of the second step (`secondFactorRequired` and `secondFactorSetupRequired` of `GET /api/v1/me`, VIN-305): `required`
+ * means the last way of taking it cannot be turned off; `setupRequired` means the mailbox has none yet and nothing else opens until it has.
+ */
+export function useSecondFactorPolicy(): { required: boolean; setupRequired: boolean } {
+  const { data } = useQuery<Me | null>({
+    queryKey: ME_KEY,
+    queryFn: ({ signal }) => fetchMe(signal),
+    retry: false,
+    staleTime: 5 * 60_000,
+  });
+  return {
+    required: data?.secondFactorRequired === true,
+    setupRequired: data?.secondFactorSetupRequired === true,
+  };
+}

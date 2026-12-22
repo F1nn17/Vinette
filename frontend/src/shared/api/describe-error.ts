@@ -26,6 +26,7 @@ export function describeApiError(error: unknown, t: Translate): string {
       case 'two_factor_disabled':
       case 'two_factor_unavailable':
       case 'two_factor_conflict':
+      case 'second_factor_required':
       case 'filters_disabled':
       case 'filters_unavailable':
       case 'filters_foreign_script':

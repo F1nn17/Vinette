@@ -1,11 +1,11 @@
 import { Copy, Download, KeyRound, Lock, Plus, Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { Button, Dialog, IconButton, TextArea, TextField } from '@/shared/ui';
-import { formatFingerprint, PgpError } from './crypto';
+import { formatFingerprint, isPrivateKeyProtected, PgpError } from './crypto';
 import { lockAll, useKeyring, type Keyring } from './keyring';
-
-const MIN_PASSPHRASE = 8;
+import { MIN_PASSPHRASE, passphraseStrength } from './passphrase';
 
 function errorText(error: unknown, t: (key: string) => string): string {
   if (error instanceof PgpError && (error.kind === 'badKey' || error.kind === 'badPassphrase')) {
@@ -36,12 +36,18 @@ function PassphrasePair({
   onAgain: (v: string) => void;
 }) {
   const { t } = useTranslation();
+  const strength = passphraseStrength(passphrase);
+  // The hint is words, not only a colour; it is read out when the field is focused (aria-describedby).
+  const hint = passphrase
+    ? t(`settings.pgp.strength.${strength}`, { count: MIN_PASSPHRASE })
+    : t('settings.pgp.passphraseHint', { count: MIN_PASSPHRASE });
   return (
     <>
       <TextField
         label={t('settings.pgp.passphrase')}
         type="password"
         autoComplete="new-password"
+        hint={hint}
         value={passphrase}
         onChange={(e) => onPassphrase(e.target.value)}
       />
@@ -57,12 +63,9 @@ function PassphrasePair({
 }
 
 /** Checks a new passphrase: long enough and typed twice the same. Returns the problem, if any. */
-function passphraseProblem(
-  passphrase: string,
-  again: string,
-  t: (key: string) => string,
-): string | null {
-  if (passphrase.length < MIN_PASSPHRASE) return t('settings.pgp.passphraseShort');
+function passphraseProblem(passphrase: string, again: string, t: TFunction): string | null {
+  if ([...passphrase].length < MIN_PASSPHRASE)
+    return t('settings.pgp.passphraseShort', { count: MIN_PASSPHRASE });
   if (passphrase !== again) return t('settings.pgp.passphraseMismatch');
   return null;
 }
@@ -141,6 +144,16 @@ function ImportDialog({ ring, onClose }: { ring: Keyring; onClose: () => void })
     if (!armored.trim() || !passphrase) return;
     setBusy(true);
     try {
+      // A key that already has a password keeps it (old keys open as before). A key without one is locked now with the
+      // typed password, so it must be a proper one.
+      if (
+        !(await isPrivateKeyProtected(armored.trim())) &&
+        [...passphrase].length < MIN_PASSPHRASE
+      ) {
+        setError(t('settings.pgp.passphraseShort', { count: MIN_PASSPHRASE }));
+        setBusy(false);
+        return;
+      }
       await ring.importOwn(armored.trim(), passphrase);
       onClose();
     } catch (e) {

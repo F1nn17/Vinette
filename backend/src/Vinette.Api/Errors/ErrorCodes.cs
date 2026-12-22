@@ -217,6 +217,12 @@ public static class ErrorCodes
     /// <summary>The second factor to turn on is already on, or the passkey limit is reached.</summary>
     public const string TwoFactorConflict = "two_factor_conflict";
 
+    /// <summary>The installation requires a second step of signing in (<c>Hardening:Enabled</c>) and this mailbox has none: set one up first (403).</summary>
+    public const string SecondFactorSetupRequired = "second_factor_setup_required";
+
+    /// <summary>The installation requires a second step of signing in, so the last one cannot be turned off (409).</summary>
+    public const string SecondFactorRequired = "second_factor_required";
+
     /// <summary>Prefix of the ProblemDetails "type" URI.</summary>
     public const string TypePrefix = "urn:vinette:error:";
 
