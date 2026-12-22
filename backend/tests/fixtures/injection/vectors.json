@@ -1,0 +1,30 @@
+{
+  "vectors": [
+    { "id": "crlf-header", "text": "x\r\nX-Injected: 1" },
+    { "id": "lf-header", "text": "x\nX-Injected: 1" },
+    { "id": "cr-header", "text": "x\rX-Injected: 1" },
+    { "id": "nel", "text": "x\u0085X-Injected: 1" },
+    { "id": "line-separator", "text": "x\u2028X-Injected: 1" },
+    { "id": "paragraph-separator", "text": "x\u2029X-Injected: 1" },
+    { "id": "vertical-tab-formfeed", "text": "x\u000b\u000cX-Injected: 1" },
+    { "id": "nul", "text": "x\u0000X-Injected: 1" },
+    { "id": "bcc-header", "text": "x\r\nBcc: INJECTED@example.org" },
+    { "id": "param-semicolon", "text": "x;X-INJECTED=1" },
+    { "id": "param-quote-colon", "text": "x\";X-INJECTED=\"1\":INJECTED" },
+    { "id": "colon", "text": "x:INJECTED" },
+    { "id": "comma", "text": "a,b,INJECTED" },
+    { "id": "vcard-end", "text": "x\r\nEND:VCARD\r\nBEGIN:VCARD\r\nFN:INJECTED" },
+    { "id": "ical-end", "text": "x\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nSUMMARY:INJECTED" },
+    { "id": "ical-alarm", "text": "x\r\nBEGIN:VALARM\r\nACTION:EMAIL\r\nATTENDEE:mailto:INJECTED@example.org" },
+    { "id": "fold", "text": "x\r\n INJECTED:1\r\n\tINJECTED:2" },
+    { "id": "sieve-break", "text": "x\"; discard; #" },
+    { "id": "sieve-multi-line", "text": "x\r\nINJECTED;" },
+    { "id": "sieve-comment", "text": "x\n# INJECTED\nstop;" },
+    { "id": "backslash-end", "text": "x\\" },
+    { "id": "backslash-n", "text": "x\\nINJECTED" },
+    { "id": "encoded-word-crlf", "text": "=?utf-8?Q?=0D=0AX-Injected:_1?=" },
+    { "id": "percent-twice", "text": "%0d%0aX-Injected:%201", "literal": true },
+    { "id": "percent-encoded-percent", "text": "%250d%250aX-Injected:%201", "literal": true },
+    { "id": "html-entity", "text": "&#13;&#10;X-Injected: 1", "literal": true }
+  ]
+}

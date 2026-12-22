@@ -237,15 +237,17 @@ public static class VCardCodec
 
     private static string TypeParam(string? type, string? extra)
     {
+        // A type is a word (HOME, WORK, CELL): whatever else the user typed (a semicolon, a colon, a quote, a line break) would start a parameter or a property of its own.
         var types = new List<string>();
         if (extra is not null)
         {
             types.Add(extra);
         }
 
-        if (type is not null)
+        var word = type is null ? string.Empty : new string(type.Where(c => char.IsAsciiLetterOrDigit(c) || c == '-').ToArray()).ToUpperInvariant();
+        if (word.Length > 0)
         {
-            types.Add(type.ToUpperInvariant());
+            types.Add(word);
         }
 
         return types.Count == 0 ? string.Empty : ";TYPE=" + string.Join(',', types);
