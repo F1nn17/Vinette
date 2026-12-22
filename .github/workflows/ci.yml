@@ -97,6 +97,10 @@ jobs:
       - run: make setup
       - run: make check
 
+      # The contract is checked in (backend/openapi, schema.d.ts): the document made from the code has to be the one in the repository (VIN-298).
+      - name: OpenAPI document and API types are up to date
+        run: make check-openapi
+
   # The unit tests again, with coverage and TRX / JUnit reports (VIN-280, make coverage). It fails when a suite ran no test or fewer than its floor
   # (scripts/test-baseline.json) and when the coverage of a project falls below scripts/coverage-baseline.json. The numbers are in the job summary.
   coverage:

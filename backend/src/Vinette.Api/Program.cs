@@ -76,7 +76,7 @@ builder.Services.AddOpenApi(options => options.AddDocumentTransformer(async (doc
     {
         document.AddComponent(type.Name, await context.GetOrCreateSchemaAsync(type, null, cancellationToken));
     }
-}));
+}).AddDocumentTransformer(OpenApiContract.TransformAsync));
 builder.Services.AddSignalR();
 builder.Services.AddSingleton<MailHubConnections>();
 
