@@ -3,6 +3,7 @@
 //   - every external `FROM` in a Dockerfile carries `@sha256:` (a stage of the same file does not);
 //   - the images of the development compose files have an exact version tag, not `latest` or no tag;
 //   - the images of the Kubernetes manifests for the CI of the Helm chart (deploy/helm/ci) carry `@sha256:`;
+//   - the images of the stand for a penetration test (deploy/pentest) carry `@sha256:`;
 //   - every shell script in scripts/ has the executable bit in git (mode 100755): the workflows and the documents run them directly, and a 100644 script fails with "Permission denied" (exit 126) on Linux.
 // Dependabot (.github/dependabot.yml) moves the pins forward. The pure functions are tested in check-pins.test.mjs.
 import { execFileSync } from 'node:child_process';
@@ -49,6 +50,11 @@ export function undigestedManifestImages(text) {
   return bad;
 }
 
+// The compose file of a stand that others run (deploy/pentest): every external image carries `@sha256:`; `${...}` is chosen by the person who runs it.
+export function undigestedStandImages(text) {
+  return undigestedManifestImages(text).filter((image) => !image.startsWith('${'));
+}
+
 // `gitIndex` is the output of `git ls-files -s scripts`: "<mode> <object> <stage>\t<path>" per line.
 export function notExecutableScripts(gitIndex) {
   const bad = [];
@@ -79,6 +85,8 @@ function main() {
   for (const file of existsSync(manifests) ? readdirSync(manifests).filter((f) => /\.ya?ml$/.test(f)) : []) {
     for (const image of undigestedManifestImages(readFileSync(join(manifests, file), 'utf8'))) problems.push(`deploy/helm/ci/${file}: ${image} has no @sha256 digest`);
   }
+  const stand = join(root, 'deploy', 'pentest', 'compose.yaml');
+  for (const image of undigestedStandImages(readFileSync(stand, 'utf8'))) problems.push(`deploy/pentest/compose.yaml: ${image} has no @sha256 digest`);
   try {
     const index = execFileSync('git', ['ls-files', '-s', 'scripts'], { cwd: root, encoding: 'utf8' });
     for (const file of notExecutableScripts(index)) problems.push(`${file}: no executable bit in git (run: git update-index --chmod=+x ${file})`);
