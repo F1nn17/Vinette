@@ -13,123 +13,158 @@ public static partial class ICalCodec
     private static string CleanRule(string text) => new([.. text.Trim().Where(c => char.IsAsciiLetterOrDigit(c) || c is ';' or '=' or ',' or '-' or '+').Take(300)]);
 
     /// <summary>Reads a repeat rule; null if it is outside the part Vinette expands.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1502", Justification = "Complexity 38 when the limit of 25 was introduced (VIN-316).")]
     public static RecurrenceRule? ParseRule(string text)
     {
-        string? freq = null;
-        var interval = 1;
-        int? count = null;
-        DateTimeOffset? until = null;
-        var untilIsDate = false;
-        var byDay = new List<(int, int)>();
-        var byMonthDay = new List<int>();
-        var byMonth = new List<int>();
-        var weekStart = 1;
+        var rule = new RuleParts();
         foreach (var part in text.Split(';', StringSplitOptions.RemoveEmptyEntries))
         {
             var pair = part.Split('=', 2);
-            if (pair.Length != 2)
+            if (pair.Length != 2 || !rule.Take(pair[0].ToUpperInvariant(), pair[1].ToUpperInvariant()))
             {
                 return null;
             }
+        }
 
-            var key = pair[0].ToUpperInvariant();
-            var value = pair[1].ToUpperInvariant();
+        return rule.Build();
+    }
+
+    /// <summary>The parts of a rule as they are read; of a part given twice the last counts.</summary>
+    private sealed class RuleParts
+    {
+        private readonly List<(int, int)> byDay = [];
+        private readonly List<int> byMonthDay = [];
+        private readonly List<int> byMonth = [];
+        private string? freq;
+        private int interval = 1;
+        private int? count;
+        private DateTimeOffset? until;
+        private bool untilIsDate;
+        private int weekStart = 1;
+
+        /// <summary>Takes one part (both in upper case); false if the rule is one Vinette does not expand: hours, minutes, week numbers, year days, set positions, anything else.</summary>
+        public bool Take(string key, string value)
+        {
             switch (key)
             {
                 case "FREQ" when value is "DAILY" or "WEEKLY" or "MONTHLY" or "YEARLY":
                     freq = value;
-                    break;
+                    return true;
                 case "INTERVAL" when int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var i) && i is >= 1 and <= 1000:
                     interval = i;
-                    break;
+                    return true;
                 case "COUNT" when int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var c) && c is >= 1 and <= 100_000:
                     count = c;
-                    break;
-                case "UNTIL":
-                    if (value.Length == 8 && DateTime.TryParseExact(value, "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d))
-                    {
-                        until = new DateTimeOffset(d, TimeSpan.Zero);
-                        untilIsDate = true;
-                    }
-                    else if (DateTime.TryParseExact(value.TrimEnd('Z'), "yyyyMMdd'T'HHmmss", CultureInfo.InvariantCulture, DateTimeStyles.None, out var t))
-                    {
-                        until = new DateTimeOffset(t, TimeSpan.Zero);
-                    }
-                    else
-                    {
-                        return null;
-                    }
-
-                    break;
-                case "BYDAY":
-                    foreach (var item in value.Split(','))
-                    {
-                        var day = item.Length < 2 ? -1 : Array.IndexOf(Days, item[^2..]);
-                        if (day < 0)
-                        {
-                            return null;
-                        }
-
-                        var prefix = item[..^2];
-                        var ordinal = 0;
-                        if (prefix.Length > 0 && (!int.TryParse(prefix, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out ordinal) || ordinal == 0 || Math.Abs(ordinal) > 5))
-                        {
-                            return null;
-                        }
-
-                        byDay.Add((day, ordinal));
-                    }
-
-                    break;
-                case "BYMONTHDAY":
-                    foreach (var item in value.Split(','))
-                    {
-                        if (!int.TryParse(item, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var md) || md == 0 || Math.Abs(md) > 31)
-                        {
-                            return null;
-                        }
-
-                        byMonthDay.Add(md);
-                    }
-
-                    break;
-                case "BYMONTH":
-                    foreach (var item in value.Split(','))
-                    {
-                        if (!int.TryParse(item, NumberStyles.None, CultureInfo.InvariantCulture, out var m) || m is < 1 or > 12)
-                        {
-                            return null;
-                        }
-
-                        byMonth.Add(m);
-                    }
-
-                    break;
+                    return true;
                 case "WKST" when Array.IndexOf(Days, value) is var w and >= 0:
                     weekStart = w;
-                    break;
+                    return true;
+                case "UNTIL":
+                    return TakeUntil(value);
+                case "BYDAY":
+                    return TakeWeekDays(value);
+                case "BYMONTHDAY":
+                    return TakeMonthDays(value);
+                case "BYMONTH":
+                    return TakeMonths(value);
                 default:
-                    return null; // hours, minutes, week numbers, year days, set positions, anything else: not expanded
+                    return false;
             }
         }
 
-        if (freq is null || (count is not null && until is not null))
+        public RecurrenceRule? Build()
         {
-            return null;
+            if (freq is null || (count is not null && until is not null) || !Expandable(freq))
+            {
+                return null;
+            }
+
+            return new RecurrenceRule(freq, interval, count, until, untilIsDate, [.. byDay], [.. byMonthDay.Distinct()], [.. byMonth.Distinct()], weekStart);
         }
 
-        // Rules that mean something other than what the expansion below does are not guessed at.
-        var ordinals = byDay.Any(d => d.Item2 != 0);
-        var supported = freq switch
+        /// <summary>Rules that mean something other than what the expansion below does are not guessed at.</summary>
+        private bool Expandable(string frequency)
         {
-            "DAILY" => !ordinals && byMonthDay.Count == 0,
-            "WEEKLY" => !ordinals && byMonthDay.Count == 0,
-            "MONTHLY" => true,
-            "YEARLY" => !ordinals || byMonth.Count > 0,
-            _ => false,
-        };
-        return supported ? new RecurrenceRule(freq, interval, count, until, untilIsDate, [.. byDay], [.. byMonthDay.Distinct()], [.. byMonth.Distinct()], weekStart) : null;
+            var ordinals = byDay.Any(d => d.Item2 != 0);
+            return frequency switch
+            {
+                "DAILY" => !ordinals && byMonthDay.Count == 0,
+                "WEEKLY" => !ordinals && byMonthDay.Count == 0,
+                "MONTHLY" => true,
+                "YEARLY" => !ordinals || byMonth.Count > 0,
+                _ => false,
+            };
+        }
+
+        private bool TakeUntil(string value)
+        {
+            if (value.Length == 8 && DateTime.TryParseExact(value, "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d))
+            {
+                until = new DateTimeOffset(d, TimeSpan.Zero);
+                untilIsDate = true;
+                return true;
+            }
+
+            if (DateTime.TryParseExact(value.TrimEnd('Z'), "yyyyMMdd'T'HHmmss", CultureInfo.InvariantCulture, DateTimeStyles.None, out var t))
+            {
+                until = new DateTimeOffset(t, TimeSpan.Zero);
+                return true;
+            }
+
+            return false;
+        }
+
+        private bool TakeWeekDays(string value)
+        {
+            foreach (var item in value.Split(','))
+            {
+                var day = item.Length < 2 ? -1 : Array.IndexOf(Days, item[^2..]);
+                if (day < 0)
+                {
+                    return false;
+                }
+
+                var prefix = item[..^2];
+                var ordinal = 0;
+                if (prefix.Length > 0 && (!int.TryParse(prefix, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out ordinal) || ordinal == 0 || Math.Abs(ordinal) > 5))
+                {
+                    return false;
+                }
+
+                byDay.Add((day, ordinal));
+            }
+
+            return true;
+        }
+
+        private bool TakeMonthDays(string value)
+        {
+            foreach (var item in value.Split(','))
+            {
+                if (!int.TryParse(item, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var md) || md == 0 || Math.Abs(md) > 31)
+                {
+                    return false;
+                }
+
+                byMonthDay.Add(md);
+            }
+
+            return true;
+        }
+
+        private bool TakeMonths(string value)
+        {
+            foreach (var item in value.Split(','))
+            {
+                if (!int.TryParse(item, NumberStyles.None, CultureInfo.InvariantCulture, out var m) || m is < 1 or > 12)
+                {
+                    return false;
+                }
+
+                byMonth.Add(m);
+            }
+
+            return true;
+        }
     }
 
     // ----- the times of an event in a range -----
