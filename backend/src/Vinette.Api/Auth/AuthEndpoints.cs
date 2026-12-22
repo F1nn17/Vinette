@@ -94,6 +94,8 @@ public static partial class AuthEndpoints
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized);
 
+        _ = auth.MapOwnSessions();
+
         return api;
     }
 
@@ -296,7 +298,7 @@ public static partial class AuthEndpoints
             await mail.ReleaseAsync(connection, cancellationToken);
         }
 
-        var session = await sessions.CreateAsync(address, password, rememberMe, clientIp, cancellationToken);
+        var session = await sessions.CreateAsync(address, password, rememberMe, clientIp, cancellationToken, SessionDevice.FromUserAgent(http.Request.Headers.UserAgent.ToString()));
         SessionCookie.Write(http.Response, session.Id, rememberMe, sessionOptions, time);
         KnownDevice.Remember(http, address, time);
         _ = await SessionLimit.EnforceAsync(http, session, cancellationToken);

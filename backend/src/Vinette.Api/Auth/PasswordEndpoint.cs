@@ -135,7 +135,7 @@ public static partial class AuthEndpoints
             }
 
             await sessions.EndAsync(current.Id, cancellationToken);
-            var session = await sessions.CreateAsync(address, body.NewPassword, current.RememberMe, clientIp, cancellationToken);
+            var session = await sessions.CreateAsync(address, body.NewPassword, current.RememberMe, clientIp, cancellationToken, Vinette.Core.Sessions.SessionDevice.FromUserAgent(http.Request.Headers.UserAgent.ToString()));
             SessionCookie.Write(http.Response, session.Id, current.RememberMe, sessionOptions.Value, time);
             await attempts.RegisterSuccessAsync(address, clientIp, cancellationToken);
             LogPasswordChanged(logger, address, ended.Count);

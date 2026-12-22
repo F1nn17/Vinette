@@ -17,7 +17,7 @@ using Vinette.Core.Sessions;
 namespace Vinette.Api.Tests;
 
 /// <summary>Sign-in through the organization's identity provider (VIN-175, ADR-0012), against a provider that lives in the test process.</summary>
-public sealed class OidcSignInTests : IDisposable
+public sealed partial class OidcSignInTests : IDisposable
 {
     private const string Address = "alice@vinette.test";
 

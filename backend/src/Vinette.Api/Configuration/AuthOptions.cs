@@ -116,6 +116,12 @@ public sealed class OidcOptions
     private static string[] SplitList(string? value) =>
         (value ?? string.Empty).Split([' ', ',', ';', '\t', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
+    /// <summary>
+    /// Takes the provider's back-channel logout calls (<c>POST /api/v1/auth/oidc/backchannel-logout</c>, ADR-0038): a sign-out there ends the sessions here at once.
+    /// Off by default: the address takes no session, so it exists only when asked for.
+    /// </summary>
+    public bool BackChannelLogout { get; set; }
+
     /// <summary>Plain HTTP for the provider's metadata. Off: only for a test provider on a developer's machine.</summary>
     public bool AllowInsecureMetadata { get; set; }
 }

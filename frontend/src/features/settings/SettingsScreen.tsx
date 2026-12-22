@@ -22,6 +22,7 @@ import { FoldersEditor } from '@/features/mailbox/FoldersEditor';
 import { NotificationsCard } from '@/features/notifications/NotificationsCard';
 import { IdentitiesEditor } from './IdentitiesEditor';
 import { PasswordCard } from './PasswordCard';
+import { SessionsCard } from './SessionsCard';
 
 import { SignaturesEditor } from './SignaturesEditor';
 import { TemplatesEditor } from './TemplatesEditor';
@@ -329,6 +330,14 @@ export function SettingsScreen() {
           <TwoFactorCard />
         </Section>
       )}
+
+      <Section
+        id="settings-sessions"
+        title={t('settings.sessions.title')}
+        hint={t('settings.sessions.hint')}
+      >
+        <SessionsCard />
+      </Section>
     </div>
   );
 }

@@ -12,6 +12,7 @@ namespace Vinette.Core.Sessions;
 /// <param name="RememberMe">The user chose to stay signed in.</param>
 /// <param name="ClientIp">Client address at login, for audit.</param>
 /// <param name="Accounts">The extra mailboxes connected in this session (VIN-247); null or empty when there are none.</param>
+/// <param name="Device">What the session was opened from, as far as it was recognised (VIN-331); null in a session made before it was kept.</param>
 /// <param name="Kind">What <paramref name="ProtectedPassword"/> holds: the password, or the serialized <see cref="OAuthTokens"/> of the SSO mode.</param>
 public sealed record Session(
     string Id,
@@ -22,7 +23,8 @@ public sealed record Session(
     bool RememberMe,
     string? ClientIp,
     SessionSecretKind Kind = SessionSecretKind.Password,
-    IReadOnlyList<SessionAccount>? Accounts = null)
+    IReadOnlyList<SessionAccount>? Accounts = null,
+    SessionDevice? Device = null)
 {
     /// <summary>Redacted: the session id is a bearer secret and the password blob must not reach logs.</summary>
     public override string ToString() =>

@@ -201,15 +201,27 @@ public sealed class AuthorizationTests : IDisposable
     /// adding it here on purpose (and reviewing why).
     /// </summary>
     [Fact]
-    public void Only_The_Expected_Endpoints_Are_Anonymous()
+    public void Only_The_Expected_Endpoints_Are_Anonymous() =>
+        Assert.Equal(ExpectedAnonymousEndpoints.Order(), Anonymous(factory));
+
+    /// <summary>With the back-channel logout of the identity provider turned on (VIN-333) there is one more: it trusts the signature of the provider's token, not a session.</summary>
+    [Fact]
+    public void Back_Channel_Logout_Adds_One_Anonymous_Endpoint_Only_When_It_Is_Turned_On()
     {
-        var anonymous = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints
+        using var configured = factory.WithWebHostBuilder(b => b
+            .UseSetting("Auth:Mode", "Oidc")
+            .UseSetting("Auth:Oidc:Authority", "https://idp.test/realms/mail")
+            .UseSetting("Auth:Oidc:ClientId", "vinette")
+            .UseSetting("Auth:Oidc:ClientSecret", Guid.NewGuid().ToString("N"))
+            .UseSetting("Auth:Oidc:BackChannelLogout", "true"));
+
+        Assert.Equal(ExpectedAnonymousEndpoints.Append("POST /api/v1/auth/oidc/backchannel-logout").Order(), Anonymous(configured));
+    }
+
+    private static List<string> Anonymous(WebApplicationFactory<Program> app) =>
+        [.. app.Services.GetRequiredService<EndpointDataSource>().Endpoints
             .OfType<RouteEndpoint>()
             .Where(e => e.Metadata.GetMetadata<IAllowAnonymous>() is not null)
             .Select(e => $"{string.Join(",", e.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods ?? ["*"])} {e.RoutePattern.RawText}")
-            .Order()
-            .ToList();
-
-        Assert.Equal(ExpectedAnonymousEndpoints.Order(), anonymous);
-    }
+            .Order()];
 }
