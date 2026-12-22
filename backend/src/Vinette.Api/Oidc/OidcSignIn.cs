@@ -168,7 +168,7 @@ internal static partial class OidcSignIn
         // The refresh token goes to a chain of its own, and the session refers to it (ADR-0015): the sessions and the scheduled messages of this sign-in share one line of uses.
         var chainId = string.IsNullOrEmpty(refresh) ? null : await services.GetRequiredService<IRefreshChains>().CreateAsync(new RefreshGrant(refresh, validUntil), http.RequestAborted);
         var tokens = new OAuthTokens(access, null, expiresAt, chainId is null ? null : validUntil, properties.GetTokenValue("id_token"), chainId);
-        var session = await sessions.CreateAsync(address, tokens, rememberMe: false, clientIp, http.RequestAborted);
+        var session = await sessions.CreateAsync(address, tokens, rememberMe: false, clientIp, http.RequestAborted, SessionDevice.FromUserAgent(userAgent));
         SessionCookie.Write(http.Response, session.Id, rememberMe: false, services.GetRequiredService<IOptions<SessionLifetimeOptions>>().Value, time);
         _ = await Vinette.Api.Sessions.SessionLimit.EnforceAsync(http, session, http.RequestAborted);
         SignedIn(logger, address, clientIp);

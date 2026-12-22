@@ -30,6 +30,8 @@ public sealed class RedisSessionStore(
     private const string Remember = "remember";
     private const string ClientIp = "ip";
     private const string Kind = "kind";
+    private const string Browser = "browser";
+    private const string OperatingSystem = "os";
     private const string AccountPrefix = "acct:";
 
     // Creates a session unless its id exists; KEYS: session, address set; ARGV: lifetime in seconds, session id, then field and value pairs.
@@ -287,6 +289,17 @@ public sealed class RedisSessionStore(
             entries.Add(new HashEntry(Kind, (int)session.Kind)); // absent means a password: sessions written before the SSO mode stay valid
         }
 
+        // Absent in sessions written before the list of sessions (VIN-331): they are shown as an unknown device.
+        if (session.Device?.Browser is { } browser)
+        {
+            entries.Add(new HashEntry(Browser, browser));
+        }
+
+        if (session.Device?.System is { } system)
+        {
+            entries.Add(new HashEntry(OperatingSystem, system));
+        }
+
         return [.. entries];
     }
 
@@ -336,7 +349,10 @@ public sealed class RedisSessionStore(
                 fields.TryGetValue(Remember, out var remember) && (long)remember == 1,
                 fields.TryGetValue(ClientIp, out var ip) ? ip.ToString() : null,
                 fields.TryGetValue(Kind, out var kind) && Enum.IsDefined((SessionSecretKind)(int)kind) ? (SessionSecretKind)(int)kind : SessionSecretKind.Password,
-                [.. fields.Where(f => f.Key.StartsWith(AccountPrefix, StringComparison.Ordinal)).Select(f => DeserializeAccount(f.Value.ToString())).OfType<SessionAccount>()]);
+                [.. fields.Where(f => f.Key.StartsWith(AccountPrefix, StringComparison.Ordinal)).Select(f => DeserializeAccount(f.Value.ToString())).OfType<SessionAccount>()],
+                new SessionDevice(
+                    fields.TryGetValue(Browser, out var browser) ? browser.ToString() : null,
+                    fields.TryGetValue(OperatingSystem, out var system) ? system.ToString() : null));
         }
         catch (Exception exception) when (exception is InvalidCastException or OverflowException or ArgumentOutOfRangeException or NullReferenceException)
         {

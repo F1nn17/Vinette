@@ -600,6 +600,16 @@
       "keys": "Estas claves para scripts siguen funcionando: {{names}}. Si cambió la contraseña o activó el segundo paso por una sospecha, revoque las claves.",
       "sites": "Los avisos de correo nuevo se envían a: {{sites}}.",
       "link": "Ver las claves"
+    },
+    "sessions": {
+      "title": "Dónde ha iniciado sesión",
+      "hint": "¿No reconoce un dispositivo? Ciérrelo y cambie la contraseña.",
+      "current": "Este dispositivo",
+      "signedIn": "Inicio de sesión: {{date}}",
+      "active": "Última actividad: {{date}}",
+      "end": "Cerrar",
+      "unknown": "Dispositivo desconocido",
+      "ended": "Se ha cerrado la sesión en ese dispositivo."
     }
   },
   "account": {

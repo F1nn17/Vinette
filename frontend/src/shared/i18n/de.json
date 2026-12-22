@@ -596,6 +596,16 @@
       "keys": "Diese Schlüssel für Skripte funktionieren weiter: {{names}}. Wenn Sie das Passwort geändert oder den zweiten Schritt aus Misstrauen eingeschaltet haben, beenden Sie die Schlüssel.",
       "sites": "Meldungen über neue Nachrichten gehen an: {{sites}}.",
       "link": "Schlüssel ansehen"
+    },
+    "sessions": {
+      "title": "Wo Sie angemeldet sind",
+      "hint": "Unbekanntes Gerät? Beenden und Passwort ändern.",
+      "current": "Dieses Gerät",
+      "signedIn": "Angemeldet: {{date}}",
+      "active": "Zuletzt aktiv: {{date}}",
+      "end": "Beenden",
+      "unknown": "Unbekanntes Gerät",
+      "ended": "Auf dem Gerät abgemeldet."
     }
   },
   "account": {
