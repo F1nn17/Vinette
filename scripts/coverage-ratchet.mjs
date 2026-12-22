@@ -17,14 +17,27 @@ const baselineFile = join(root, 'scripts', 'coverage-baseline.json');
 export const TOLERANCE = 0.3;
 
 /**
+ * The path of a file inside its project. Reports of different test projects name the same file differently (`src/Vinette.Core/Mail/Mbox.cs` against the
+ * repository's `backend/`, `Mail/Mbox.cs` against the project itself): without one spelling the file is counted twice and half of it looks untested.
+ */
+function projectPath(pkg, filename, sources) {
+  let path = filename.replaceAll('\\', '/');
+  const marker = `src/${pkg}/`;
+  if (!path.includes(marker) && sources.length === 1) path = sources[0] + path;
+  const at = path.lastIndexOf(marker);
+  return at < 0 ? path : path.slice(at + marker.length);
+}
+
+/**
  * Reads every `<class filename=...>` and its `<line number hits>` out of a Cobertura document: Map("Package|file" -> Map(line -> hits)).
  * The file names in the report are relative to the sources, so the package (the assembly) is part of the key.
  */
 export function parseCobertura(xml) {
   const files = new Map();
+  const sources = [...xml.matchAll(/<source>([^<]*)<\/source>/g)].map(([, source]) => source.replaceAll('\\', '/').replace(/\/?$/, '/'));
   for (const [, pkg, packageBody] of xml.matchAll(/<package\b[^>]*?\bname="([^"]+)"[^>]*>([\s\S]*?)<\/package>/g)) {
     for (const [, filename, body] of packageBody.matchAll(/<class\b[^>]*?\bfilename="([^"]+)"[^>]*>([\s\S]*?)<\/class>/g)) {
-      const key = `${pkg}|${filename.replaceAll('\\', '/')}`;
+      const key = `${pkg}|${projectPath(pkg, filename, sources)}`;
       const lines = files.get(key) ?? new Map();
       for (const [, line, hits] of body.matchAll(/<line\b[^>]*?\bnumber="(\d+)"[^>]*?\bhits="(\d+)"/g)) {
         lines.set(Number(line), Math.max(lines.get(Number(line)) ?? 0, Number(hits)));
