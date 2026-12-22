@@ -18,6 +18,7 @@
 | Schemathesis и ZAP baseline | `api-fuzz.yml` | раз в неделю, вручную | нет |
 | OpenSSF Scorecard | `scorecard.yml` | раз в неделю, `main` | нет |
 | Фаззер с покрытием (разбор писем и санитайзер) | `fuzz.yml` | каждую ночь, вручную, на PR с правкой самого фаззера | нет |
+| Сбор доказательств CI ([releasing.md](releasing.md#доказательства-ci)) | `ci-evidence.yml` | раз в неделю, вручную | нет |
 
 ## Покрытие (`make coverage`)
 
