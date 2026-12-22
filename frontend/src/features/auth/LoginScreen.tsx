@@ -22,6 +22,7 @@ function errorMessage(error: unknown, t: Translate) {
     if (
       error.code === 'invalid_credentials' ||
       error.code === 'mail_unavailable' ||
+      error.code === 'shared_state_reset' ||
       error.code === 'validation_failed'
     ) {
       return t(`login.errors.${error.code}`);
@@ -162,6 +163,7 @@ const SSO_ERRORS = [
   'unverified',
   'subjectMismatch',
   'assurance',
+  'reset',
   'stale',
 ] as const;
 

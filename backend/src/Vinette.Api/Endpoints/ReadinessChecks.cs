@@ -9,6 +9,9 @@ public interface IReadinessCheck
 {
     /// <summary>True if this part works. Never throws: a part that cannot be asked is not working.</summary>
     Task<bool> IsReadyAsync(CancellationToken cancellationToken);
+
+    /// <summary>A fixed code that the answer names when this check fails; none for the checks that name no cause.</summary>
+    string? Reason => null;
 }
 
 /// <summary>The session store (Redis) answers. Without it every request that carries a session fails, though the process is alive.</summary>

@@ -124,7 +124,14 @@ public static class AccountEndpoints
             return Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "This mailbox is already connected.", extensions: new Dictionary<string, object?> { ["code"] = ErrorCodes.Conflict });
         }
 
-        if (onPrimary && await twoFactor.IsRequiredAsync(MailboxKey.Of(login), cancellationToken))
+        var secondStep = onPrimary && await twoFactor.IsRequiredAsync(MailboxKey.Of(login), cancellationToken);
+        if (onPrimary)
+        {
+            // VIN-313: connecting a mailbox of the main server is a sign-in by password; a second step that was lost must not let it through.
+            await http.RequestServices.GetRequiredService<Vinette.Api.SharedState.SharedStateEpoch>().EnsureIntactAsync(cancellationToken);
+        }
+
+        if (secondStep)
         {
             audit.Record(new AuditEvent("account.connect", "refused", session.Address, clientIp, Details(server.Id, login)));
             return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "This mailbox asks for a second step to sign in.", extensions: new Dictionary<string, object?> { ["code"] = ErrorCodes.AccountTwoFactor });

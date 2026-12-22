@@ -90,6 +90,7 @@ helm upgrade vinette deploy/helm/vinette -n mail --reuse-values --set dataProtec
 
 **Что нужно принести с собой** (чарт этого не ставит):
 
+- **Redis**, потерявший данные, закрывает вход и переводит поды в «не готов», пока администратор не решит ([disaster-recovery.md](disaster-recovery.md#1-недоступен-или-потерян-redis-storeredis), VIN-313).
 - **Redis** с репликой и Sentinel либо управляемый сервис, с включённым AOF, паролем и TLS: [admin-guide.md](admin-guide.md) и [ADR-0032](adr/0032-redis-cas-for-critical-state.md). Один Redis — единая точка отказа: пока его нет, поды сообщают «не готов» и сайт отвечает 503. Строку подключения кладите в свой Secret (`secret.existingSecret`, ключ `VINETTE_Redis__ConnectionString`).
 - **Том, в который пишут все поды** (`ReadWriteMany`: NFS, CephFS, файловая служба облака; SMB не годится — нет атомарного «создать новый»). На нём остаются ключи Data Protection, настройки и вложения. Если том `ReadWriteOnce`, а все поды работают на одном узле (kind, пробный запуск), включите `ha.acceptReadWriteOnce`; на нескольких узлах такой том оставит часть подов ждать.
 

@@ -72,6 +72,25 @@ groups:
           summary: Redis (the shared state) cannot be reached
           description: Sign-in, sending, script keys and queues are refused with 503 until it is back.
 
+      - alert: VinetteSharedStateReset
+        # VIN-313: the security state in Redis was lost or replaced. Nobody can sign in until an administrator acts (docs/disaster-recovery.md).
+        expr: max(vinette_shared_state_epoch_mismatch{job="vinette"}) > 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: Redis lost the security state, signing in is closed
+          description: Restore Redis, or accept the loss with "dotnet Vinette.Api.dll admin accept-shared-state-reset".
+
+      - alert: VinetteSecondStepDocumentsDropped
+        # A partial loss that the marker does not see. Every instance counts the same documents, hence max(). The share and the minimum are starting values.
+        expr: |
+          max(vinette_two_factor_documents{job="vinette"}) < 0.5 * max(max_over_time(vinette_two_factor_documents{job="vinette"}[1h]))
+          and max(max_over_time(vinette_two_factor_documents{job="vinette"}[1h])) >= 4
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: More than half of the second sign-in step documents are gone from Redis
+
       - alert: VinetteExternalCallsFailing
         expr: |
           sum by (target) (rate(vinette_external_call_duration_seconds_count{job="vinette",target=~"webhook|webpush|dav|wkd|oidc|managesieve",outcome=~"error|timeout"}[15m]))

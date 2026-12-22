@@ -25,6 +25,7 @@
       "unverified": "Ihre Organisation hat Ihre E-Mail-Adresse nicht bestätigt. Wenden Sie sich an Ihre Administratorin oder Ihren Administrator.",
       "subjectMismatch": "Diese Anmeldung passt nicht zu der Person, mit der dieses Postfach in Ihrer Organisation verknüpft ist. Wenden Sie sich an Ihre Administratorin oder Ihren Administrator.",
       "assurance": "Ihre Organisation hat keine ausreichend sichere Anmeldeart bestätigt. Melden Sie sich mit dem zusätzlichen Bestätigungsschritt an oder wenden Sie sich an Ihre Administratorin oder Ihren Administrator.",
+      "reset": "Die Anmeldung ist vorübergehend gesperrt: Ein Teil der Daten zum Anmeldeschutz ist verloren gegangen. Informieren Sie Ihren Administrator.",
       "stale": "Ihre Anmeldung bei Ihrer Organisation liegt zu lange zurück. Melden Sie sich dort erneut an und versuchen Sie es noch einmal. Wenn das nicht hilft, wenden Sie sich an Ihre Administratorin oder Ihren Administrator."
     },
     "errors": {
@@ -37,7 +38,8 @@
       "too_many_requests": "Zu viele Anmeldeversuche. Versuchen Sie es in {{minutes}} Min. erneut.",
       "validation_failed": "Prüfen Sie, ob Adresse und Passwort vollständig sind und keine überflüssigen Zeichen enthalten.",
       "network": "Keine Verbindung. Prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut.",
-      "unknown": "Die Anmeldung ist fehlgeschlagen. Versuchen Sie es erneut."
+      "unknown": "Die Anmeldung ist fehlgeschlagen. Versuchen Sie es erneut.",
+      "shared_state_reset": "Die Anmeldung ist vorübergehend gesperrt: Ein Teil der Daten zum Anmeldeschutz ist verloren gegangen. Informieren Sie Ihren Administrator."
     },
     "secondStep": {
       "lead": "Das Passwort stimmt. Noch ein Schritt, um zu bestätigen, dass Sie es sind.",
@@ -701,7 +703,8 @@
     "webhooks_disabled": "Benachrichtigungen über neue Nachrichten an eine Webadresse sind hier ausgeschaltet.",
     "webhook_address_refused": "Diese Webadresse kann nicht verwendet werden. Sie muss eine gesicherte Adresse einer öffentlichen Seite sein, keine Adresse in einem privaten Netz.",
     "calendar_not_organizer": "Nur der Organisator des Termins kann die Teilnehmerliste ändern.",
-    "second_factor_required": "Ihre Administration verlangt einen zweiten Schritt beim Anmelden, daher lässt sich der letzte nicht entfernen. Richten Sie zuerst einen anderen ein."
+    "second_factor_required": "Ihre Administration verlangt einen zweiten Schritt beim Anmelden, daher lässt sich der letzte nicht entfernen. Richten Sie zuerst einen anderen ein.",
+    "shared_state_reset": "Die Anmeldung ist vorübergehend gesperrt: Ein Teil der Daten zum Anmeldeschutz ist verloren gegangen. Informieren Sie Ihren Administrator."
   },
   "folders": {
     "inbox": "Posteingang",
