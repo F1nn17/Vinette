@@ -140,6 +140,9 @@ public static partial class AuthEndpoints
                 extensions: new Dictionary<string, object?> { ["code"] = ErrorCodes.LoginMethodDisabled });
         }
 
+        // VIN-313: with the security state lost, "no second step" would be a lie. Refused before the password is looked at, so that the answer tells nothing about it.
+        await http.RequestServices.GetRequiredService<SharedStateEpoch>().EnsureIntactAsync(cancellationToken);
+
         var logger = loggerFactory.CreateLogger("Vinette.Api.Auth");
         var address = Vinette.Core.Mail.MailboxKey.Of(body.Address); // the key every store of the mailbox uses (HAI-1154 S4)
         var clientIp = http.Connection.RemoteIpAddress?.ToString();
@@ -259,6 +262,9 @@ public static partial class AuthEndpoints
         string? secondFactor = null)
     {
         var clientIp = http.Connection.RemoteIpAddress?.ToString();
+
+        // Again, after the second step was read: data that was gone at that read took the marker with it (VIN-313).
+        await http.RequestServices.GetRequiredService<SharedStateEpoch>().EnsureIntactAsync(cancellationToken);
 
         // A new id on every login (no session fixation); a session the browser still holds is ended.
         var previous = SessionCookie.Read(http.Request);

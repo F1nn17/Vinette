@@ -25,6 +25,7 @@ internal static partial class OidcSignIn
     internal const string UnverifiedLocation = "/login?sso=unverified";
     internal const string SubjectMismatchLocation = "/login?sso=subjectMismatch";
     internal const string AssuranceLocation = "/login?sso=assurance";
+    internal const string ResetLocation = "/login?sso=reset";
 
     /// <summary>The reasons written to the audit log (VIN-308).</summary>
     internal const string SubjectMismatchReason = "oidc_subject_mismatch";
@@ -122,10 +123,26 @@ internal static partial class OidcSignIn
         }
 
         // The mailbox is tied to the person at the first sign-in; later the same person (issuer and sub) must come (VIN-308). After the mail server has taken the token, so that a person it refuses ties nothing.
+        // VIN-313: a binding that was lost would be made anew for whoever signs in now. Looked at before (nothing is bound while the state is reset) and after the read.
+        var epoch = services.GetRequiredService<SharedState.SharedStateEpoch>();
         SubjectCheck check;
         try
         {
+            await epoch.EnsureIntactAsync(http.RequestAborted);
             check = await services.GetRequiredService<IOidcSubjectBindings>().CheckOrBindAsync(address, issuer, subject, now, http.RequestAborted);
+            await epoch.EnsureIntactAsync(http.RequestAborted);
+        }
+        catch (SharedState.SharedStateResetException)
+        {
+            audit.Record(new Vinette.Api.Audit.AuditEvent("auth.sso", "unavailable", address, clientIp, new Dictionary<string, string> { ["reason"] = "shared_state_reset" }));
+            http.Response.Redirect(ResetLocation);
+            return;
+        }
+        catch (SharedState.SharedStateUnavailableException)
+        {
+            audit.Record(new Vinette.Api.Audit.AuditEvent("auth.sso", "unavailable", address, clientIp, new Dictionary<string, string> { ["reason"] = "shared_state" }));
+            http.Response.Redirect(UnavailableLocation);
+            return;
         }
         catch (OidcBindingUnavailableException exception)
         {

@@ -466,6 +466,8 @@ public sealed partial class SecondStep(
     /// <param name="check">Looks at what the person gave; returns the name of the factor that passed, or null.</param>
     public async Task<IResult> RunAsync(HttpContext http, Func<Session, CancellationToken, Task<string?>> check, CancellationToken cancellationToken)
     {
+        await http.RequestServices.GetRequiredService<SharedStateEpoch>().EnsureIntactAsync(cancellationToken); // VIN-313: a lost code list must not read as a wrong code, or as none
+
         var pending = await sessions.PeekPendingAsync(SessionCookie.Read(http.Request), cancellationToken);
         if (pending is null || auth.Value.Mode != AuthMode.Password || !twoFactor.Enabled)
         {
