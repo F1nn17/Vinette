@@ -31,7 +31,7 @@ admitted() {
     sleep 5
   done
   cat "$work/answer"
-  fail "$2: the signed image was refused"
+  fail "$2: the image was refused"
 }
 refused() { # IMAGE PATTERN WHY
   for _ in $(seq 1 12); do
@@ -74,7 +74,12 @@ run_checks() {
 
 step "Kyverno (chart $KYVERNO_CHART)"
 helm upgrade --install kyverno kyverno --repo https://kyverno.github.io/kyverno/ --version "$KYVERNO_CHART" --namespace kyverno --create-namespace --wait --timeout 600s
-run_checks deploy/policy/kyverno-verify-image.yaml 's#^\( *\)- "ghcr.io/f1nn17/vinette\*"#&\n\1- "*busybox*"#'
+run_checks deploy/policy/kyverno-verify-image.yaml 's#^\( *\)- glob: "ghcr.io/f1nn17/vinette\*"#&\n\1- glob: "*busybox*"#'
+# The policy is about the images of Vinette only: another image of the cluster is not its business.
+kubectl apply -f deploy/policy/kyverno-verify-image.yaml
+sleep 10
+admitted "$UNSIGNED_IMAGE" "an image the Kyverno policy does not match"
+kubectl delete -f deploy/policy/kyverno-verify-image.yaml
 helm uninstall kyverno --namespace kyverno --wait
 
 step "Sigstore policy-controller (chart $POLICY_CONTROLLER_CHART)"

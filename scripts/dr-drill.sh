@@ -53,7 +53,9 @@ due=$(date -d "$due" +%s)
 step "2. Backup: the files with the keys, and the RDB snapshot of Redis"
 # backup.sh calls `<command> --rdb FILE` on the host: redis-cli is inside the container, the snapshot is copied out.
 cat > "$work/redis-cli.sh" <<EOT
-docker exec $PREFIX-redis redis-cli --rdb /tmp/dump.rdb >/dev/null && docker cp $PREFIX-redis:/tmp/dump.rdb "\$2"
+target="\$2"
+if command -v cygpath >/dev/null 2>&1; then target=\$(cygpath -m "\$target"); fi
+docker exec $PREFIX-redis redis-cli --rdb /tmp/dump.rdb >/dev/null && docker cp $PREFIX-redis:/tmp/dump.rdb "\$target"
 EOT
 backup_started=$(now)
 sh scripts/backup.sh --docker "$data" --stop "$PREFIX-app" --out "$work" --redis-cli "sh $work/redis-cli.sh"

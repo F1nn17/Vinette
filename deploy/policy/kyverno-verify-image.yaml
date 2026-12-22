@@ -1,37 +1,44 @@
 # Kyverno (https://kyverno.io): only images of Vinette that the release workflow of this repository signed may run (VIN-322, docs/image-security.md).
 # An EXAMPLE: read it before applying it. It was tried with Kyverno 1.20.0 (chart 3.10.0) by scripts/policy-test.sh.
 #   kubectl apply -f deploy/policy/kyverno-verify-image.yaml
-# The releases sign with cosign's bundle format (no key: the identity of the workflow, recorded in the public Sigstore log), so the policy needs
-# `type: SigstoreBundle` and the admission controller needs to reach ghcr.io and Sigstore. A mirror of the image keeps the signature only if you copy
-# the referrers too (`cosign copy`), and then the image reference below is that of your mirror.
-apiVersion: kyverno.io/v1
-kind: ClusterPolicy
+# An ImageValidatingPolicy, not a ClusterPolicy: Kyverno 1.20 no longer runs the old kyverno.io policy types. The releases sign with cosign's bundle format
+# (no key: the identity of the workflow, recorded in the public Sigstore log); the admission controller needs to reach ghcr.io and Sigstore. A mirror of the
+# image keeps the signature only if you copy the referrers too (`cosign copy`), and then the image reference below is that of your mirror.
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
 metadata:
   name: verify-vinette-image
 spec:
+  # [Audit]: report only. [Deny]: the pod is refused. Start with Audit on a running cluster.
+  validationActions: [Deny]
   webhookConfiguration:
     timeoutSeconds: 30
-  background: false
-  rules:
-    - name: signed-by-the-release-workflow
-      match:
-        any:
-          - resources:
-              kinds: [Pod]
-      verifyImages:
-        - imageReferences:
-            - "ghcr.io/f1nn17/vinette*"
-          # Audit: report only. Enforce: the pod is refused. Start with Audit on a running cluster.
-          failureAction: Enforce
-          type: SigstoreBundle
-          # The tag is replaced by the digest that was verified, so that what runs is what was checked.
-          mutateDigest: true
-          attestations:
-            - type: https://sigstore.dev/cosign/sign/v1
-              attestors:
-                - entries:
-                    - keyless:
-                        issuer: https://token.actions.githubusercontent.com
-                        subjectRegExp: ^https://github\.com/F1nn17/Vinette/\.github/workflows/release\.yml@refs/tags/v.*$
-                        rekor:
-                          url: https://rekor.sigstore.dev
+  evaluation:
+    background:
+      enabled: false
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  matchImageReferences:
+    - glob: "ghcr.io/f1nn17/vinette*"
+  attestors:
+    - name: release
+      cosign:
+        keyless:
+          identities:
+            - issuer: https://token.actions.githubusercontent.com
+              subjectRegExp: ^https://github\.com/F1nn17/Vinette/\.github/workflows/release\.yml@refs/tags/v.*$
+        ctlog:
+          url: https://rekor.sigstore.dev
+  attestations:
+    - name: signature
+      intoto:
+        type: https://sigstore.dev/cosign/sign/v1
+  validations:
+    - expression: >-
+        (images.containers + images.initContainers + images.ephemeralContainers).map(image,
+        verifyAttestationSignatures(image, attestations.signature, [attestors.release])).all(count, count > 0)
+      message: the image is not signed by the release workflow of Vinette
