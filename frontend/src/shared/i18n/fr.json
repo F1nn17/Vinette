@@ -413,7 +413,8 @@
         "second_factor_invalid": "Cela n’a pas fonctionné. Vérifiez le code et réessayez.",
         "two_factor_conflict": "Associez d’abord une application ou une clé d’accès : les codes de récupération les remplacent.",
         "two_factor_unavailable": "Les réglages de connexion n’ont pas pu être modifiés pour le moment, et rien n’a changé. Réessayez plus tard."
-      }
+      },
+      "requiredNote": "Votre administrateur exige une seconde étape à la connexion : la dernière ne peut donc pas être retirée. Ajoutez-en d'abord une autre."
     },
     "conversations": {
       "title": "Conversations",
@@ -699,7 +700,9 @@
     "app_tokens_disabled": "Les clés d’accès pour scripts et programmes sont désactivées ici.",
     "webhooks_disabled": "L’annonce des nouveaux messages à une adresse web est désactivée ici.",
     "webhook_address_refused": "Cette adresse web ne peut pas être utilisée. Elle doit être une adresse sécurisée d’un site public, et non une adresse d’un réseau privé.",
-    "calendar_not_organizer": "Seul l’organisateur de la réunion peut modifier la liste des participants."
+    "calendar_not_organizer": "Seul l’organisateur de la réunion peut modifier la liste des participants.",
+    "second_factor_required": "Votre administrateur exige une seconde étape à la connexion : la dernière ne peut donc pas être retirée. Ajoutez-en d'abord une autre.",
+    "second_factor_setup_required": "Pour continuer, activez la seconde étape de connexion."
   },
   "folders": {
     "inbox": "Boîte de réception",
@@ -1457,5 +1460,13 @@
       "removeNamed": "Retirer l’appareil {{name}}",
       "failed": "Cela n’a pas fonctionné. Veuillez réessayer."
     }
+  },
+  "twoFactorGate": {
+    "title": "Activez la seconde étape de connexion",
+    "intro": "Votre administrateur exige que la boîte soit protégée par une seconde étape : après le mot de passe, il faut un code d'une application ou une clé d'accès. Tant qu'elle n'est pas activée, la boîte reste fermée.",
+    "steps": "Connectez une application ou une clé d'accès et enregistrez les codes de récupération. Puis cliquez sur « Continuer ».",
+    "continue": "Continuer",
+    "waiting": "Connectez d'abord un moyen de connexion.",
+    "signOut": "Se déconnecter"
   }
 }

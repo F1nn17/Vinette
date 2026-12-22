@@ -413,7 +413,8 @@
         "second_factor_invalid": "No funcionó. Revisa el código e inténtalo de nuevo.",
         "two_factor_conflict": "Conecta primero una aplicación o una llave de acceso: los códigos de recuperación las sustituyen.",
         "two_factor_unavailable": "No se pudieron cambiar los ajustes de inicio de sesión ahora y no cambió nada. Inténtalo más tarde."
-      }
+      },
+      "requiredNote": "Tu administrador exige un segundo paso al iniciar sesión, así que no se puede quitar el último. Añade otro primero."
     },
     "conversations": {
       "title": "Conversaciones",
@@ -699,7 +700,9 @@
     "app_tokens_disabled": "Las claves de acceso para scripts y programas están desactivadas aquí.",
     "webhooks_disabled": "El aviso de mensajes nuevos a una dirección web está desactivado aquí.",
     "webhook_address_refused": "No se puede usar esta dirección web. Debe ser una dirección segura de un sitio público, no una dirección dentro de una red privada.",
-    "calendar_not_organizer": "Solo el organizador de la reunión puede cambiar la lista de invitados."
+    "calendar_not_organizer": "Solo el organizador de la reunión puede cambiar la lista de invitados.",
+    "second_factor_required": "Tu administrador exige un segundo paso al iniciar sesión, así que no se puede quitar el último. Añade otro primero.",
+    "second_factor_setup_required": "Para continuar, activa el segundo paso al iniciar sesión."
   },
   "folders": {
     "inbox": "Recibidos",
@@ -1457,5 +1460,13 @@
       "removeNamed": "Quitar el dispositivo {{name}}",
       "failed": "No ha funcionado. Inténtelo de nuevo."
     }
+  },
+  "twoFactorGate": {
+    "title": "Activa el segundo paso al iniciar sesión",
+    "intro": "Tu administrador exige proteger el buzón con un segundo paso: tras la contraseña hace falta un código de una aplicación o una clave de acceso. Mientras no esté activado, el buzón permanece cerrado.",
+    "steps": "Conecta una aplicación o una clave de acceso y guarda los códigos de recuperación. Después pulsa «Continuar».",
+    "continue": "Continuar",
+    "waiting": "Conecta primero una forma de iniciar sesión.",
+    "signOut": "Cerrar sesión"
   }
 }

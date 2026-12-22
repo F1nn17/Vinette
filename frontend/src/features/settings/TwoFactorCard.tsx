@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { ApiError } from '@/shared/api/client';
 import { describeApiError, type Translate } from '@/shared/api/describe-error';
 import { ForwardingNotice } from '@/features/filters/ForwardingNotice';
-import { useCanUseAppTokens } from '@/features/auth';
+import { useCanUseAppTokens, useSecondFactorPolicy } from '@/features/auth';
 import { useAppTokens } from './app-tokens';
 import { TokensNotice } from './TokensNotice';
 import { PasskeyError, createPasskey, passkeysSupported } from '@/shared/lib/webauthn';
@@ -364,6 +364,7 @@ export function TwoFactorCard() {
   const [justTurnedOn, setJustTurnedOn] = useState(false);
   // Keys for scripts open the mailbox without the second step, so they are named when it is turned on (VIN-273).
   const canUseAppTokens = useCanUseAppTokens();
+  const policy = useSecondFactorPolicy();
   const keys = useAppTokens(canUseAppTokens).data?.items ?? [];
   const close = () => setFlow(null);
 
@@ -385,6 +386,9 @@ export function TwoFactorCard() {
   const data = status.data;
   const canPasskeys = data.passkeysAvailable && passkeysSupported();
   const anyFactor = data.authenticatorEnabled || data.passkeys.length > 0;
+  // Where the administrator asks for the second step (VIN-305), the last way of taking it stays: the server refuses to remove it too.
+  const keepAuthenticator = policy.required && data.passkeys.length === 0;
+  const keepPasskey = policy.required && !data.authenticatorEnabled && data.passkeys.length <= 1;
   const dateOf = (iso: string) =>
     new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium' }).format(new Date(iso));
 
@@ -401,7 +405,11 @@ export function TwoFactorCard() {
             <p role="status" className="text-secondary text-text-2">
               {t('settings.twoFactor.authenticator.on')}
             </p>
-            <Button variant="secondary" onClick={() => setFlow({ kind: 'disableAuthenticator' })}>
+            <Button
+              variant="secondary"
+              disabled={keepAuthenticator}
+              onClick={() => setFlow({ kind: 'disableAuthenticator' })}
+            >
               {t('settings.twoFactor.authenticator.disable')}
             </Button>
           </div>
@@ -439,6 +447,7 @@ export function TwoFactorCard() {
                   </div>
                   <IconButton
                     aria-label={t('settings.twoFactor.passkeys.remove', { name: passkey.name })}
+                    disabled={keepPasskey}
                     onClick={() => setFlow({ kind: 'removePasskey', passkey })}
                   >
                     <Trash2 size={18} strokeWidth={1.8} />
@@ -467,6 +476,10 @@ export function TwoFactorCard() {
             </Button>
           </div>
         </div>
+      )}
+
+      {policy.required && anyFactor && (
+        <p className="text-secondary text-muted">{t('settings.twoFactor.requiredNote')}</p>
       )}
 
       {justTurnedOn && canUseAppTokens && <TokensNotice tokens={keys} />}

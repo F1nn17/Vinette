@@ -23,11 +23,13 @@ interface Status {
 let status: Status;
 let posted: { path: string; body: Record<string, unknown> }[];
 let failWith: { code: string; status: number } | null;
+let me: Record<string, unknown>;
 
 beforeEach(() => {
   resetCsrfToken();
   posted = [];
   failWith = null;
+  me = { canUseAppTokens: false };
   status = {
     authenticatorEnabled: false,
     passkeys: [],
@@ -42,7 +44,7 @@ beforeEach(() => {
         return Promise.resolve(json(status));
       // The notice about forwarding asks the filters; where they are not set up, it shows nothing.
       // So does the one about keys for scripts (it asks who may have them); here they are not switched on.
-      if (input === '/api/v1/me') return Promise.resolve(json({ canUseAppTokens: false }));
+      if (input === '/api/v1/me') return Promise.resolve(json(me));
       if (input === '/api/v1/filters')
         return Promise.resolve(json({ code: 'filters_disabled', title: 'x' }, { status: 404 }));
       const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
@@ -221,5 +223,28 @@ describe('TwoFactorCard', () => {
 
     await screen.findByRole('button', { name: 'Подключить приложение' });
     expect(screen.queryByText('Коды восстановления')).toBeNull();
+  });
+
+  it('keeps the last way of taking the step where the administrator asks for one', async () => {
+    me = { canUseAppTokens: false, secondFactorRequired: true };
+    status = { ...status, authenticatorEnabled: true, recoveryCodesLeft: 3 };
+    open();
+
+    expect(await screen.findByText(/Администратор требует второй шаг/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Отключить' })).toBeDisabled();
+  });
+
+  it('lets the app go when a passkey stays, even where the step is required', async () => {
+    me = { canUseAppTokens: false, secondFactorRequired: true };
+    status = {
+      ...status,
+      authenticatorEnabled: true,
+      recoveryCodesLeft: 3,
+      passkeys: [{ id: 'k1', name: 'Phone', createdAt: '2026-12-01T10:00:00Z', lastUsedAt: null }],
+    };
+    open();
+
+    expect(await screen.findByRole('button', { name: 'Отключить' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Удалить ключ доступа «Phone»' })).toBeEnabled();
   });
 });

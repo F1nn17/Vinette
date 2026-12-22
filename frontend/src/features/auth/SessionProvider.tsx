@@ -80,6 +80,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         canUseAccounts: false,
         canUseAppTokens: false,
         canTransfer: false,
+        secondFactorRequired: false,
+        secondFactorSetupRequired: false,
       });
       // The answer to the sign-in names the address only; what else is available here (the address book, filters, a new password) comes from `/me`.
       void queryClient.invalidateQueries({ queryKey: ME_KEY });

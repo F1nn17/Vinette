@@ -410,7 +410,8 @@
         "second_factor_invalid": "That did not work. Check the code and try again.",
         "two_factor_conflict": "Connect an app or a passkey first: recovery codes stand in for them.",
         "two_factor_unavailable": "The sign-in settings could not be changed right now, and nothing changed. Try again later."
-      }
+      },
+      "requiredNote": "Your administrator requires a second step at sign-in, so the last one can't be removed. Add another first."
     },
     "conversations": {
       "title": "Conversations",
@@ -691,7 +692,9 @@
     "app_tokens_disabled": "Keys for scripts and programs are switched off here.",
     "webhooks_disabled": "Announcing new mail to a web address is switched off here.",
     "webhook_address_refused": "This web address cannot be used. It must be a secure address of a public site, not one inside a private network.",
-    "calendar_not_organizer": "Only the organizer of the meeting can change the guest list."
+    "calendar_not_organizer": "Only the organizer of the meeting can change the guest list.",
+    "second_factor_required": "Your administrator requires a second step at sign-in, so the last one can't be removed. Add another first.",
+    "second_factor_setup_required": "To continue, turn on the second step of sign-in."
   },
   "folders": {
     "inbox": "Inbox",
@@ -1438,5 +1441,13 @@
       "removeNamed": "Remove device {{name}}",
       "failed": "That did not work. Please try again."
     }
+  },
+  "twoFactorGate": {
+    "title": "Turn on the second step of sign-in",
+    "intro": "Your administrator requires the mailbox to be protected by a second step: after the password, a code from an app or a passkey is needed. Until it is on, the mailbox stays closed.",
+    "steps": "Connect an app or a passkey and save the recovery codes. Then press “Continue”.",
+    "continue": "Continue",
+    "waiting": "Connect a way to sign in first.",
+    "signOut": "Sign out"
   }
 }
