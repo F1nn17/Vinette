@@ -100,9 +100,46 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # What CI proved about this commit, for someone who cannot see GitHub Actions (VIN-340, docs/releasing.md). Read-only: "publish" signs what this one made.
+  evidence:
+    name: Evidence of CI
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+
+      - name: Collect, check and pack
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          node scripts/collect-ci-evidence.mjs --out evidence --sha "$GITHUB_SHA" --version "$version"
+          node scripts/verify-ci-evidence.mjs evidence --sha "$GITHUB_SHA"
+          cp evidence/ci-evidence.json ci-evidence.json
+          (cd evidence && zip -q -r "../ci-evidence-${version}.zip" .)
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ci-evidence
+          path: |
+            ci-evidence-*.zip
+            ci-evidence.json
+          if-no-files-found: error
+          retention-days: 1
+
   publish:
     name: Publish image and release
-    needs: [check, package]
+    needs: [check, package, evidence]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -216,6 +253,16 @@ jobs:
         with:
           subject-path: artifacts/vinette-*.tar.gz
 
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ci-evidence
+          path: artifacts
+
+      - name: Signature of the evidence of CI
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          cosign sign-blob --yes --bundle "artifacts/ci-evidence-${version}.zip.sigstore.json" "artifacts/ci-evidence-${version}.zip"
+
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -230,7 +277,10 @@ jobs:
             "artifacts/vinette-${GITHUB_REF_NAME#v}.tar.gz.sha256" \
             "artifacts/vinette-${GITHUB_REF_NAME#v}.tar.gz.sigstore.json" \
             "vinette-${GITHUB_REF_NAME#v}.spdx.json" \
-            "vinette-${GITHUB_REF_NAME#v}.cdx.json"
+            "vinette-${GITHUB_REF_NAME#v}.cdx.json" \
+            "artifacts/ci-evidence-${GITHUB_REF_NAME#v}.zip" \
+            "artifacts/ci-evidence-${GITHUB_REF_NAME#v}.zip.sigstore.json" \
+            "artifacts/ci-evidence.json"
 
   # What was published is checked again from outside, by a job that has nothing to do with the one that signed it: no write permission, a fresh runner,
   # the same script a customer runs (scripts/verify-release.sh). A release whose signature or provenance cannot be verified is a failed release.
@@ -255,3 +305,11 @@ jobs:
         run: |
           echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           sh scripts/verify-release.sh "${GITHUB_REF_NAME#v}"
+
+      - name: Verify the evidence of CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern "ci-evidence-${version}.zip*"
+          node scripts/verify-ci-evidence.mjs "ci-evidence-${version}.zip" --sha "$GITHUB_SHA" --tag "$GITHUB_REF_NAME" --repository "$GITHUB_REPOSITORY"

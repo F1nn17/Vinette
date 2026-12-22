@@ -43,6 +43,21 @@ public partial class MessageHtmlSanitizerTests
         Assert.Contains("Pay", clean, StringComparison.Ordinal);
     }
 
+    // Found by the coverage-guided fuzzer (VIN-339): the address in "href" of a picture was taken for the source of a picture.
+    [Theory]
+    [InlineData("<img href=\"https://e.example/p.png\" alt=\"x\">")]
+    [InlineData("<img href=\"cid:part1\" alt=\"x\">")]
+    [InlineData("<img href=\"data:image/png;base64,iVBORw0KGgo=\" alt=\"x\">")]
+    [InlineData("<a src=\"https://e.example/p.png\">x</a>")]
+    public void An_Address_Stays_Only_Where_The_Element_Uses_It(string html)
+    {
+        var result = Sanitizer.Sanitize(html, _ => "data:image/png;base64,iVBORw0KGgo=", IMessageHtmlSanitizer.MaxInputLength, _ => "data:image/png;base64,iVBORw0KGgo=");
+
+        Assert.DoesNotContain("href=", result.Html, StringComparison.Ordinal);
+        Assert.DoesNotContain("src=", result.Html, StringComparison.Ordinal);
+        Assert.Empty(result.ExternalImageList);
+    }
+
     [Fact]
     public void Ordinary_Margins_Stay()
     {

@@ -70,6 +70,7 @@ GNU Make, .NET SDK (версия в [backend/global.json](backend/global.json)),
 | `make check-docs` | счётчики вех в ROADMAP.md совпадают с задачами, относительные ссылки в Markdown ведут на существующие файлы, `make …` из AGENTS.md и README.md — цели Makefile (`scripts/check-docs.mjs`); входит в `make lint` |
 | `make check-quarantine` | в карантине e2e (`frontend/e2e/quarantine.json`) нет записей без владельца и с истёкшим сроком; входит в `make lint` |
 | `make coverage` | модульные тесты с покрытием и отчётом о числе тестов; падает ниже границ `scripts/coverage-baseline.json` и `scripts/test-baseline.json` ([docs/testing.md](docs/testing.md)); в CI — отдельное задание, в `make check` не входит |
+| `make fuzz` | фаззер с покрытием для разбора писем и санитайзера (SharpFuzz и libFuzzer, только Linux x86-64; `FUZZ_SECONDS` на цель; [docs/testing.md](docs/testing.md)); каждую ночь в CI (`fuzz.yml`), в `make check` не входит |
 | `make format` | автоформатирование |
 | `make check` | lint + test + build — ровно то, что гоняет CI |
 | `make api-types` | OpenAPI бэкенда → TypeScript-типы (`frontend/src/shared/api/schema.d.ts`) |

@@ -62,3 +62,12 @@ updates:
     groups:
       compose-minor-and-patch:
         update-types: [minor, patch]
+
+  # The images of the stand for a penetration test (VIN-342), pinned by tag and digest.
+  - package-ecosystem: docker-compose
+    directory: /deploy/pentest
+    schedule:
+      interval: weekly
+    groups:
+      compose-pentest:
+        update-types: [minor, patch]

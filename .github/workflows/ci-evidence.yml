@@ -1,0 +1,123 @@
+name: CI evidence
+
+# The evidence of what CI proved about main, for someone who cannot see GitHub Actions (VIN-340, docs/releasing.md): every week, by hand, and on a pull
+# request that changes the collection itself (then nothing is signed and nothing is written). The archive is an artifact; docs/ci-status.md is updated
+# through a pull request of the bot, never by a push to main. That needs the repository setting "Allow GitHub Actions to create and approve pull requests".
+on:
+  schedule:
+    - cron: "13 7 * * 4"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/ci-evidence.yml"
+      - "scripts/collect-ci-evidence.mjs"
+      - "scripts/verify-ci-evidence.mjs"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-evidence-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  collect:
+    name: Collect and check
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read # the runs, their jobs and their artifacts
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+
+      - name: Collect
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha="$(git rev-parse origin/main)"
+          echo "SHA=$sha" >> "$GITHUB_ENV"
+          node scripts/collect-ci-evidence.mjs --out evidence --sha "$sha" --wait-minutes 30
+          (cd evidence && zip -q -r ../ci-evidence-main.zip .)
+
+      # The status page is written whatever the result; the job fails afterwards when something mandatory does not hold.
+      - name: Check
+        run: node scripts/verify-ci-evidence.mjs evidence --sha "$SHA" --status ci-status.md
+
+      - name: Keep the archive and the status page
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ci-evidence
+          path: |
+            ci-evidence-main.zip
+            ci-status.md
+          if-no-files-found: warn
+          retention-days: 90
+
+  sign:
+    name: Sign the archive
+    needs: collect
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      id-token: write # keyless signing (Sigstore)
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ci-evidence
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - run: cosign sign-blob --yes --bundle ci-evidence-main.zip.sigstore.json ci-evidence-main.zip
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ci-evidence-signature
+          path: ci-evidence-main.zip.sigstore.json
+          if-no-files-found: error
+          retention-days: 90
+
+  status:
+    name: Pull request with docs/ci-status.md
+    needs: collect
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # the branch of the bot
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ci-evidence
+          path: ${{ runner.temp }}/evidence
+
+      - name: Commit to the branch of the bot and open the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp "$RUNNER_TEMP/evidence/ci-status.md" docs/ci-status.md
+          if git diff --quiet; then echo "docs/ci-status.md did not change"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c bot/ci-status
+          git commit -m "docs: update the CI status of main" docs/ci-status.md
+          # This branch belongs to this job and holds one commit on top of main: it is replaced every week.
+          git push --force origin bot/ci-status
+          if [ "$(gh pr list --head bot/ci-status --state open --json number --jq length)" = "0" ]; then
+            gh pr create --base main --head bot/ci-status --title "docs: update the CI status of main" \
+              --body "Еженедельное обновление docs/ci-status.md. CI на PR от бота GitHub не запускает: закройте и откройте PR, чтобы проверки появились."
+          fi

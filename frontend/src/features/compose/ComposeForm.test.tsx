@@ -43,6 +43,20 @@ describe('ComposeForm', () => {
     expect(screen.queryByLabelText('Скрытая')).not.toBeInTheDocument();
   });
 
+  it('marks the line with the cursor by its label, not by a frame around the line', () => {
+    render(<Harness />);
+
+    for (const name of ['От', 'Кому', 'Тема']) {
+      const label = screen.getByText(name, { selector: 'label' });
+      expect(label).toHaveClass(
+        'group-focus-within:text-accent',
+        'group-focus-within:font-semibold',
+      );
+      expect(label.parentElement).toHaveClass('group');
+      expect(label.parentElement).not.toHaveClass('focus-within:outline-2');
+    }
+  });
+
   it('passes what is typed on, keeping the other fields', async () => {
     const seen: ComposeValues[] = [];
     render(<Harness onChange={(v) => seen.push(v)} />);

@@ -16,9 +16,12 @@ export interface ComposeFormProps {
   children?: ReactNode;
 }
 
+// Where the cursor is, a line of the message shows by its label (DESIGN.md §6), not by a frame around the whole line. The frame stays for forced colours,
+// where the colour of the label is replaced by the system's.
 const rowClass =
-  'flex min-h-[52px] items-center gap-3 border-b border-subtle px-5 focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-accent';
-const labelClass = 'w-14 shrink-0 text-secondary text-muted';
+  'group flex min-h-[52px] items-center gap-3 border-b border-subtle px-5 forced-colors:focus-within:outline-2 forced-colors:focus-within:-outline-offset-2';
+const labelClass =
+  'w-14 shrink-0 text-secondary text-muted group-focus-within:font-semibold group-focus-within:text-accent';
 const inputClass =
   'min-w-0 flex-1 bg-transparent py-3 text-base text-ink placeholder:text-muted focus:outline-none focus-visible:outline-none!';
 const toggleClass =

@@ -1,0 +1,66 @@
+name: Fuzzing
+
+# Coverage-guided fuzzing of the mail parser and the HTML sanitizer (VIN-339, docs/testing.md): SharpFuzz with libFuzzer, scripts/fuzz.sh. Every night for
+# a limited time, by hand, and briefly on a pull request that changes the fuzzer itself. Not a condition of merging. An input that fails is kept as an
+# artifact; fix the code and add the input to the tests that run with every change. The corpus grows from night to night in the cache.
+on:
+  schedule:
+    - cron: "41 3 * * *"
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: Seconds of fuzzing per target
+        default: "900"
+  pull_request:
+    paths:
+      - ".github/workflows/fuzz.yml"
+      - "scripts/fuzz.sh"
+      - "backend/tests/Vinette.Fuzz/**"
+      - "backend/.config/dotnet-tools.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuzz-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fuzz:
+    name: Fuzz (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [mime, html]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          global-json-file: backend/global.json
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: artifacts/fuzz/corpus
+          key: fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}
+          restore-keys: fuzz-corpus-${{ matrix.target }}-
+
+      - name: Fuzz
+        env:
+          # A pull request only checks that the fuzzer works.
+          FUZZ_SECONDS: ${{ github.event_name == 'pull_request' && '60' || inputs.seconds || '900' }}
+          TARGET: ${{ matrix.target }}
+        run: scripts/fuzz.sh "$TARGET"
+
+      - name: Keep the inputs that failed
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: fuzz-findings-${{ matrix.target }}
+          path: artifacts/fuzz/findings
+          if-no-files-found: ignore
+          retention-days: 90
