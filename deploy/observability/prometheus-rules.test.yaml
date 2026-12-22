@@ -171,6 +171,51 @@ tests:
       - expr: ALERTS{alertname="VinetteSharedStateUnavailable", alertstate="firing"}
         eval_time: 5m
         exp_samples: []
+  - name: VinetteSharedStateReset fires
+    interval: 1m
+    input_series:
+      - series: 'vinette_shared_state_epoch_mismatch{job="vinette",instance="a"}'
+        values: '0x5 1x10'
+    promql_expr_test:
+      - expr: ALERTS{alertname="VinetteSharedStateReset", alertstate="firing"}
+        eval_time: 10m
+        exp_samples:
+          - labels: 'ALERTS{alertname="VinetteSharedStateReset", alertstate="firing", severity="critical"}'
+            value: 1
+
+  - name: VinetteSharedStateReset silent
+    interval: 1m
+    input_series:
+      - series: 'vinette_shared_state_epoch_mismatch{job="vinette",instance="a"}'
+        values: '0x15'
+    promql_expr_test:
+      - expr: ALERTS{alertname="VinetteSharedStateReset", alertstate="firing"}
+        eval_time: 10m
+        exp_samples: []
+
+  - name: VinetteSecondStepDocumentsDropped fires
+    interval: 1m
+    input_series:
+      - series: 'vinette_two_factor_documents{job="vinette",instance="a"}'
+        values: '10x60 2x20'
+    promql_expr_test:
+      - expr: ALERTS{alertname="VinetteSecondStepDocumentsDropped", alertstate="firing"}
+        eval_time: 70m
+        exp_samples:
+          - labels: 'ALERTS{alertname="VinetteSecondStepDocumentsDropped", alertstate="firing", severity="critical"}'
+            value: 1
+
+  # two people out of ten turned their second step off
+  - name: VinetteSecondStepDocumentsDropped silent
+    interval: 1m
+    input_series:
+      - series: 'vinette_two_factor_documents{job="vinette",instance="a"}'
+        values: '10x60 8x20'
+    promql_expr_test:
+      - expr: ALERTS{alertname="VinetteSecondStepDocumentsDropped", alertstate="firing"}
+        eval_time: 70m
+        exp_samples: []
+
   - name: VinetteExternalCallsFailing fires
     interval: 1m
     input_series:

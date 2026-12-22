@@ -1804,6 +1804,7 @@ export interface components {
         HealthResponse: {
             status: string;
             version: string;
+            reason?: null | string;
         };
         IdentityDto: {
             address: string;

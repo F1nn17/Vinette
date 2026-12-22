@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Vinette.Api.Mail;
 using Vinette.Api.Security;
@@ -40,6 +41,12 @@ public static class SharedStateServices
         services.AddSingleton<IAppTokenLimiter>(sp => InRedis(sp)
             ? ActivatorUtilities.CreateInstance<RedisAppTokenLimiter>(sp)
             : new InMemoryAppTokenLimiter(sp.GetRequiredService<TimeProvider>()));
+
+        // VIN-313: the loss of the security state in Redis is noticed and closes the sign-in.
+        services.TryAddSingleton<RedisCasDocuments>();
+        services.AddSingleton<SharedStateEpoch>();
+        services.AddSingleton<Endpoints.IReadinessCheck, SharedStateEpochReadinessCheck>();
+        services.AddHostedService<SharedStateEpochMonitor>();
         return services;
     }
 

@@ -22,6 +22,8 @@ public static class AppMetrics
     private static readonly Counter<long> ScheduledEnded = Meter.CreateCounter<long>("vinette.scheduled.ended", "{message}", "Scheduled messages that ended: sent, or failed with a fixed reason.");
 
     // What the last round saw of the queues: one number for the whole instance, never a name or an address. The gauges read these when a scrape asks.
+    private static long epochMismatch = -1;
+    private static long secondStepDocuments = -1;
     private static long webhooksQueued;
     private static long webhooksOldestAgeMs;
     private static long scheduledDue;
@@ -31,10 +33,23 @@ public static class AppMetrics
 
     static AppMetrics()
     {
+        // Nothing is reported until there is something to say: an installation without security state in Redis has no such series.
+        _ = Meter.CreateObservableGauge("vinette.shared_state.epoch_mismatch", () => Reported(ref epochMismatch), description: "1 while the security state in Redis is lost or replaced and signing in is closed, 0 otherwise.");
+        _ = Meter.CreateObservableGauge("vinette.two_factor.documents", () => Reported(ref secondStepDocuments), "{document}", "Mailboxes with a second-step document in Redis, as this instance last counted.");
         _ = Meter.CreateObservableGauge("vinette.webhooks.queued", () => Interlocked.Read(ref webhooksQueued), "{announcement}", "Webhook announcements that were due or waiting for a retry in the last round (this instance's view).");
         _ = Meter.CreateObservableGauge("vinette.webhooks.oldest.age", () => Interlocked.Read(ref webhooksOldestAgeMs) / 1000.0, "s", "Age of the oldest webhook announcement that was due in the last round.");
         _ = Meter.CreateObservableGauge("vinette.scheduled.due", () => Interlocked.Read(ref scheduledDue), "{message}", "Scheduled messages whose time had come at the last sweep.");
         _ = Meter.CreateObservableGauge("vinette.scheduled.oldest.overdue", () => Interlocked.Read(ref scheduledOldestOverdueMs) / 1000.0, "s", "How long the most overdue scheduled message had waited at the last sweep.");
+    }
+
+    public static void SharedStateEpoch(bool mismatch) => Interlocked.Exchange(ref epochMismatch, mismatch ? 1 : 0);
+
+    public static void SecondStepDocuments(long count) => Interlocked.Exchange(ref secondStepDocuments, count);
+
+    private static IEnumerable<Measurement<long>> Reported(ref long value)
+    {
+        var read = Interlocked.Read(ref value);
+        return read < 0 ? [] : [new Measurement<long>(read)];
     }
 
     public static void SharedStateUnreachable() => Unavailable.Add(1);

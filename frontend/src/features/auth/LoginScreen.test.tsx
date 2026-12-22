@@ -286,6 +286,18 @@ describe('login screen', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Почта временно недоступна.');
   });
 
+  it('says that sign-in is closed and whom to tell when the data that protects it was lost', async () => {
+    mockServer(problem('shared_state_reset', 503));
+    renderLogin();
+    await fill('alice@vinette.test', 'right');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Войти' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Вход временно закрыт: часть данных о защите входа пропала. Сообщите администратору.',
+    );
+  });
+
   it('tells how long to wait after too many attempts, rounded up to whole minutes', async () => {
     mockServer(problem('too_many_requests', 429, { 'Retry-After': '90' }));
     renderLogin();
@@ -451,6 +463,10 @@ describe('login screen of an installation that signs in through the organization
     [
       'assurance',
       'Организация не подтвердила достаточно надёжный способ входа. Войдите способом с дополнительной проверкой или обратитесь к администратору.',
+    ],
+    [
+      'reset',
+      'Вход временно закрыт: часть данных о защите входа пропала. Сообщите администратору.',
     ],
     [
       'stale',
