@@ -117,6 +117,7 @@ ZoneData.WarnIfMissing(app.Logger, app.Services.GetRequiredService<IOptions<Cale
 app.UseVinetteForwardedHeaders();
 app.UseVinetteSecurityHeaders();
 app.UseVinetteProblemDetails();
+app.UseVinetteSingleValuedQuery();
 app.UseRateLimiter();
 app.UseVinetteMetrics();
 
