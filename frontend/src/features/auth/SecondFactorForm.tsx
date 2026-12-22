@@ -31,6 +31,9 @@ function stepError(error: unknown, t: Translate): { text: string; expired: boole
     if (error.code === 'unauthorized') {
       return { text: t('login.secondStep.errors.expired'), expired: true };
     }
+    if (error.code === 'shared_state_reset') {
+      return { text: t('login.errors.shared_state_reset'), expired: false };
+    }
     if (error.code === 'two_factor_unavailable') {
       return { text: t('login.secondStep.errors.two_factor_unavailable'), expired: false };
     }

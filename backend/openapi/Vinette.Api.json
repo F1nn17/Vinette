@@ -8846,6 +8846,12 @@
           },
           "version": {
             "type": "string"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

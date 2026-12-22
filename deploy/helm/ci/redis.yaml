@@ -1,4 +1,5 @@
-# Redis for the CI of the Helm chart ONLY (VIN-287): one pod, no password, AOF on. It lets the profile of high availability be installed and tried in kind.
+# Redis for the CI of the Helm chart ONLY (VIN-287): one pod, no password, AOF on a volume, so that it comes back with its data (without them Vinette closes the sign-in, VIN-313).
+# It lets the profile of high availability be installed and tried in kind.
 # It is not an example for production: use a managed Redis or Redis with a replica and Sentinel, with a password and TLS (docs/admin-guide.md, ADR-0032).
 # The image is pinned by digest; Dependabot (docker, /deploy/helm/ci) moves it forward.
 apiVersion: apps/v1
@@ -19,10 +20,24 @@ spec:
           args: ["--appendonly", "yes", "--save", ""]
           ports:
             - {name: redis, containerPort: 6379}
+          volumeMounts:
+            - {name: data, mountPath: /data}
           readinessProbe:
             exec:
               command: ["redis-cli", "ping"]
             periodSeconds: 3
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: redis-data}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: redis-data
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: {storage: 100Mi}
 ---
 apiVersion: v1
 kind: Service

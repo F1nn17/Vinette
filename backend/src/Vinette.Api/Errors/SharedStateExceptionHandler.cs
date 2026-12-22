@@ -12,6 +12,22 @@ public sealed partial class SharedStateExceptionHandler(IProblemDetailsService p
     public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(httpContext);
+        if (exception is SharedStateResetException)
+        {
+            // Not a wait: it lasts until an administrator acts, so there is no Retry-After.
+            httpContext.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+            return await problemDetails.TryWriteAsync(new ProblemDetailsContext
+            {
+                HttpContext = httpContext,
+                ProblemDetails =
+                {
+                    Status = StatusCodes.Status503ServiceUnavailable,
+                    Title = "Signing in is closed until the administrator looks at it.",
+                    Extensions = { ["code"] = ErrorCodes.SharedStateReset },
+                },
+            });
+        }
+
         if (exception is not SharedStateUnavailableException)
         {
             return false;

@@ -17,6 +17,7 @@ using Vinette.Api.Scheduling;
 using Vinette.Api.Security;
 using Vinette.Api.Sessions;
 using Vinette.Api.Settings;
+using Vinette.Api.SharedState;
 using Vinette.Api.Spa;
 using Vinette.Api.Tokens;
 using Vinette.Api.TwoFactor;
@@ -41,7 +42,9 @@ if (args.Contains("--healthcheck"))
     }
 }
 
-var builder = WebApplication.CreateBuilder(args);
+// An administrator's command (VIN-313) has its own words on the command line; the host must not take them for settings.
+var adminCommand = args is [AdminCommand.Name, ..];
+var builder = WebApplication.CreateBuilder(adminCommand ? [] : args);
 
 builder.Configuration.AddVinetteConfiguration();
 
@@ -86,6 +89,13 @@ builder.Services.AddDataProtection().SetApplicationName("Vinette").UseVinetteKey
 
 var app = builder.Build();
 Vinette.Core.Mail.MailboxKey.CaseSensitive = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<Vinette.Api.Configuration.ImapOptions>>().Value.CaseSensitiveLogins;
+
+if (adminCommand)
+{
+    var code = await AdminCommand.RunAsync(app.Services, args, Console.Out, CancellationToken.None);
+    await app.DisposeAsync(); // the log is written by a thread of its own: it is flushed here
+    return code;
+}
 
 // The data directories are checked before anything listens: one that cannot be used stops the start with a message that names the setting.
 try
