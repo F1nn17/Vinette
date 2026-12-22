@@ -4,7 +4,7 @@
 
 **Не создавайте публичные issues и pull requests** для сообщений об уязвимостях.
 
-Используйте приватную отправку через GitHub Security Advisories: вкладка **Security** → **Report a vulnerability** в репозитории.
+Используйте приватную отправку через GitHub Security Advisories: вкладка **Security** → **Report a vulnerability** в репозитории, или прямая ссылка <https://github.com/F1nn17/Vinette/security/advisories/new>.
 
 Пожалуйста, укажите:
 

@@ -421,8 +421,10 @@ jobs:
           $base --set monitoring.serviceMonitor.enabled=true --set monitoring.serviceMonitor.tokenSecret.name=vinette-metrics | grep -q 'kind: ServiceMonitor'
           $base --set monitoring.prometheusRule.enabled=true | grep -q 'kind: PrometheusRule'
           $base --set monitoring.grafanaDashboard.enabled=true | grep -q 'grafana_dashboard: "1"'
-          # prom/prometheus v3.5.0, by digest
-          docker run --rm --entrypoint promtool -v "$PWD/deploy/observability:/rules:ro" prom/prometheus@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996 check rules /rules/prometheus-rules.yaml
+
+      # The alert rules as the chart renders them: valid, and every alert fires on series that must raise it and is silent without them (VIN-322).
+      - name: Alert rules (promtool test rules)
+        run: scripts/check-alerts.sh
 
       # The profile of high availability (VIN-287) installs only when what several pods need is set: Redis for the sessions and the shared state, the second step of sign-in in Redis,
       # a volume that every pod can write. Each refusal below names one missing piece; the full set renders a rolling update, a budget for disruptions and spread over nodes.

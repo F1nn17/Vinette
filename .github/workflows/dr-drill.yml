@@ -1,0 +1,55 @@
+name: Disaster recovery drill
+
+# The drill of disaster recovery and the loss of the Redis master (VIN-321, docs/disaster-recovery.md): every week, on request, and on a pull request that
+# changes the drill itself or the backup scripts. The measured times are in the job summary. Not a condition of merging (path filters).
+on:
+  schedule:
+    - cron: "23 2 * * 3"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/dr-drill.yml"
+      - "scripts/dr-drill.sh"
+      - "scripts/dr-lib.sh"
+      - "scripts/backup.sh"
+      - "scripts/restore.sh"
+      - "scripts/backup-restore-check.mjs"
+      - "scripts/redis-sentinel-*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dr-drill-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  drill:
+    name: Restore everything from a backup
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Build the image
+        run: make docker
+
+      - name: Lose everything, restore, check
+        run: bash scripts/dr-drill.sh
+
+  sentinel:
+    name: Loss of the Redis master (Sentinel)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Build the image
+        run: make docker
+
+      - name: Kill the master under load
+        run: bash scripts/redis-sentinel-test.sh

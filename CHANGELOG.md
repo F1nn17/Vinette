@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- The documented way to restore Redis from an RDB snapshot lost the data: a Redis with `appendonly yes` does not read `dump.rdb` and starts empty. [docs/backup-restore.md](docs/backup-restore.md) and the message of `scripts/restore.sh --redis-rdb` now say to load the snapshot with AOF off, switch AOF on and restart (VIN-321). If you have restored Redis this way, check that the second sign-in step, the keys for scripts and the scheduled mail are there.
+
+### Added
+- Examples of policies that let a cluster run only signed Vinette images: `deploy/policy/` for Kyverno and the Sigstore policy-controller ([docs/image-security.md](docs/image-security.md)); unit tests of the alert rules (`make check-alerts`) (VIN-322).
+- A weekly drill of disaster recovery and of the loss of the Redis master behind Sentinel, with what is lost written down ([docs/disaster-recovery.md](docs/disaster-recovery.md)); the upgrade test covers every published release and the rollback (VIN-321, VIN-323).
+
 ### Security
 - With `Hardening:Enabled` and sign-in through an identity provider, the sign-in there must be recent: Vinette sends `max_age` and refuses a token without `auth_time` or with an older one (`Hardening:MaxAuthenticationAge`, 12 hours by default). Check that your provider returns `auth_time` before upgrading a hardened installation.
 - When the mail server stops taking a password (the mailbox is disabled or its password changed elsewhere), the sessions now end as soon as the watching connection finds it out, without waiting for the person to do anything (`doveadm kick` after disabling a mailbox). New audit event `auth.session_revoked`.
