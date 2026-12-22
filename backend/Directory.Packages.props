@@ -32,6 +32,8 @@
     <PackageVersion Include="Testcontainers" Version="4.17.0" />
     <!-- Architecture tests (VIN-293, ADR-0034). NetArchTest.Rules, MIT; only the Api test project references it, nothing ships. -->
     <PackageVersion Include="NetArchTest.Rules" Version="1.3.2" />
+    <!-- Coverage-guided fuzzer (VIN-339). MIT (brings dnlib, MIT); only backend/tests/Vinette.Fuzz references it, nothing ships. -->
+    <PackageVersion Include="SharpFuzz" Version="2.3.0" />
     <!-- Coverage and test reports in CI (VIN-280). Both MIT; only the test projects reference them, nothing ships. -->
     <PackageVersion Include="coverlet.MTP" Version="10.1.1" />
     <PackageVersion Include="Microsoft.Testing.Extensions.TrxReport" Version="2.5.3" />
