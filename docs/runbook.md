@@ -28,6 +28,9 @@
 ### 503 `shared_state_unavailable`
 Недоступен Redis (`Shared:Store=Redis`): входы, отправка и отложенная отправка отвечают 503, а не пропускаются. Проверьте Redis и `Redis:ConnectionString`; после восстановления приложение подключается само. При Sentinel — убедитесь, что строка подключения содержит `serviceName`.
 
+### 503 `shared_state_reset`, поды не готовы после перезапуска или замены Redis
+В журнале запись уровня Critical «The security state in Redis was lost or replaced», `/api/v1/health/ready` отвечает `"reason":"shared_state_reset"`, метрика `vinette_shared_state_epoch_mismatch` равна 1. Redis пуст или это другой Redis (проверьте `Redis:ConnectionString`, `Redis:KeyPrefix`, номер базы, AOF). Верните данные или примите потерю: [disaster-recovery.md](disaster-recovery.md#1-недоступен-или-потерян-redis-storeredis). Перезапуск Vinette не помогает.
+
 ### Поды «не готовы» в профиле высокой доступности (Helm, `ha.enabled`)
 `kubectl get pods`: `READY 0/1` у всех подов, сайт отвечает 503, перезапусков нет. Это недоступный Redis (готовность спрашивает его; проверка «жив» нет, чтобы перезапуск не усугублял): проверьте Redis и Sentinel, `Redis__ConnectionString` в Secret, сеть (`networkPolicy.extraPorts` с портами 6379 и 26379). Как только Redis ответит, поды сами станут готовы. Если не готов один под из нескольких — смотрите журнал именно этого пода и том (`/data` должен быть доступен для записи). Во время обновления или обслуживания узла `PodDisruptionBudget` не даст забрать больше `ha.podDisruptionBudget.maxUnavailable` подов сразу: `kubectl drain` будет ждать, пока остальные поды готовы. Проверка профиля целиком — `make helm-ha-check` ([helm.md](helm.md#высокая-доступность)).
 
