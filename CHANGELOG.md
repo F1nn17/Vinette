@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- With Redis, what takes access away (a revoked key for scripts, a used recovery code, a removed passkey or authenticator, an ended session) is no longer brought back by a failover to a replica that was behind (VIN-341, [ADR-0032](docs/adr/0032-redis-cas-for-critical-state.md)). Vinette waits for a replica after such a write (`Redis:SecurityWriteReplicas`, `Redis:SecurityWriteTimeout`; an unconfirmed write is answered with the header `X-Vinette-Replication: unconfirmed`, the audit event `security.write` and an alert), keeps it in `Settings:Path/security-journal` (hashes and ids only; `Redis:SecurityJournalRetention`, 24 hours) and applies it again after the failover. Adding a second factor, new recovery codes and the binding of a single sign-on account are still not protected. Several instances must share the volume. A Redis user restricted by ACL needs the `WAIT` command.
+
 ### Fixed
 - A calendar event or an invitation in a letter with a date at the very edge of the calendar (year 1 or 9999), or with an impossibly long duration, is read instead of failing with an error; a weekly series that runs into the year 9999 now ends there (VIN-317).
 - Turning a repeating event into a single one could leave a previously changed occurrence behind as a second, ghost event, when another program had written it before the series itself (VIN-317).

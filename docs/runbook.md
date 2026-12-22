@@ -31,6 +31,12 @@
 ### 503 `shared_state_reset`, поды не готовы после перезапуска или замены Redis
 В журнале запись уровня Critical «The security state in Redis was lost or replaced», `/api/v1/health/ready` отвечает `"reason":"shared_state_reset"`, метрика `vinette_shared_state_epoch_mismatch` равна 1. Redis пуст или это другой Redis (проверьте `Redis:ConnectionString`, `Redis:KeyPrefix`, номер базы, AOF). Верните данные или примите потерю: [disaster-recovery.md](disaster-recovery.md#1-недоступен-или-потерян-redis-storeredis). Перезапуск Vinette не помогает.
 
+### Ответы помечены `X-Vinette-Replication: unconfirmed`, алерт `VinetteSecurityWriteUnconfirmed`
+Отнятие доступа (отзыв, выход, код восстановления) записано на основном узле Redis, но реплика его не подтвердила за `Redis:SecurityWriteTimeout`. Метка `reason`: `timeout` — реплика лежит, отстаёт или отрезана (`redis-cli info replication` на основном узле); `error` — Redis не отвечает или пользователю запрещён `WAIT` (ACL); `primary_changed` — во время записи прошло переключение. Действия пользователя повторять не нужно: запись есть в журнале на томе и повторится после переключения. Без реплики вообще задайте `Redis:SecurityWriteReplicas=0`.
+
+### Алерт `VinetteSecurityJournalFailing`
+`stage=write`: не пишется `Settings:Path/security-journal` (место, права, том) — отнятия доступа не переживут переключения Redis. `stage=replay`: журнал не прочитан или запись не повторилась (повреждённый документ): смотрите журнал приложения, после переключения повторите отзывы вручную.
+
 ### Поды «не готовы» в профиле высокой доступности (Helm, `ha.enabled`)
 `kubectl get pods`: `READY 0/1` у всех подов, сайт отвечает 503, перезапусков нет. Это недоступный Redis (готовность спрашивает его; проверка «жив» нет, чтобы перезапуск не усугублял): проверьте Redis и Sentinel, `Redis__ConnectionString` в Secret, сеть (`networkPolicy.extraPorts` с портами 6379 и 26379). Как только Redis ответит, поды сами станут готовы. Если не готов один под из нескольких — смотрите журнал именно этого пода и том (`/data` должен быть доступен для записи). Во время обновления или обслуживания узла `PodDisruptionBudget` не даст забрать больше `ha.podDisruptionBudget.maxUnavailable` подов сразу: `kubectl drain` будет ждать, пока остальные поды готовы. Проверка профиля целиком — `make helm-ha-check` ([helm.md](helm.md#высокая-доступность)).
 

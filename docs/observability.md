@@ -53,6 +53,9 @@ helm upgrade --install vinette deploy/helm/vinette -n mail \
 | `vinette_webhooks_oldest_age_seconds` | gauge | — | Возраст самого старого такого уведомления |
 | `vinette_webhooks_deliveries_total` | counter | `outcome` (`delivered`, `retried`, `failed`, `expired`) | Чем кончились уведомления вебхуков |
 | `vinette_shared_state_epoch_mismatch` | gauge | — | 1, пока данные Redis о защите входа потеряны или подменены и вход закрыт (VIN-313); есть только при документах в Redis |
+| `vinette_security_writes_unconfirmed_total` | counter | `reason` (`timeout`, `primary_changed`, `error`) | Записи, отнимающие доступ, которые реплика не подтвердила вовремя (VIN-341) |
+| `vinette_security_journal_replayed_total` | counter | `op` (`token.revoke`, `session.end`, `session.account`, `factor.totp`, `factor.totp.step`, `factor.passkey`, `factor.recovery`) | Отнятия, потерянные в Redis и применённые снова из журнала |
+| `vinette_security_journal_errors_total` | counter | `stage` (`write`, `replay`) | Записи журнала, которые не удалось сохранить или повторить |
 | `vinette_two_factor_documents` | gauge | — | Число документов второго шага в Redis по счёту этого экземпляра, раз в минуту (`TwoFactor:Store=Redis`); у всех экземпляров одно и то же |
 | `vinette_shared_state_unavailable_total` | counter | — | Обращения, которым не достался общий стор (Redis): запрос или раунд отклонён |
 | `vinette_shared_state_conflicts_total` | counter | `kind` (`app-tokens`, `two-factor`, `scheduled`, `refresh-chain`) | Записи общего документа, проигравшие гонку и сделанные заново |
@@ -81,7 +84,7 @@ Redis: в вызовы наружу входят операции над общ�
 
 ## Оповещения
 
-[prometheus-rules.yaml](../deploy/observability/prometheus-rules.yaml): доступность (`VinetteDown`, `VinetteReplicasShort` — нужен kube-state-metrics, `VinetteHigh5xxShare`), зависимости (`VinetteMailServerUnavailable`, `VinetteSubmissionFailing`, `VinetteSlowMailCommands`, `VinetteSharedStateUnavailable`, `VinetteSharedStateReset`, `VinetteSecondStepDocumentsDropped`, `VinetteExternalCallsFailing`), очереди (`VinetteWebhookQueueGrowing`, `VinetteScheduledMailOverdue`, `VinetteSharedWriteConflicts`, `VinetteTransfersRefused`) и ресурсы (`VinetteMemoryHigh`).
+[prometheus-rules.yaml](../deploy/observability/prometheus-rules.yaml): доступность (`VinetteDown`, `VinetteReplicasShort` — нужен kube-state-metrics, `VinetteHigh5xxShare`), зависимости (`VinetteMailServerUnavailable`, `VinetteSubmissionFailing`, `VinetteSlowMailCommands`, `VinetteSharedStateUnavailable`, `VinetteSharedStateReset`, `VinetteSecondStepDocumentsDropped`, `VinetteSecurityWriteUnconfirmed`, `VinetteSecurityJournalFailing`, `VinetteExternalCallsFailing`), очереди (`VinetteWebhookQueueGrowing`, `VinetteScheduledMailOverdue`, `VinetteSharedWriteConflicts`, `VinetteTransfersRefused`) и ресурсы (`VinetteMemoryHigh`).
 
 **Пороги в правилах — стартовые, не измеренные.** Они выбраны наугад для небольшой установки (несколько десятков ящиков) и нигде не проверены на вашей нагрузке. Понаблюдайте за панелью несколько недель, затем поставьте пороги по тому, что делает ваша установка. Правило, которое срабатывает каждый день, отключают те, кого оно должно будить. Предел памяти в `VinetteMemoryHigh` — около 85 % от лимита 512 МиБ чарта; если ваш лимит другой, поменяйте число.
 
