@@ -25,7 +25,8 @@
       "unverified": "Tu organización no ha confirmado tu dirección de correo. Contacta con tu administrador.",
       "subjectMismatch": "Este inicio de sesión no coincide con la persona a la que está vinculado este buzón en tu organización. Contacta con tu administrador.",
       "assurance": "Tu organización no ha confirmado una forma de iniciar sesión lo bastante segura. Inicia sesión con el paso de verificación adicional o contacta con tu administrador.",
-      "reset": "El inicio de sesión está cerrado por ahora: se perdió parte de los datos que lo protegen. Avisa a tu administrador."
+      "reset": "El inicio de sesión está cerrado por ahora: se perdió parte de los datos que lo protegen. Avisa a tu administrador.",
+      "stale": "Has iniciado sesión en tu organización hace demasiado tiempo. Vuelve a iniciar sesión allí e inténtalo de nuevo. Si no funciona, contacta con tu administrador."
     },
     "errors": {
       "addressRequired": "Introduce tu dirección de correo.",

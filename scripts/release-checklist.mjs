@@ -31,6 +31,19 @@ export function unreleasedEntries(changelog) {
   return entries;
 }
 
+/** What is wrong with security.txt (RFC 9116) at the moment of a release: a contact, and an end that is at least 90 days and at most a year away. */
+export function securityTxtProblems(text, now) {
+  const fields = text.split(/\r?\n/).filter((l) => !l.startsWith('#'));
+  const problems = [];
+  if (!fields.some((l) => /^Contact: (https|mailto):/.test(l))) problems.push('no Contact field');
+  const expires = Date.parse(fields.find((l) => l.startsWith('Expires: '))?.slice('Expires: '.length) ?? '');
+  const days = (expires - now.getTime()) / 86_400_000;
+  if (Number.isNaN(days)) problems.push('no readable Expires field');
+  else if (days < 90) problems.push('Expires is less than 90 days away: put a new date');
+  else if (days > 366) problems.push('Expires is more than a year away');
+  return problems;
+}
+
 /** What only the owner can tick; the order is the order of the release. */
 export const MANUAL = [
   'The latest CI run on main is green (CI result, CodeQL), and the scheduled runs of the last week too: Image scan, Scorecard, Long tests, Upgrade test.',
@@ -64,6 +77,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
 
   const entries = unreleasedEntries(read('CHANGELOG.md'));
   report(entries.length > 0, 'The section [Unreleased] of CHANGELOG.md has entries (before the release is cut) — or has been moved to [X.Y.Z] (after)', entries.length > 0 ? [] : ['empty: either the release is already cut, or there is nothing to release']);
+
+  const securityTxt = securityTxtProblems(read('frontend/public/.well-known/security.txt'), new Date());
+  report(securityTxt.length === 0, 'security.txt names a contact and does not run out soon', securityTxt);
 
   console.log('\nOnly you can tick these:');
   for (const item of MANUAL) console.log(`  [ ] ${item}`);

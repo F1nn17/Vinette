@@ -315,6 +315,30 @@ public sealed class MailboxWatcherTests
     }
 
     [Fact]
+    public async Task The_Owner_Of_A_Rejected_Password_Is_Told_With_The_Credentials_It_Gave()
+    {
+        var factory = new FakeFactory();
+        factory.Rejected.Add("old");
+        await using var watcher = new MailboxWatcher(factory, Quick);
+        var told = new List<MailCredentials>();
+
+        using var stale = watcher.Subscribe("a@x.test", "s1", Credentials("a@x.test", "s1", "old"), _ => ValueTask.CompletedTask, (refused, _) =>
+        {
+            lock (told)
+            {
+                told.Add(refused);
+            }
+
+            throw new InvalidOperationException("a failing owner must not stop the watch");
+        });
+        using var fresh = watcher.Subscribe("a@x.test", "s2", Credentials("a@x.test", "s2", "new"), _ => ValueTask.CompletedTask, (_, _) => throw new InvalidOperationException("this password was taken"));
+        await UntilAsync(() => factory.Opened == 1);
+
+        var refused = Assert.Single(told);
+        Assert.Equal(("s1", "old"), (refused.SessionId, refused.Password));
+    }
+
+    [Fact]
     public async Task A_Listener_That_Fails_Does_Not_Stop_The_Others_Nor_The_Watch()
     {
         var factory = new FakeFactory();

@@ -25,7 +25,8 @@
       "unverified": "Ihre Organisation hat Ihre E-Mail-Adresse nicht bestätigt. Wenden Sie sich an Ihre Administratorin oder Ihren Administrator.",
       "subjectMismatch": "Diese Anmeldung passt nicht zu der Person, mit der dieses Postfach in Ihrer Organisation verknüpft ist. Wenden Sie sich an Ihre Administratorin oder Ihren Administrator.",
       "assurance": "Ihre Organisation hat keine ausreichend sichere Anmeldeart bestätigt. Melden Sie sich mit dem zusätzlichen Bestätigungsschritt an oder wenden Sie sich an Ihre Administratorin oder Ihren Administrator.",
-      "reset": "Die Anmeldung ist vorübergehend gesperrt: Ein Teil der Daten zum Anmeldeschutz ist verloren gegangen. Informieren Sie Ihren Administrator."
+      "reset": "Die Anmeldung ist vorübergehend gesperrt: Ein Teil der Daten zum Anmeldeschutz ist verloren gegangen. Informieren Sie Ihren Administrator.",
+      "stale": "Ihre Anmeldung bei Ihrer Organisation liegt zu lange zurück. Melden Sie sich dort erneut an und versuchen Sie es noch einmal. Wenn das nicht hilft, wenden Sie sich an Ihre Administratorin oder Ihren Administrator."
     },
     "errors": {
       "addressRequired": "Geben Sie Ihre E-Mail-Adresse ein.",

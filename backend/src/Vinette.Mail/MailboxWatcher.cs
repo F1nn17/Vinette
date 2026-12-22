@@ -48,13 +48,14 @@ public sealed class MailboxWatcher(IMailSessionFactory factory, MailboxWatchSett
         string address,
         string sessionId,
         Func<CancellationToken, ValueTask<MailCredentials?>> credentials,
-        Func<MailboxEvent, ValueTask> onChange)
+        Func<MailboxEvent, ValueTask> onChange,
+        Func<MailCredentials, CancellationToken, ValueTask>? onRejected = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(address);
         ArgumentNullException.ThrowIfNull(credentials);
         ArgumentNullException.ThrowIfNull(onChange);
         address = MailboxKey.Of(address);
-        var listener = new Listener(sessionId, credentials, onChange);
+        var listener = new Listener(sessionId, credentials, onChange, onRejected);
         lock (gate)
         {
             ObjectDisposedException.ThrowIf(disposed, this);
@@ -205,6 +206,8 @@ public sealed class MailboxWatcher(IMailSessionFactory factory, MailboxWatchSett
                         _ = watch.Listeners.Remove(chosen.Value.Listener); // its session's password is no good any more
                     }
 
+                    await RejectedAsync(chosen.Value.Listener, chosen.Value.Credentials, token).ConfigureAwait(false);
+
                     continue;
                 }
                 catch (Exception exception) when (exception is not OutOfMemoryException)
@@ -226,6 +229,23 @@ public sealed class MailboxWatcher(IMailSessionFactory factory, MailboxWatchSett
         catch (OperationCanceledException)
         {
             // stopped
+        }
+    }
+
+    private static async ValueTask RejectedAsync(Listener listener, MailCredentials credentials, CancellationToken cancellationToken)
+    {
+        if (listener.OnRejected is not { } rejected)
+        {
+            return;
+        }
+
+        try
+        {
+            await rejected(credentials, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException and not OperationCanceledException)
+        {
+            // The watch goes on; the session still ends at its next request.
         }
     }
 
@@ -303,7 +323,11 @@ public sealed class MailboxWatcher(IMailSessionFactory factory, MailboxWatchSett
         slots.Dispose();
     }
 
-    private sealed record Listener(string SessionId, Func<CancellationToken, ValueTask<MailCredentials?>> Credentials, Func<MailboxEvent, ValueTask> OnChange);
+    private sealed record Listener(
+        string SessionId,
+        Func<CancellationToken, ValueTask<MailCredentials?>> Credentials,
+        Func<MailboxEvent, ValueTask> OnChange,
+        Func<MailCredentials, CancellationToken, ValueTask>? OnRejected);
 
     private sealed class Watch(string address)
     {

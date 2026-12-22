@@ -164,6 +164,7 @@ const SSO_ERRORS = [
   'subjectMismatch',
   'assurance',
   'reset',
+  'stale',
 ] as const;
 
 /**

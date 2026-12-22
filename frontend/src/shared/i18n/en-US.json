@@ -25,7 +25,8 @@
       "unverified": "Your organization has not confirmed your email address. Contact your administrator.",
       "subjectMismatch": "This sign-in does not match the person this mailbox is tied to in your organization. Contact your administrator.",
       "assurance": "Your organization did not confirm a strong enough way of signing in. Sign in with the extra verification step or contact your administrator.",
-      "reset": "Sign-in is closed for now: some of the data that protects it was lost. Tell your administrator."
+      "reset": "Sign-in is closed for now: some of the data that protects it was lost. Tell your administrator.",
+      "stale": "You signed in to your organization too long ago. Sign in there again and try once more. If that does not help, contact your administrator."
     },
     "errors": {
       "addressRequired": "Enter your email address.",

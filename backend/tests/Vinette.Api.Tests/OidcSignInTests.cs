@@ -571,6 +571,61 @@ public sealed class OidcSignInTests : IDisposable
         Assert.Null(SessionIdOf(await SignInAsync(CreateClient())));
     }
 
+    // ---- how recent the sign-in at the provider is (VIN-318) ----
+
+    [Fact]
+    public async Task With_The_Hardened_Profile_The_Provider_Is_Asked_For_A_Recent_Sign_In()
+    {
+        Rebuild(("Hardening:Enabled", "true"), ("Hardening:MaxAuthenticationAge", "01:00:00"));
+
+        var start = await CreateClient().GetAsync("/api/v1/auth/oidc/start", Token);
+
+        Assert.Equal("3600", QueryHelpers.ParseQuery(start.Headers.Location!.Query)["max_age"]);
+    }
+
+    [Fact]
+    public async Task Without_The_Profile_Nothing_Is_Asked_And_No_Auth_Time_Is_Needed()
+    {
+        var client = CreateClient();
+
+        var start = await client.GetAsync("/api/v1/auth/oidc/start", Token);
+
+        Assert.False(QueryHelpers.ParseQuery(start.Headers.Location!.Query).ContainsKey("max_age"));
+        Assert.NotNull(SessionIdOf(await SignInAsync(client)));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(59)]
+    [InlineData(64)] // within the clock skew
+    [InlineData(-4)]
+    public async Task A_Recent_Sign_In_At_The_Provider_Is_Taken(int minutesAgo)
+    {
+        Rebuild(("Hardening:Enabled", "true"), ("Hardening:MaxAuthenticationAge", "01:00:00"));
+        provider.AuthTime = time.GetUtcNow().AddMinutes(-minutesAgo);
+
+        Assert.NotNull(SessionIdOf(await SignInAsync(CreateClient())));
+    }
+
+    [Theory]
+    [InlineData(66)]
+    [InlineData(1440)]
+    [InlineData(-6)] // a time in the future beyond the skew
+    [InlineData(null)] // the provider did not say
+    public async Task An_Old_Or_Unknown_Sign_In_At_The_Provider_Is_Refused(int? minutesAgo)
+    {
+        Rebuild(("Hardening:Enabled", "true"), ("Hardening:MaxAuthenticationAge", "01:00:00"));
+        provider.AuthTime = minutesAgo is { } ago ? time.GetUtcNow().AddMinutes(-ago) : null;
+
+        var callback = await SignInAsync(CreateClient());
+
+        Assert.Equal("/login?sso=stale", callback.Headers.Location?.OriginalString);
+        Assert.Null(SessionIdOf(callback));
+        Assert.Empty(authenticator.Calls);
+        var refused = Assert.Single(audit.Events, e => e.Outcome == "refused");
+        Assert.Equal("oidc_authentication_too_old", refused.Details!["reason"]);
+    }
+
     // ---- whose mailbox it is (VIN-178): the address must be one the person cannot have written themselves ----
 
     [Fact]
