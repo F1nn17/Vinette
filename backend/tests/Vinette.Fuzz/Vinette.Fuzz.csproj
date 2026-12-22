@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Coverage-guided fuzzer of the mail parser and the sanitizer (VIN-339, docs/testing.md): SharpFuzz with libfuzzer-dotnet, run by scripts/fuzz.sh
+       and .github/workflows/fuzz.yml. Not shipped: only CI and a developer run it. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="SharpFuzz" />
+    <ProjectReference Include="..\..\src\Vinette.Mail\Vinette.Mail.csproj" />
+  </ItemGroup>
+</Project>

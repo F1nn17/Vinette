@@ -13,6 +13,7 @@
     <None Include="..\corpus\*.eml;..\corpus\*.cer;..\corpus\manifest.json" LinkBase="corpus" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\Vinette.Fuzz\Vinette.Fuzz.csproj" />
     <ProjectReference Include="..\..\src\Vinette.Mail\Vinette.Mail.csproj" />
     <ProjectReference Include="..\Vinette.TestSupport\Vinette.TestSupport.csproj" />
   </ItemGroup>
