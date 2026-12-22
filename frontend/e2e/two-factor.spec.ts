@@ -41,6 +41,13 @@ async function openSettings(page: Page) {
   await expect(page.getByRole('heading', { level: 2, name: 'Второй шаг при входе' })).toBeVisible();
 }
 
+/** After a change of the second step the window about the other devices comes (VIN-312): put it away, keeping them. */
+async function keepOtherSessions(page: Page) {
+  const dialog = page.getByRole('dialog', { name: 'Завершить вход на других устройствах?' });
+  await dialog.getByRole('button', { name: 'Оставить' }).click();
+  await expect(dialog).toHaveCount(0);
+}
+
 async function connectApp(page: Page): Promise<{ key: string; codes: string[] }> {
   await page.getByRole('button', { name: 'Подключить приложение' }).click();
   const dialog = page.getByRole('dialog');
@@ -59,6 +66,7 @@ async function connectApp(page: Page): Promise<{ key: string; codes: string[] }>
   expect(codes).toHaveLength(10);
   await page.getByRole('checkbox', { name: 'Я сохранил(а) коды' }).check();
   await page.getByRole('button', { name: 'Готово' }).click();
+  await keepOtherSessions(page);
   await expect(page.getByText('Подключено.')).toBeVisible();
   return { key, codes };
 }
@@ -111,6 +119,7 @@ test.describe('second step of sign-in', () => {
     await page.getByRole('button', { name: 'Отключить', exact: true }).click();
     await page.getByRole('dialog').getByLabel('Ваш пароль').fill(accounts.alice.password);
     await page.getByRole('dialog').getByRole('button', { name: 'Отключить' }).click();
+    await keepOtherSessions(page);
     await expect(page.getByRole('button', { name: 'Подключить приложение' })).toBeVisible();
     await signOutViaApi(page);
     await signIn(page, accounts.alice);
@@ -134,6 +143,11 @@ test.describe('second step of sign-in', () => {
     await expectAccessible(page, 'the recovery codes');
     await page.getByRole('checkbox', { name: 'Я сохранил(а) коды' }).check();
     await page.getByRole('button', { name: 'Готово' }).click();
+    await expect(
+      page.getByRole('dialog', { name: 'Завершить вход на других устройствах?' }),
+    ).toBeVisible();
+    await expectAccessible(page, 'the window about the other devices');
+    await keepOtherSessions(page);
     await signOutViaApi(page);
 
     await page.goto('/login');
@@ -156,6 +170,46 @@ test.describe('second step of sign-in', () => {
 
     await expect(page.getByLabel('Адрес почты')).toBeVisible();
     await expect(page.getByLabel('Пароль', { exact: true })).toHaveValue('');
+  });
+
+  test('"Завершить" ends the sign-in on the other devices and keeps this one', async ({
+    page,
+    browser,
+  }) => {
+    // Another device: a second browser, signed in as the same mailbox before the change.
+    const other = await browser.newContext();
+    const otherPage = await other.newPage();
+    try {
+      await signIn(otherPage, accounts.alice);
+      await signIn(page, accounts.alice);
+      await openSettings(page);
+
+      await page.getByRole('button', { name: 'Подключить приложение' }).click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByLabel('Ваш пароль').fill(accounts.alice.password);
+      await dialog.getByRole('button', { name: 'Продолжить' }).click();
+      const key = (await page.getByTestId('authenticator-key').innerText()).replace(/\s/g, '');
+      await dialog.getByLabel('Код из приложения').fill(totp(key));
+      await dialog.getByRole('button', { name: 'Включить' }).click();
+      await page.getByRole('checkbox', { name: 'Я сохранил(а) коды' }).check();
+      await page.getByRole('button', { name: 'Готово' }).click();
+      await page
+        .getByRole('dialog', { name: 'Завершить вход на других устройствах?' })
+        .getByRole('button', { name: 'Завершить' })
+        .click();
+
+      await expect(page.getByText('Подключено.')).toBeVisible();
+      expect((await page.request.get('/api/v1/me')).status()).toBe(200); // this device stays
+      expect((await otherPage.request.get('/api/v1/me')).status()).toBe(401); // the other one is out
+    } finally {
+      await other.close();
+    }
+
+    // Leave the mailbox as the other scenarios expect it: the app off again.
+    await page.getByRole('button', { name: 'Отключить', exact: true }).click();
+    await page.getByRole('dialog').getByLabel('Ваш пароль').fill(accounts.alice.password);
+    await page.getByRole('dialog').getByRole('button', { name: 'Отключить' }).click();
+    await keepOtherSessions(page);
   });
 
   test('a passkey: add it, sign in with it, remove it', async ({ page, context }) => {
@@ -183,6 +237,7 @@ test.describe('second step of sign-in', () => {
     await expect(page.getByTestId('recovery-codes')).toBeVisible();
     await page.getByRole('checkbox', { name: 'Я сохранил(а) коды' }).check();
     await page.getByRole('button', { name: 'Готово' }).click();
+    await keepOtherSessions(page);
     await expect(page.getByText('Тестовый ключ')).toBeVisible();
     await signOutViaApi(page);
 
@@ -196,6 +251,7 @@ test.describe('second step of sign-in', () => {
     await page.getByRole('button', { name: 'Удалить ключ доступа «Тестовый ключ»' }).click();
     await page.getByRole('dialog').getByLabel('Ваш пароль').fill(accounts.alice.password);
     await page.getByRole('dialog').getByRole('button', { name: 'Удалить' }).click();
+    await keepOtherSessions(page);
     await expect(page.getByText('Тестовый ключ')).toHaveCount(0);
   });
 });

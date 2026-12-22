@@ -10,9 +10,11 @@ import { TokensNotice } from './TokensNotice';
 import { PasskeyError, createPasskey, passkeysSupported } from '@/shared/lib/webauthn';
 import { Button, Checkbox, Dialog, IconButton, QrCode, TextField } from '@/shared/ui';
 import {
+  useOtherSessions,
   useTwoFactor,
   useTwoFactorActions,
   type AuthenticatorSetup,
+  type OtherSessionsReason,
   type PasskeyInfo,
 } from './two-factor';
 
@@ -22,7 +24,8 @@ type Flow =
   | { kind: 'disableAuthenticator' }
   | { kind: 'newCodes' }
   | { kind: 'removePasskey'; passkey: PasskeyInfo }
-  | { kind: 'codes'; codes: string[] };
+  | { kind: 'codes'; codes: string[]; after: OtherSessionsReason }
+  | { kind: 'others'; after: OtherSessionsReason };
 
 /** A text for a failed change of the second factor. */
 function failureText(error: unknown, t: Translate): string {
@@ -295,6 +298,47 @@ function AddPasskeyDialog({
   );
 }
 
+/** After a change of the second step: end the other sessions or keep them (ASVS 7.4.3); closing the window keeps them. The server records the choice. */
+function OtherSessionsDialog({
+  after,
+  onClose,
+}: {
+  after: OtherSessionsReason;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const choose = useOtherSessions();
+  const pick = (end: boolean) =>
+    !choose.isPending &&
+    choose.mutate({ end, after }, end ? { onSuccess: onClose } : { onSettled: onClose });
+  return (
+    <Dialog
+      open
+      onClose={() => pick(false)}
+      title={t('settings.twoFactor.otherSessions.title')}
+      closeLabel={t('common.close')}
+    >
+      <div className="flex flex-col gap-4">
+        <p className="text-base text-text-2">{t('settings.twoFactor.otherSessions.body')}</p>
+        <ErrorLine error={choose.error} />
+        <div className="flex justify-end gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={choose.isPending}
+            onClick={() => pick(false)}
+          >
+            {t('settings.twoFactor.otherSessions.keep')}
+          </Button>
+          <Button type="button" disabled={choose.isPending} onClick={() => pick(true)}>
+            {t('settings.twoFactor.otherSessions.end')}
+          </Button>
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
 /** The recovery codes, shown once: they are written down now or lost. */
 function RecoveryCodesDialog({ codes, onClose }: { codes: string[]; onClose: () => void }) {
   const { t } = useTranslation();
@@ -490,7 +534,11 @@ export function TwoFactorCard() {
           onClose={close}
           onDone={(codes) => {
             setJustTurnedOn(true);
-            setFlow(codes.length > 0 ? { kind: 'codes', codes } : null);
+            setFlow(
+              codes.length > 0
+                ? { kind: 'codes', codes, after: 'authenticatorOn' }
+                : { kind: 'others', after: 'authenticatorOn' },
+            );
           }}
         />
       )}
@@ -499,7 +547,11 @@ export function TwoFactorCard() {
           onClose={close}
           onDone={(codes) => {
             setJustTurnedOn(true);
-            setFlow(codes.length > 0 ? { kind: 'codes', codes } : null);
+            setFlow(
+              codes.length > 0
+                ? { kind: 'codes', codes, after: 'passkeyAdded' }
+                : { kind: 'others', after: 'passkeyAdded' },
+            );
           }}
         />
       )}
@@ -511,7 +563,9 @@ export function TwoFactorCard() {
           pending={actions.disableAuthenticator.isPending}
           error={actions.disableAuthenticator.error}
           onConfirm={(password) =>
-            actions.disableAuthenticator.mutate(password, { onSuccess: close })
+            actions.disableAuthenticator.mutate(password, {
+              onSuccess: () => setFlow({ kind: 'others', after: 'authenticatorOff' }),
+            })
           }
           onClose={close}
         />
@@ -526,7 +580,7 @@ export function TwoFactorCard() {
           onConfirm={(currentPassword) =>
             actions.removePasskey.mutate(
               { id: flow.passkey.id, currentPassword },
-              { onSuccess: close },
+              { onSuccess: () => setFlow({ kind: 'others', after: 'passkeyRemoved' }) },
             )
           }
           onClose={close}
@@ -541,13 +595,20 @@ export function TwoFactorCard() {
           error={actions.newRecoveryCodes.error}
           onConfirm={(password) =>
             actions.newRecoveryCodes.mutate(password, {
-              onSuccess: (made) => setFlow({ kind: 'codes', codes: made.recoveryCodes }),
+              onSuccess: (made) =>
+                setFlow({ kind: 'codes', codes: made.recoveryCodes, after: 'recoveryCodes' }),
             })
           }
           onClose={close}
         />
       )}
-      {flow?.kind === 'codes' && <RecoveryCodesDialog codes={flow.codes} onClose={close} />}
+      {flow?.kind === 'codes' && (
+        <RecoveryCodesDialog
+          codes={flow.codes}
+          onClose={() => setFlow({ kind: 'others', after: flow.after })}
+        />
+      )}
+      {flow?.kind === 'others' && <OtherSessionsDialog after={flow.after} onClose={close} />}
     </div>
   );
 }

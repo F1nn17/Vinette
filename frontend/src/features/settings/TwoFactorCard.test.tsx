@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { resetCsrfToken } from '@/shared/api/client';
 import { TwoFactorCard } from './TwoFactorCard';
@@ -246,5 +246,107 @@ describe('TwoFactorCard', () => {
 
     expect(await screen.findByRole('button', { name: 'Отключить' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Удалить ключ доступа «Phone»' })).toBeEnabled();
+  });
+
+  describe('after a change of the second step (the other devices)', () => {
+    async function turnAppOff() {
+      status = { ...status, authenticatorEnabled: true, recoveryCodesLeft: 10 };
+      open();
+      await userEvent.click(await screen.findByRole('button', { name: 'Отключить' }));
+      await userEvent.type(screen.getByLabelText('Ваш пароль'), 'pw');
+      await userEvent.click(
+        within(screen.getByRole('dialog')).getByRole('button', { name: 'Отключить' }),
+      );
+      return screen.findByRole('dialog', { name: 'Завершить вход на других устройствах?' });
+    }
+
+    it('offers to end them after the app is turned off, and ends them on "Завершить"', async () => {
+      const dialog = await turnAppOff();
+
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Завершить' }));
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(posted.at(-1)).toEqual({
+        path: '/api/v1/auth/other-sessions',
+        body: { end: true, after: 'authenticatorOff' },
+      });
+    });
+
+    it('records "Оставить" as a choice and ends nothing', async () => {
+      const dialog = await turnAppOff();
+
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Оставить' }));
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(posted.at(-1)).toEqual({
+        path: '/api/v1/auth/other-sessions',
+        body: { end: false, after: 'authenticatorOff' },
+      });
+    });
+
+    it('treats Escape as "Оставить"', async () => {
+      await turnAppOff();
+
+      await userEvent.keyboard('{Escape}');
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(posted.at(-1)?.body).toEqual({ end: false, after: 'authenticatorOff' });
+    });
+
+    it('says in words when ending them failed, and stays open', async () => {
+      const dialog = await turnAppOff();
+      failWith = { code: 'internal_error', status: 500 };
+
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Завершить' }));
+
+      expect(await within(dialog).findByRole('alert')).toBeInTheDocument();
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
+
+    it('comes after the recovery codes are put away, for new codes too', async () => {
+      status = { ...status, authenticatorEnabled: true, recoveryCodesLeft: 3 };
+      open();
+      await userEvent.click(await screen.findByRole('button', { name: 'Создать новые коды' }));
+      await userEvent.type(screen.getByLabelText('Ваш пароль'), 'pw');
+      await userEvent.click(
+        within(screen.getByRole('dialog')).getByRole('button', { name: 'Создать новые коды' }),
+      );
+      await screen.findByTestId('recovery-codes');
+      expect(
+        screen.queryByRole('dialog', { name: 'Завершить вход на других устройствах?' }),
+      ).toBeNull();
+      await userEvent.click(screen.getByRole('checkbox', { name: 'Я сохранил(а) коды' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Готово' }));
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Завершить' }));
+
+      await waitFor(() =>
+        expect(posted.at(-1)?.body).toEqual({ end: true, after: 'recoveryCodes' }),
+      );
+    });
+
+    it('comes after a passkey is removed', async () => {
+      status = {
+        ...status,
+        passkeys: [
+          { id: 'k1', name: 'Phone', createdAt: '2026-12-01T10:00:00Z', lastUsedAt: null },
+        ],
+        recoveryCodesLeft: 10,
+      };
+      open();
+      await userEvent.click(
+        await screen.findByRole('button', { name: 'Удалить ключ доступа «Phone»' }),
+      );
+      await userEvent.type(screen.getByLabelText('Ваш пароль'), 'pw');
+      await userEvent.click(
+        within(screen.getByRole('dialog')).getByRole('button', { name: 'Удалить' }),
+      );
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Оставить' }));
+
+      await waitFor(() =>
+        expect(posted.at(-1)?.body).toEqual({ end: false, after: 'passkeyRemoved' }),
+      );
+    });
   });
 });

@@ -88,6 +88,12 @@ public static partial class AuthEndpoints
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status401Unauthorized);
 
+        auth.MapPost("/other-sessions", OtherSessionsAsync)
+            .WithName("OtherSessions")
+            .Produces<OtherSessionsResponse>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized);
+
         return api;
     }
 
@@ -423,6 +429,54 @@ public static partial class AuthEndpoints
         audit.Record(new AuditEvent("auth.logout_all", "succeeded", current.Address, http.Connection.RemoteIpAddress?.ToString(), new Dictionary<string, string> { ["sessionsEnded"] = (ended.Count + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), ["scheduledReturned"] = returned.ToString(System.Globalization.CultureInfo.InvariantCulture) }));
         SessionCookie.Clear(http.Response);
         return Results.NoContent();
+    }
+
+    /// <summary>What was changed in the second step of sign-in, as the client says it; the audit record carries one of these words and nothing else.</summary>
+    private static readonly HashSet<string> OtherSessionsReasons = new(["authenticatorOn", "authenticatorOff", "passkeyAdded", "passkeyRemoved", "recoveryCodes"], StringComparer.Ordinal);
+
+    /// <summary>
+    /// After a change of the second step of sign-in the person is asked whether the other devices stay signed in (ASVS 5.0 7.4.3, VIN-312): <c>end: true</c>
+    /// ends every other session of the mailbox and lets its mail connections go, <c>end: false</c> leaves them; the choice is recorded either way.
+    /// The current session stays.
+    /// </summary>
+    private static async Task<IResult> OtherSessionsAsync(OtherSessionsRequest request, HttpContext http, SessionService sessions, IMailGateway mail, IAuditLog audit, CancellationToken cancellationToken)
+    {
+        var current = http.GetSession() ?? throw new InvalidOperationException("The route requires a session.");
+        if (!OtherSessionsReasons.Contains(request.After ?? string.Empty))
+        {
+            return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "The reason is not one of the known ones.", extensions: new Dictionary<string, object?> { ["code"] = ErrorCodes.BadRequest });
+        }
+
+        var chains = new List<string>();
+        var ended = new List<string>();
+        if (request.End)
+        {
+            ended.AddRange(await sessions.EndSessionsAsync(
+                current.Address,
+                s =>
+                {
+                    if (s.Id == current.Id)
+                    {
+                        return false;
+                    }
+
+                    if (OidcLogout.ChainOf(sessions, s) is { } chain)
+                    {
+                        chains.Add(chain);
+                    }
+
+                    return true;
+                },
+                cancellationToken));
+            await OidcLogout.ReleaseChainsAsync(http, current.Address, chains, cancellationToken);
+            foreach (var id in ended)
+            {
+                await mail.ReleaseAsync(id, cancellationToken);
+            }
+        }
+
+        audit.Record(new AuditEvent("auth.other_sessions", request.End ? "ended" : "kept", current.Address, http.Connection.RemoteIpAddress?.ToString(), new Dictionary<string, string> { ["after"] = request.After!, ["sessionsEnded"] = ended.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) }));
+        return Results.Ok(new OtherSessionsResponse(ended.Count));
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "{Count} older session(s) of {Address} ended: the mailbox signed in again with another password")]

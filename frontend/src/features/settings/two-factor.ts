@@ -8,6 +8,10 @@ export type AuthenticatorSetup = components['schemas']['AuthenticatorSetupRespon
 export type PasskeyOptions = components['schemas']['PasskeyOptionsResponse'];
 export type FactorEnabled = components['schemas']['FactorEnabledResponse'];
 
+/** What was changed in the second step of sign-in (the reason the other sessions are offered to end). */
+export type OtherSessionsReason =
+  'authenticatorOn' | 'authenticatorOff' | 'passkeyAdded' | 'passkeyRemoved' | 'recoveryCodes';
+
 export const TWO_FACTOR_KEY = ['two-factor'] as const;
 
 const BASE = '/api/v1/auth/2fa';
@@ -64,4 +68,12 @@ export function useTwoFactorActions() {
       onSuccess: setStatus,
     }),
   };
+}
+
+/** The choice after a change of the second step: end the other sessions of the mailbox (the current one stays) or keep them; the server records it. */
+export function useOtherSessions() {
+  return useMutation({
+    mutationFn: (body: { end: boolean; after: OtherSessionsReason }) =>
+      apiPost<components['schemas']['OtherSessionsResponse']>('/api/v1/auth/other-sessions', body),
+  });
 }

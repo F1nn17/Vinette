@@ -410,6 +410,12 @@
         "saved": "J’ai enregistré les codes",
         "done": "Terminé"
       },
+      "otherSessions": {
+        "title": "Se déconnecter des autres appareils ?",
+        "body": "Vous avez modifié votre connexion. Vous pouvez fermer les sessions des autres appareils : il faudra s’y reconnecter. Vous restez connecté ici.",
+        "end": "Se déconnecter",
+        "keep": "Laisser"
+      },
       "errors": {
         "wrong_password": "Le mot de passe est incorrect.",
         "second_factor_invalid": "Cela n’a pas fonctionné. Vérifiez le code et réessayez.",

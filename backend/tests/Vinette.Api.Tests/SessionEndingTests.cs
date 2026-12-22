@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Vinette.Api.Audit;
 using Vinette.Api.Auth;
 using Vinette.Core.Authentication;
 using Vinette.Core.Mail;
@@ -42,6 +43,20 @@ public sealed class SessionEndingTests : IDisposable
         }
     }
 
+    private sealed class RecordingAudit : IAuditLog
+    {
+        public List<AuditEvent> Events { get; } = [];
+
+        public void Record(AuditEvent audit)
+        {
+            lock (Events)
+            {
+                Events.Add(audit);
+            }
+        }
+    }
+
+    private readonly RecordingAudit audit = new();
     private readonly ChangingPasswordAuthenticator authenticator = new();
     private readonly RecordingGateway gateway = new();
     private readonly WebApplicationFactory<Program> factory;
@@ -56,6 +71,8 @@ public sealed class SessionEndingTests : IDisposable
                 services.AddSingleton<IAuthenticator>(authenticator);
                 services.RemoveAll<IMailGateway>();
                 services.AddSingleton<IMailGateway>(gateway);
+                services.RemoveAll<IAuditLog>();
+                services.AddSingleton<IAuditLog>(audit);
             });
         });
 
@@ -131,6 +148,75 @@ public sealed class SessionEndingTests : IDisposable
     {
         using var http = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
         var response = await CsrfClient.SendAsync(http, HttpMethod.Post, "/api/v1/auth/logout-all", Token, null, null);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    private async Task<HttpResponseMessage> OtherSessionsAsync(string? session, object body)
+    {
+        using var http = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
+        return await CsrfClient.PostJsonAsync(http, "/api/v1/auth/other-sessions", body, Token, session);
+    }
+
+    [Fact]
+    public async Task Ending_The_Other_Sessions_Keeps_The_Current_One_And_Other_Mailboxes_And_Is_Recorded()
+    {
+        var phone = await SignInAsync("alice@vinette.test", "old");
+        var laptop = await SignInAsync("alice@vinette.test", "old");
+        var bob = await SignInAsync("bob@vinette.test", "old");
+
+        var response = await OtherSessionsAsync(phone, new { end = true, after = "authenticatorOn" });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(1, (await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>(Token)).GetProperty("ended").GetInt32());
+        Assert.Equal(HttpStatusCode.OK, await MeAsync(phone));
+        Assert.Equal(HttpStatusCode.Unauthorized, await MeAsync(laptop));
+        Assert.Equal(HttpStatusCode.OK, await MeAsync(bob));
+        Assert.Contains(laptop, gateway.Released);
+        Assert.DoesNotContain(phone, gateway.Released);
+        var recorded = Assert.Single(audit.Events, e => e.Type == "auth.other_sessions");
+        Assert.Equal("ended", recorded.Outcome);
+        Assert.Equal("alice@vinette.test", recorded.Actor);
+        Assert.Equal("authenticatorOn", recorded.Details!["after"]);
+        Assert.Equal("1", recorded.Details["sessionsEnded"]);
+    }
+
+    [Fact]
+    public async Task Keeping_The_Other_Sessions_Ends_Nothing_And_Is_Recorded()
+    {
+        var phone = await SignInAsync("alice@vinette.test", "old");
+        var laptop = await SignInAsync("alice@vinette.test", "old");
+
+        var response = await OtherSessionsAsync(phone, new { end = false, after = "recoveryCodes" });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, await MeAsync(laptop));
+        Assert.Empty(gateway.Released);
+        var recorded = Assert.Single(audit.Events, e => e.Type == "auth.other_sessions");
+        Assert.Equal("kept", recorded.Outcome);
+        Assert.Equal("recoveryCodes", recorded.Details!["after"]);
+    }
+
+    [Theory]
+    [InlineData("password-changed")]
+    [InlineData("")]
+    [InlineData("authenticatorOn\r\nX-Injected: 1")]
+    public async Task The_Reason_Of_Ending_The_Other_Sessions_Is_One_Of_The_Known_Words(string after)
+    {
+        var phone = await SignInAsync("alice@vinette.test", "old");
+        var laptop = await SignInAsync("alice@vinette.test", "old");
+
+        var response = await OtherSessionsAsync(phone, new { end = true, after });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, await MeAsync(laptop));
+        Assert.DoesNotContain(audit.Events, e => e.Type == "auth.other_sessions");
+    }
+
+    [Fact]
+    public async Task Ending_The_Other_Sessions_Needs_A_Session()
+    {
+        var response = await OtherSessionsAsync(null, new { end = true, after = "authenticatorOn" });
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
