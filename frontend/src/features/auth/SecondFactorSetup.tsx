@@ -11,7 +11,7 @@ import { ME_KEY, useSession } from './session-context';
  * change asks for the password and the recovery codes are shown as usual; "Continue" is enabled once there is a way to take the step, and asks
  * the server again whether the mailbox is open now.
  */
-export default function SecondFactorSetup() {
+export function SecondFactorSetup() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const { signOut } = useSession();
@@ -37,7 +37,6 @@ export default function SecondFactorSetup() {
           {t('twoFactorGate.signOut')}
         </Button>
         <div className="flex items-center gap-3">
-          {!ready && <p className="text-secondary text-muted">{t('twoFactorGate.waiting')}</p>}
           <Button disabled={!ready} onClick={proceed}>
             {t('twoFactorGate.continue')}
           </Button>

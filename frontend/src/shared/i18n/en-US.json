@@ -461,11 +461,10 @@
       "passphraseHint": "At least {{count}} characters. Several words in a row are stronger.",
       "strength": {
         "short": "Still shorter than {{count}} characters.",
-        "weak": "Weak password: add different characters or words.",
-        "fair": "Fair password: longer is stronger.",
-        "good": "Strong password."
+        "weak": "The password is weak.",
+        "fair": "The password is fair.",
+        "good": "The password is strong."
       },
-      "importShortNote": "If the key already has a password, it stays as it is. A key without one needs at least {{count}} characters.",
       "importTitle": "Add your own key",
       "importText": "Paste the private key (the text that starts with “-----BEGIN PGP PRIVATE KEY BLOCK-----”). If it has no password, we lock it with the one you enter below.",
       "privateKeyText": "Private key",
@@ -693,8 +692,7 @@
     "webhooks_disabled": "Announcing new mail to a web address is switched off here.",
     "webhook_address_refused": "This web address cannot be used. It must be a secure address of a public site, not one inside a private network.",
     "calendar_not_organizer": "Only the organizer of the meeting can change the guest list.",
-    "second_factor_required": "Your administrator requires a second step at sign-in, so the last one can't be removed. Add another first.",
-    "second_factor_setup_required": "To continue, turn on the second step of sign-in."
+    "second_factor_required": "Your administrator requires a second step at sign-in, so the last one can't be removed. Add another first."
   },
   "folders": {
     "inbox": "Inbox",
@@ -1444,10 +1442,9 @@
   },
   "twoFactorGate": {
     "title": "Turn on the second step of sign-in",
-    "intro": "Your administrator requires the mailbox to be protected by a second step: after the password, a code from an app or a passkey is needed. Until it is on, the mailbox stays closed.",
+    "intro": "Your administrator requires a second step at sign-in. Connect an app or a passkey and save the recovery codes: until then the mailbox stays closed.",
     "steps": "Connect an app or a passkey and save the recovery codes. Then press “Continue”.",
     "continue": "Continue",
-    "waiting": "Connect a way to sign in first.",
     "signOut": "Sign out"
   }
 }

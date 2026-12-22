@@ -3,11 +3,15 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { resetCsrfToken } from '@/shared/api/client';
+import { lazy } from 'react';
 import { SecondFactorGate } from './SecondFactorGate';
+import { SecondFactorSetup } from './SecondFactorSetup';
 import { SessionContext, type SessionValue } from './session-context';
 
 const json = (body: unknown) =>
   new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
+
+const Setup = lazy(() => Promise.resolve({ default: SecondFactorSetup }));
 
 let me: Record<string, unknown>;
 let twoFactor: { authenticatorEnabled: boolean; passkeys: unknown[] };
@@ -58,7 +62,7 @@ function open() {
       <SessionContext.Provider value={session}>
         <MemoryRouter>
           <Routes>
-            <Route element={<SecondFactorGate />}>
+            <Route element={<SecondFactorGate setup={Setup} />}>
               <Route index element={<p>The mail</p>} />
             </Route>
           </Routes>

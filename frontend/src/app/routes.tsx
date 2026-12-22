@@ -3,6 +3,7 @@ import { RedirectIfSignedIn, RequireAuth, SecondFactorGate } from '@/features/au
 import { LoginPage } from './routes/LoginPage';
 import { MailboxPage } from './routes/MailboxPage';
 import { RealtimeLayout } from './routes/RealtimeLayout';
+import { SecondFactorSetupLoader } from './routes/SecondFactorSetupLoader';
 
 export const appRoutes: RouteObject[] = [
   { path: '/', element: <Navigate to="/mail/inbox" replace /> },
@@ -15,7 +16,7 @@ export const appRoutes: RouteObject[] = [
     children: [
       {
         // A mailbox that must set up a second step first (VIN-305) sees only that screen, not the mail.
-        element: <SecondFactorGate />,
+        element: <SecondFactorGate setup={SecondFactorSetupLoader} />,
         children: [
           {
             element: <RealtimeLayout />,

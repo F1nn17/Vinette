@@ -183,12 +183,6 @@ function ImportDialog({ ring, onClose }: { ring: Keyring; onClose: () => void })
           label={t('settings.pgp.importPassphrase')}
           type="password"
           autoComplete="off"
-          // An old key with a short password still opens (only a note, never a refusal).
-          hint={
-            passphrase && passphraseStrength(passphrase) === 'short'
-              ? t('settings.pgp.importShortNote', { count: MIN_PASSPHRASE })
-              : undefined
-          }
           value={passphrase}
           onChange={(e) => setPassphrase(e.target.value)}
         />

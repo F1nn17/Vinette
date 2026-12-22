@@ -464,11 +464,10 @@
       "passphraseHint": "Au moins {{count}} caractères. Plusieurs mots à la suite sont plus sûrs.",
       "strength": {
         "short": "Encore plus court que {{count}} caractères.",
-        "weak": "Mot de passe faible : ajoutez des caractères ou des mots différents.",
-        "fair": "Mot de passe moyen : plus long, c’est plus sûr.",
-        "good": "Mot de passe solide."
+        "weak": "Le mot de passe est faible.",
+        "fair": "Le mot de passe est moyen.",
+        "good": "Le mot de passe est solide."
       },
-      "importShortNote": "Si la clé a déjà un mot de passe, il reste inchangé. Une clé sans mot de passe en demande un d’au moins {{count}} caractères.",
       "importTitle": "Ajouter votre propre clé",
       "importText": "Collez la clé privée (le texte qui commence par « -----BEGIN PGP PRIVATE KEY BLOCK----- »). Si elle n’a pas de mot de passe, nous la verrouillons avec celui que vous saisissez ci-dessous.",
       "privateKeyText": "Clé privée",
@@ -701,8 +700,7 @@
     "webhooks_disabled": "L’annonce des nouveaux messages à une adresse web est désactivée ici.",
     "webhook_address_refused": "Cette adresse web ne peut pas être utilisée. Elle doit être une adresse sécurisée d’un site public, et non une adresse d’un réseau privé.",
     "calendar_not_organizer": "Seul l’organisateur de la réunion peut modifier la liste des participants.",
-    "second_factor_required": "Votre administrateur exige une seconde étape à la connexion : la dernière ne peut donc pas être retirée. Ajoutez-en d'abord une autre.",
-    "second_factor_setup_required": "Pour continuer, activez la seconde étape de connexion."
+    "second_factor_required": "Votre administrateur exige une seconde étape à la connexion : la dernière ne peut donc pas être retirée. Ajoutez-en d'abord une autre."
   },
   "folders": {
     "inbox": "Boîte de réception",
@@ -1463,10 +1461,9 @@
   },
   "twoFactorGate": {
     "title": "Activez la seconde étape de connexion",
-    "intro": "Votre administrateur exige que la boîte soit protégée par une seconde étape : après le mot de passe, il faut un code d'une application ou une clé d'accès. Tant qu'elle n'est pas activée, la boîte reste fermée.",
+    "intro": "Votre administrateur exige une seconde étape à la connexion. Connectez une application ou une clé d'accès et enregistrez les codes de récupération : d'ici là, la boîte reste fermée.",
     "steps": "Connectez une application ou une clé d'accès et enregistrez les codes de récupération. Puis cliquez sur « Continuer ».",
     "continue": "Continuer",
-    "waiting": "Connectez d'abord un moyen de connexion.",
     "signOut": "Se déconnecter"
   }
 }

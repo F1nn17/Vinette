@@ -461,11 +461,10 @@
       "passphraseHint": "Mindestens {{count}} Zeichen. Mehrere Wörter hintereinander sind stärker.",
       "strength": {
         "short": "Noch kürzer als {{count}} Zeichen.",
-        "weak": "Schwaches Passwort: Fügen Sie verschiedene Zeichen oder Wörter hinzu.",
-        "fair": "Mittleres Passwort: Länger ist stärker.",
-        "good": "Starkes Passwort."
+        "weak": "Das Passwort ist schwach.",
+        "fair": "Das Passwort ist mittelmäßig.",
+        "good": "Das Passwort ist stark."
       },
-      "importShortNote": "Hat der Schlüssel schon ein Passwort, bleibt es wie es ist. Ein Schlüssel ohne Passwort braucht mindestens {{count}} Zeichen.",
       "importTitle": "Eigenen Schlüssel hinzufügen",
       "importText": "Fügen Sie den privaten Schlüssel ein (der Text, der mit „-----BEGIN PGP PRIVATE KEY BLOCK-----“ beginnt). Hat er kein Passwort, sperren wir ihn mit dem, das Sie unten eingeben.",
       "privateKeyText": "Privater Schlüssel",
@@ -693,8 +692,7 @@
     "webhooks_disabled": "Benachrichtigungen über neue Nachrichten an eine Webadresse sind hier ausgeschaltet.",
     "webhook_address_refused": "Diese Webadresse kann nicht verwendet werden. Sie muss eine gesicherte Adresse einer öffentlichen Seite sein, keine Adresse in einem privaten Netz.",
     "calendar_not_organizer": "Nur der Organisator des Termins kann die Teilnehmerliste ändern.",
-    "second_factor_required": "Ihre Administration verlangt einen zweiten Schritt beim Anmelden, daher lässt sich der letzte nicht entfernen. Richten Sie zuerst einen anderen ein.",
-    "second_factor_setup_required": "Schalten Sie zum Fortfahren den zweiten Schritt beim Anmelden ein."
+    "second_factor_required": "Ihre Administration verlangt einen zweiten Schritt beim Anmelden, daher lässt sich der letzte nicht entfernen. Richten Sie zuerst einen anderen ein."
   },
   "folders": {
     "inbox": "Posteingang",
@@ -1444,10 +1442,9 @@
   },
   "twoFactorGate": {
     "title": "Zweiten Schritt beim Anmelden einschalten",
-    "intro": "Ihre Administration verlangt, das Postfach mit einem zweiten Schritt zu schützen: nach dem Passwort braucht es einen Code aus einer App oder einen Passkey. Solange er nicht eingeschaltet ist, bleibt das Postfach geschlossen.",
+    "intro": "Ihre Administration verlangt einen zweiten Schritt beim Anmelden. Verbinden Sie eine App oder einen Passkey und speichern Sie die Wiederherstellungscodes: bis dahin bleibt das Postfach geschlossen.",
     "steps": "Verbinden Sie eine App oder einen Passkey und speichern Sie die Wiederherstellungscodes. Dann klicken Sie auf „Weiter“.",
     "continue": "Weiter",
-    "waiting": "Verbinden Sie zuerst eine Anmeldemethode.",
     "signOut": "Abmelden"
   }
 }

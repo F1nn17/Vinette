@@ -464,11 +464,10 @@
       "passphraseHint": "Al menos {{count}} caracteres. Varias palabras seguidas son más seguras.",
       "strength": {
         "short": "Aún más corta que {{count}} caracteres.",
-        "weak": "Contraseña débil: añada caracteres o palabras distintos.",
-        "fair": "Contraseña media: cuanto más larga, más segura.",
-        "good": "Contraseña segura."
+        "weak": "La contraseña es débil.",
+        "fair": "La contraseña es media.",
+        "good": "La contraseña es sólida."
       },
-      "importShortNote": "Si la clave ya tiene contraseña, se queda como está. Una clave sin contraseña necesita al menos {{count}} caracteres.",
       "importTitle": "Añadir tu propia clave",
       "importText": "Pega la clave privada (el texto que empieza por «-----BEGIN PGP PRIVATE KEY BLOCK-----»). Si no tiene contraseña, la bloqueamos con la que introduzcas abajo.",
       "privateKeyText": "Clave privada",
@@ -701,8 +700,7 @@
     "webhooks_disabled": "El aviso de mensajes nuevos a una dirección web está desactivado aquí.",
     "webhook_address_refused": "No se puede usar esta dirección web. Debe ser una dirección segura de un sitio público, no una dirección dentro de una red privada.",
     "calendar_not_organizer": "Solo el organizador de la reunión puede cambiar la lista de invitados.",
-    "second_factor_required": "Tu administrador exige un segundo paso al iniciar sesión, así que no se puede quitar el último. Añade otro primero.",
-    "second_factor_setup_required": "Para continuar, activa el segundo paso al iniciar sesión."
+    "second_factor_required": "Tu administrador exige un segundo paso al iniciar sesión, así que no se puede quitar el último. Añade otro primero."
   },
   "folders": {
     "inbox": "Recibidos",
@@ -1463,10 +1461,9 @@
   },
   "twoFactorGate": {
     "title": "Activa el segundo paso al iniciar sesión",
-    "intro": "Tu administrador exige proteger el buzón con un segundo paso: tras la contraseña hace falta un código de una aplicación o una clave de acceso. Mientras no esté activado, el buzón permanece cerrado.",
+    "intro": "Tu administrador exige un segundo paso al iniciar sesión. Conecta una aplicación o una clave de acceso y guarda los códigos de recuperación: hasta entonces el buzón permanece cerrado.",
     "steps": "Conecta una aplicación o una clave de acceso y guarda los códigos de recuperación. Después pulsa «Continuar».",
     "continue": "Continuar",
-    "waiting": "Conecta primero una forma de iniciar sesión.",
     "signOut": "Cerrar sesión"
   }
 }
