@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useContext, useEffect, useState } from 'react';
 import { SessionContext } from '@/features/auth/session-context';
+import { onSessionEnd } from '@/shared/lib/session-end';
 import {
   generateKeyPair,
   protectPrivate,
@@ -23,6 +24,9 @@ export function lockAll(): void {
   unlocked.clear();
   changed();
 }
+
+// Signing out (or losing the session) locks the keys again: nothing opened with a passphrase outlives the user in the page.
+onSessionEnd(lockAll);
 
 export function unlockedKeyOf(address: string): UnlockedKey | undefined {
   return unlocked.get(address);

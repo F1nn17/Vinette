@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useContext, useEffect, useState } from 'react';
 import { SessionContext } from '@/features/auth/session-context';
+import { onSessionEnd } from '@/shared/lib/session-end';
 import { SmimeError } from './errors';
 import type { Pkcs12Identity } from './pkcs12';
 import { smimeStore, type OwnIdentity } from './store';
@@ -17,6 +18,9 @@ export function lockSmime(): void {
   unlocked.clear();
   changed();
 }
+
+// Signing out (or losing the session) locks the certificate again.
+onSessionEnd(lockSmime);
 
 export function unlockedIdentityOf(address: string): Pkcs12Identity | undefined {
   return unlocked.get(address);
