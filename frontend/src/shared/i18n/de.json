@@ -407,6 +407,12 @@
         "saved": "Ich habe die Codes gespeichert",
         "done": "Fertig"
       },
+      "otherSessions": {
+        "title": "Auf anderen Geräten abmelden?",
+        "body": "Sie haben die Anmeldung geändert. Sie können die Sitzungen auf anderen Geräten beenden; dort ist eine neue Anmeldung nötig. Hier bleiben Sie angemeldet.",
+        "end": "Abmelden",
+        "keep": "Angemeldet lassen"
+      },
       "errors": {
         "wrong_password": "Das Passwort ist falsch.",
         "second_factor_invalid": "Das hat nicht funktioniert. Prüfen Sie den Code und versuchen Sie es erneut.",

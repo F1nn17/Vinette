@@ -434,6 +434,7 @@ internal static class TransferNames
         return MessageToolsEndpoints.Unique(number.ToString("D5", CultureInfo.InvariantCulture) + " " + (stem.Length == 0 ? "message" : stem) + ".eml", used);
     }
 
+    /// <summary>The <c>Content-Disposition</c> value of a download; the name is cleaned the way a name from a mail is (no line break, no control character, no path).</summary>
     public static string Attachment(string name) =>
-        new System.Net.Mime.ContentDisposition { DispositionType = "attachment", FileName = name }.ToString();
+        new System.Net.Mime.ContentDisposition { DispositionType = "attachment", FileName = AttachmentFileName.Sanitize(name, "download") }.ToString();
 }

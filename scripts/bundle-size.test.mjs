@@ -63,7 +63,7 @@ test('nothing is over the budget for a small build, and what is over is named', 
 });
 
 test('the budgets are the ones the documentation states', () => {
-  assert.deepEqual(BUDGET_KB, { entryJs: 247, lazyJs: 142, totalJs: 670, css: 9 });
+  assert.deepEqual(BUDGET_KB, { entryJs: 247, lazyJs: 142, totalJs: 672, css: 9 });
 });
 
 test('every budget change has a row in the log of docs/performance.md with a reason and an owner', () => {

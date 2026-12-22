@@ -410,6 +410,12 @@
         "saved": "He guardado los códigos",
         "done": "Listo"
       },
+      "otherSessions": {
+        "title": "¿Cerrar sesión en los otros dispositivos?",
+        "body": "Ha cambiado la forma de iniciar sesión. Puede cerrar la sesión en los otros dispositivos: tendrán que iniciarla de nuevo. Aquí sigue abierta.",
+        "end": "Cerrar sesión",
+        "keep": "Mantener"
+      },
       "errors": {
         "wrong_password": "La contraseña es incorrecta.",
         "second_factor_invalid": "No funcionó. Revisa el código e inténtalo de nuevo.",

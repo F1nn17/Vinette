@@ -4561,6 +4561,56 @@
         }
       }
     },
+    "/api/v1/auth/other-sessions": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "operationId": "OtherSessions",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OtherSessionsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OtherSessionsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/accounts": {
       "get": {
         "tags": [
@@ -9615,6 +9665,37 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "OtherSessionsRequest": {
+        "required": [
+          "end",
+          "after"
+        ],
+        "type": "object",
+        "properties": {
+          "end": {
+            "type": "boolean"
+          },
+          "after": {
+            "type": "string"
+          }
+        }
+      },
+      "OtherSessionsResponse": {
+        "required": [
+          "ended"
+        ],
+        "type": "object",
+        "properties": {
+          "ended": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       },

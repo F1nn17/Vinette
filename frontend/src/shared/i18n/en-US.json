@@ -407,6 +407,12 @@
         "saved": "I have saved the codes",
         "done": "Done"
       },
+      "otherSessions": {
+        "title": "Sign out on other devices?",
+        "body": "You changed how you sign in. You can end sessions on your other devices; they will have to sign in again. You stay signed in here.",
+        "end": "End sessions",
+        "keep": "Keep them"
+      },
       "errors": {
         "wrong_password": "The password is incorrect.",
         "second_factor_invalid": "That did not work. Check the code and try again.",

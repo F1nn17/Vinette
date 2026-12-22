@@ -22,6 +22,15 @@ public sealed record LoginRequestBody
 /// <param name="SecondFactorMethods">What can pass the second step: <c>authenticator</c> (the code of the app), <c>passkey</c>, <c>recovery</c> (a recovery code). Empty when no second step is asked.</param>
 public sealed record LoginResponse(string Address, bool SecondFactorRequired = false, IReadOnlyList<string>? SecondFactorMethods = null);
 
+/// <summary>The choice after a change of the second step of sign-in (<c>POST /api/v1/auth/other-sessions</c>, VIN-312): end the other sessions of the mailbox or keep them.</summary>
+/// <param name="End"><c>true</c>: every session of the mailbox except the current one ends; <c>false</c>: they stay (the choice is recorded all the same).</param>
+/// <param name="After">What was changed: <c>authenticatorOn</c>, <c>authenticatorOff</c>, <c>passkeyAdded</c>, <c>passkeyRemoved</c> or <c>recoveryCodes</c>.</param>
+public sealed record OtherSessionsRequest(bool End, string After);
+
+/// <summary>How many sessions the choice ended (<c>0</c> when they were kept).</summary>
+/// <param name="Ended">The number of other sessions that ended.</param>
+public sealed record OtherSessionsResponse(int Ended);
+
 /// <summary>How people sign in here (<c>GET /api/v1/auth/config</c>): the sign-in screen shows the password form or the button of the organization.</summary>
 /// <param name="Mode"><c>password</c> or <c>oidc</c>.</param>
 /// <param name="DisplayName">The name of the organization's sign-in (<c>oidc</c> only); null when none is set.</param>
