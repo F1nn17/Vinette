@@ -22,6 +22,22 @@ public static class OidcServices
     public static AuthOptions ReadOptions(IConfiguration configuration) =>
         configuration.GetSection(AuthOptions.SectionName).Get<AuthOptions>() ?? new AuthOptions();
 
+    /// <summary>With the Redis store, moves the binding files into Redis (or, with <c>ExportToFiles</c>, Redis back into files) before anything uses the store.</summary>
+    private static async Task MigrateBindingsAsync(IServiceProvider sp, CancellationToken cancellationToken)
+    {
+        var options = sp.GetRequiredService<IOptions<AuthOptions>>().Value.Oidc;
+        if (options.Store != DocumentStoreKind.Redis)
+        {
+            return;
+        }
+
+        var directory = Path.Combine(Settings.FileUserSettingsStore.ResolveDirectory(sp.GetRequiredService<IOptions<SettingsOptions>>().Value.Path), OidcSubjectDocument.Kind);
+        var migration = new SharedState.RedisDocumentMigration(OidcSubjectDocument.Kind, directory, OidcSubjectDocument.IsDocument, 64, sp.GetRequiredService<SharedState.RedisCasDocuments>(), sp.GetRequiredService<ILogger<SharedState.RedisDocumentMigration>>());
+        _ = options.ExportToFiles
+            ? await migration.ExportAsync(cancellationToken).ConfigureAwait(false)
+            : options.ImportFromFiles ? await migration.ImportAsync(cancellationToken).ConfigureAwait(false) : 0;
+    }
+
     public static AuthenticationBuilder AddVinetteOidc(this AuthenticationBuilder builder, AuthOptions auth)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -32,6 +48,11 @@ public static class OidcServices
             ? ActivatorUtilities.CreateInstance<RedisRefreshChains>(sp)
             : ActivatorUtilities.CreateInstance<FileRefreshChains>(sp));
         _ = builder.Services.AddSingleton<RefreshTurns>();
+        builder.Services.AddSingleton<IValidateOptions<AuthOptions>, OidcStoreValidator>();
+        _ = builder.Services.AddSingleton<IOidcSubjectBindings>(sp => sp.GetRequiredService<IOptions<AuthOptions>>().Value.Oidc.Store == DocumentStoreKind.Redis
+            ? ActivatorUtilities.CreateInstance<RedisOidcSubjectBindings>(sp)
+            : ActivatorUtilities.CreateInstance<FileOidcSubjectBindings>(sp));
+        _ = SharedState.DocumentMigrationRegistrations.AddDocumentMigration(builder.Services, OidcSubjectDocument.Kind, MigrateBindingsAsync);
         _ = builder.Services.AddHostedService<RefreshChainSweeper>();
         _ = builder.Services.AddSingleton<OidcSessionRefresher>();
         _ = builder.Services.AddHostedService<OidcStartupNotes>();

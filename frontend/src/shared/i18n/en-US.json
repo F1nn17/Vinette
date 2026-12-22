@@ -22,7 +22,9 @@
       "failed": "Could not sign in. Try again.",
       "denied": "Your account was accepted, but the mailbox did not open. Contact your administrator.",
       "unavailable": "Mail is temporarily unavailable. Try again in a few minutes.",
-      "unverified": "Your organization has not confirmed your email address. Contact your administrator."
+      "unverified": "Your organization has not confirmed your email address. Contact your administrator.",
+      "subjectMismatch": "This sign-in does not match the person this mailbox is tied to in your organization. Contact your administrator.",
+      "assurance": "Your organization did not confirm a strong enough way of signing in. Sign in with the extra verification step or contact your administrator."
     },
     "errors": {
       "addressRequired": "Enter your email address.",

@@ -177,6 +177,29 @@ public sealed class AuthTests : IDisposable
         Assert.Empty(authenticator.Calls);
     }
 
+    [Theory]
+    [InlineData(64)]
+    [InlineData(128)]
+    [InlineData(1024)]
+    public async Task A_Long_Password_Reaches_The_Mail_Server_Unchanged(int length)
+    {
+        var password = new string('p', length - 1) + "é"; // ASVS 6.2.9: 64 characters and more, any character
+
+        var response = await LoginAsync(CreateClient(), Address, password);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode); // the scripted server only knows one password; the point is that the request got that far
+        Assert.Equal(password, Assert.Single(authenticator.Calls).Request.Password);
+    }
+
+    [Fact]
+    public async Task A_Password_Over_The_Limit_Is_Refused_Before_The_Mail_Server()
+    {
+        var response = await LoginAsync(CreateClient(), Address, new string('p', 1025));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Empty(authenticator.Calls);
+    }
+
     [Fact]
     public async Task Logging_In_Again_Replaces_The_Previous_Session()
     {

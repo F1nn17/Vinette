@@ -39,6 +39,43 @@ public sealed class OidcStartupNotesTests
         Assert.Empty(await StartAsync(AuthMode.Oidc, "upn", verify: false)); // the admin turned it off knowing it does not apply
     }
 
+    [Theory]
+    [InlineData(true, null, null, true)]
+    [InlineData(true, "high", null, false)]
+    [InlineData(true, null, "mfa", false)]
+    [InlineData(false, null, null, false)]
+    public async Task The_Hardened_Profile_Without_A_Required_Level_Gets_The_Recommendation(bool hardened, string? acr, string? amr, bool warned)
+    {
+        var lines = new List<string>();
+        var options = Options.Create(new AuthOptions { Mode = AuthMode.Oidc, Oidc = new OidcOptions { RequiredAcr = acr, RequiredAmr = amr } });
+        await new OidcStartupNotes(options, new Logger(lines), Options.Create(new HardeningOptions { Enabled = hardened })).StartAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(warned, lines.Any(l => l.Contains("RequiredAcr", StringComparison.Ordinal)));
+    }
+
+    [Theory]
+    [InlineData("high", null, true)]
+    [InlineData("a, b;c", "mfa hwk", true)]
+    [InlineData(null, null, true)]
+    [InlineData("bad\u0007value", null, false)]
+    public void The_Required_Levels_Are_Validated(string? acr, string? amr, bool valid)
+    {
+        var oidc = new OidcOptions { Authority = "https://sso.example.org", ClientId = "c", ClientSecret = "s", RequiredAcr = acr, RequiredAmr = amr };
+
+        var result = new AuthOptionsValidator().Validate(null, new AuthOptions { Mode = AuthMode.Oidc, Oidc = oidc });
+
+        Assert.Equal(valid, result.Succeeded);
+    }
+
+    [Fact]
+    public void The_Redis_Store_Of_The_Bindings_Needs_The_Redis_Connection()
+    {
+        var auth = new AuthOptions { Mode = AuthMode.Oidc, Oidc = new OidcOptions { Store = DocumentStoreKind.Redis } };
+
+        Assert.False(new OidcStoreValidator(Options.Create(new RedisOptions())).Validate(null, auth).Succeeded);
+        Assert.True(new OidcStoreValidator(Options.Create(new RedisOptions { ConnectionString = "localhost:6379" })).Validate(null, auth).Succeeded);
+    }
+
     private sealed class Logger(List<string> lines) : ILogger<OidcStartupNotes>
     {
         public IDisposable? BeginScope<TState>(TState state)

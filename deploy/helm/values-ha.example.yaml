@@ -83,5 +83,6 @@ config:
   TwoFactor__Store: Redis
   Scheduling__Store: Redis
   # With the keys for scripts (Webhooks and AppTokens), also: AppTokens__Enabled: "true" and AppTokens__Store: Redis (Shared__Store is already Redis).
+  # With sign-in through the organization (Auth__Mode: Oidc), also: Auth__Oidc__Store: Redis (the record of which person each mailbox belongs to, ADR-0036).
   Imap__CaseSensitiveLogins: "false"
   Imap__MaxConnections: "200"          # CHANGE: the sum over all the pods that the mail server may accept (Shared__Store=Redis counts it for all pods together)

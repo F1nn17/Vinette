@@ -10,8 +10,8 @@ namespace Vinette.Core.TwoFactor;
 public sealed record StoredPasskey(string Id, string Name, string PublicKey, uint SignCount, DateTimeOffset CreatedAt, DateTimeOffset? LastUsedAt);
 
 /// <summary>
-/// What a mailbox has for the second step of signing in (VIN-213, ADR-0025): one document per mailbox. The authenticator secret and the recovery codes
-/// are kept encrypted (Data Protection), so the file alone opens nothing.
+/// What a mailbox has for the second step of signing in (VIN-213, ADR-0025): one document per mailbox. The authenticator secret
+/// is kept encrypted (Data Protection) and the recovery codes only as salted slow hashes (VIN-309), so the file alone opens nothing.
 /// </summary>
 public sealed record TwoFactorRecord
 {
@@ -28,7 +28,10 @@ public sealed record TwoFactorRecord
 
     public DateTimeOffset? TotpEnabledAt { get; init; }
 
-    /// <summary>The recovery codes that have not been used, each encrypted (Base64).</summary>
+    /// <summary>The recovery codes that have not been used, each as a salted slow hash (<see cref="RecoveryCodeHasher"/>); nothing here can be turned back into a code (VIN-309).</summary>
+    public IReadOnlyList<string> RecoveryCodeHashes { get; init; } = [];
+
+    /// <summary>Recovery codes of the earlier format, each encrypted (Base64). They are read so that an old document keeps working; the first code used, or a new set, replaces them with hashes and leaves this empty.</summary>
     public IReadOnlyList<string> ProtectedRecoveryCodes { get; init; } = [];
 
     /// <summary>The id the passkeys of this mailbox share (Base64Url, random; it says nothing about who the user is).</summary>

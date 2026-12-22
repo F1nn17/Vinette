@@ -1,12 +1,14 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Vinette.Api.Auth;
+using Vinette.Api.TwoFactor;
 using Vinette.Core.Authentication;
 using Vinette.Core.Mail;
 using Vinette.Core.TwoFactor;
@@ -54,6 +56,7 @@ public sealed class TwoFactorApiTests : IDisposable
                 services.AddSingleton<IAuthenticator>(new PasswordAuthenticator());
                 services.RemoveAll<IMailGateway>();
                 services.AddSingleton<IMailGateway>(new FakeGateway());
+                services.AddSingleton(new RecoveryCodeHasher(1_000)); // the hash is made slow on purpose; a test does not need the real cost
             });
         });
 
@@ -341,6 +344,78 @@ public sealed class TwoFactorApiTests : IDisposable
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, login.StatusCode);
         Assert.Equal("two_factor_unavailable", Code(body));
+    }
+
+    [Fact]
+    public async Task The_Document_Keeps_The_Recovery_Codes_Only_As_Hashes()
+    {
+        var user = await SignInAsync(factory);
+        _ = await EnableAuthenticatorAsync(user);
+
+        var record = await factory.Services.GetRequiredService<ITwoFactorStore>().GetAsync(Address, Token);
+        var text = string.Concat(Directory.EnumerateFiles(Path.Combine(directory, "settings", "two-factor"), "*.json").Select(File.ReadAllText));
+
+        Assert.Equal(RecoveryCodes.Count, record.RecoveryCodeHashes.Count);
+        Assert.All(record.RecoveryCodeHashes, hash => Assert.StartsWith("pbkdf2-sha512$", hash, StringComparison.Ordinal));
+        Assert.Empty(record.ProtectedRecoveryCodes); // nothing that a key could open
+        Assert.Contains("\"schemaVersion\": 2", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_Old_Document_With_Encrypted_Codes_Still_Takes_A_Code_And_Is_Rewritten_With_Hashes()
+    {
+        var user = await SignInAsync(factory);
+        var (_, recovery) = await EnableAuthenticatorAsync(user);
+        var store = factory.Services.GetRequiredService<ITwoFactorStore>();
+        var protector = factory.Services.GetRequiredService<IDataProtectionProvider>().CreateProtector("Vinette.TwoFactor.Secrets.v1");
+        _ = await store.UpdateAsync(Address, r => r with
+        {
+            RecoveryCodeHashes = [],
+            ProtectedRecoveryCodes = [.. recovery.Select(c => Convert.ToBase64String(protector.Protect(System.Text.Encoding.UTF8.GetBytes(RecoveryCodes.Normalize(c)!))))],
+        }, Token);
+
+        var (http, login, _) = await LoginAsync(factory);
+        var done = await CsrfClient.SendAsync(http, HttpMethod.Post, "/api/v1/auth/2fa/verify", Token, JsonContent.Create(new { code = recovery[3] }), SessionOf(login));
+        Assert.Equal(HttpStatusCode.OK, done.StatusCode);
+
+        var record = await store.GetAsync(Address, Token);
+        Assert.Empty(record.ProtectedRecoveryCodes); // what was left of the set is hashes now
+        Assert.Equal(RecoveryCodes.Count - 1, record.RecoveryCodeHashes.Count);
+        var text = string.Concat(Directory.EnumerateFiles(Path.Combine(directory, "settings", "two-factor"), "*.json").Select(File.ReadAllText));
+        Assert.DoesNotContain(recovery[5].Replace("-", string.Empty, StringComparison.Ordinal), text, StringComparison.Ordinal);
+
+        // The used code is used; another of the old set still opens the mailbox (now through its hash).
+        var service = factory.Services.GetRequiredService<TwoFactorService>();
+        Assert.Equal(SecondFactorKind.None, await service.VerifyCodeAsync(Address, recovery[3], Token));
+        Assert.Equal(SecondFactorKind.RecoveryCode, await service.VerifyCodeAsync(Address, recovery[5], Token));
+        Assert.Equal(RecoveryCodes.Count - 2, TwoFactorService.RecoveryCodesLeft(await store.GetAsync(Address, Token)));
+    }
+
+    [Fact]
+    public async Task Sixteen_Tries_Of_One_Recovery_Code_At_Once_Let_Exactly_One_Through()
+    {
+        var user = await SignInAsync(factory);
+        var (_, recovery) = await EnableAuthenticatorAsync(user);
+        var service = factory.Services.GetRequiredService<TwoFactorService>();
+
+        var kinds = await Task.WhenAll(Enumerable.Range(0, 16).Select(_ => Task.Run(() => service.VerifyCodeAsync(Address, recovery[0], Token), Token)));
+
+        Assert.Equal(1, kinds.Count(k => k == SecondFactorKind.RecoveryCode));
+        Assert.Equal(15, kinds.Count(k => k == SecondFactorKind.None));
+        Assert.Equal(RecoveryCodes.Count - 1, TwoFactorService.RecoveryCodesLeft(await service.GetAsync(Address, Token)));
+    }
+
+    [Fact]
+    public async Task A_Damaged_Hash_In_The_Document_Matches_Nothing_And_Does_Not_Break_The_Other_Codes()
+    {
+        var user = await SignInAsync(factory);
+        var (_, recovery) = await EnableAuthenticatorAsync(user);
+        var store = factory.Services.GetRequiredService<ITwoFactorStore>();
+        _ = await store.UpdateAsync(Address, r => r with { RecoveryCodeHashes = ["not-a-hash", .. r.RecoveryCodeHashes.Skip(1)] }, Token);
+        var service = factory.Services.GetRequiredService<TwoFactorService>();
+
+        Assert.Equal(SecondFactorKind.None, await service.VerifyCodeAsync(Address, "AAAAA-AAAAA", Token));
+        Assert.Equal(SecondFactorKind.RecoveryCode, await service.VerifyCodeAsync(Address, recovery[1], Token));
     }
 
     [Fact]

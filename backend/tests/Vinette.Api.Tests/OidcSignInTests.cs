@@ -35,6 +35,19 @@ public sealed class OidcSignInTests : IDisposable
         }
     }
 
+    private sealed class Recorder : Vinette.Api.Audit.IAuditLog
+    {
+        public List<Vinette.Api.Audit.AuditEvent> Events { get; } = [];
+
+        public void Record(Vinette.Api.Audit.AuditEvent audit)
+        {
+            lock (Events)
+            {
+                Events.Add(audit);
+            }
+        }
+    }
+
     private sealed class ManualTime : TimeProvider
     {
         private DateTimeOffset now = new(2026, 12, 12, 9, 0, 0, TimeSpan.Zero);
@@ -44,8 +57,10 @@ public sealed class OidcSignInTests : IDisposable
         public void Advance(TimeSpan by) => now += by;
     }
 
+    private readonly string directory = Path.Combine(Path.GetTempPath(), "vinette-oidc-" + Guid.NewGuid().ToString("N"));
     private readonly FakeIdentityProvider provider = new();
     private readonly ScriptedAuthenticator authenticator = new();
+    private readonly Recorder audit = new();
     private readonly ManualTime time = new();
     private WebApplicationFactory<Program> factory;
 
@@ -62,6 +77,7 @@ public sealed class OidcSignInTests : IDisposable
             b.UseSetting("Auth:Oidc:ClientId", FakeIdentityProvider.ClientId);
             b.UseSetting("Auth:Oidc:ClientSecret", FakeIdentityProvider.ClientSecret);
             b.UseSetting("Auth:Oidc:DisplayName", "Example Org");
+            b.UseSetting("Settings:Path", Path.Combine(directory, "settings"));
             foreach (var (key, value) in more)
             {
                 b.UseSetting(key, value);
@@ -71,6 +87,8 @@ public sealed class OidcSignInTests : IDisposable
             {
                 services.RemoveAll<IAuthenticator>();
                 services.AddSingleton<IAuthenticator>(authenticator);
+                services.RemoveAll<Vinette.Api.Audit.IAuditLog>();
+                services.AddSingleton<Vinette.Api.Audit.IAuditLog>(audit);
                 services.RemoveAll<TimeProvider>();
                 services.AddSingleton<TimeProvider>(time);
                 if (sharedLock is not null)
@@ -95,6 +113,14 @@ public sealed class OidcSignInTests : IDisposable
     {
         factory.Dispose();
         provider.Dispose();
+        try
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+        catch (IOException)
+        {
+            // a file still held by the test host: the temporary directory is left for the system to clear
+        }
     }
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -353,6 +379,196 @@ public sealed class OidcSignInTests : IDisposable
 
         Assert.NotEqual(old, SessionIdOf(response));
         Assert.Null(await Sessions.PeekAsync(old, Token));
+    }
+
+    // ---- which person owns the mailbox (VIN-308, ADR-0036): iss + sub are remembered at the first sign-in ----
+
+    private string BindingFile =>
+        Directory.EnumerateFiles(Path.Combine(directory, "settings", "oidc-subjects"), "*.json").Single();
+
+    [Fact]
+    public async Task The_First_Sign_In_Ties_The_Mailbox_To_The_Person_And_The_Same_Person_Signs_In_Again()
+    {
+        var first = await SignInAsync(CreateClient());
+        var again = await SignInAsync(CreateClient());
+
+        Assert.NotNull(SessionIdOf(first));
+        Assert.NotNull(SessionIdOf(again));
+        var text = await File.ReadAllTextAsync(BindingFile, Token);
+        Assert.Contains("user-1", text, StringComparison.Ordinal);
+        Assert.Contains(FakeIdentityProvider.Authority, text, StringComparison.Ordinal);
+        Assert.DoesNotContain(Address, text, StringComparison.Ordinal); // the address is not in the record, only its hash in the name
+    }
+
+    [Fact]
+    public async Task Another_Person_With_The_Address_Of_A_Tied_Mailbox_Is_Refused_Without_A_Session()
+    {
+        _ = await SignInAsync(CreateClient());
+        provider.Subject = "user-2"; // the provider gave the address to somebody else (or let it be changed)
+
+        var callback = await SignInAsync(CreateClient());
+
+        Assert.Equal("/login?sso=subjectMismatch", callback.Headers.Location?.OriginalString);
+        Assert.Null(SessionIdOf(callback));
+    }
+
+    [Fact]
+    public async Task A_Refused_Sign_In_Is_Recorded_With_The_Reason_And_Not_With_The_Tied_Subject()
+    {
+        _ = await SignInAsync(CreateClient());
+        provider.Subject = "user-2";
+
+        _ = await SignInAsync(CreateClient());
+
+        var refused = Assert.Single(audit.Events, e => e.Type == "auth.sso" && e.Outcome == "refused");
+        Assert.Equal("oidc_subject_mismatch", refused.Details!["reason"]);
+        Assert.Equal("user-2", refused.Details["subject"]);
+        Assert.DoesNotContain("user-1", refused.Details.Values); // what the mailbox is tied to is not written down
+    }
+
+    [Fact]
+    public async Task A_Token_Below_The_Required_Level_Is_Recorded_With_Its_Own_Reason()
+    {
+        Rebuild(("Auth:Oidc:RequiredAcr", "high"));
+
+        _ = await SignInAsync(CreateClient());
+
+        var refused = Assert.Single(audit.Events, e => e.Outcome == "refused");
+        Assert.Equal("oidc_assurance_insufficient", refused.Details!["reason"]);
+    }
+
+    [Fact]
+    public async Task The_Same_Subject_At_Another_Issuer_Is_Not_The_Same_Person()
+    {
+        _ = await SignInAsync(CreateClient());
+        var path = BindingFile;
+        File.WriteAllText(path, File.ReadAllText(path).Replace(FakeIdentityProvider.Authority, "https://other.example.org", StringComparison.Ordinal)); // the mailbox was tied at another provider
+
+        var callback = await SignInAsync(CreateClient());
+
+        Assert.Equal("/login?sso=subjectMismatch", callback.Headers.Location?.OriginalString);
+        Assert.Null(SessionIdOf(callback));
+    }
+
+    [Fact]
+    public async Task Deleting_The_Record_Lets_The_Next_Sign_In_Tie_The_Mailbox_Again()
+    {
+        _ = await SignInAsync(CreateClient());
+        provider.Subject = "user-2";
+        Assert.Null(SessionIdOf(await SignInAsync(CreateClient())));
+
+        File.Delete(BindingFile); // what the administrator does (docs/admin-guide.md)
+        var callback = await SignInAsync(CreateClient());
+
+        Assert.NotNull(SessionIdOf(callback));
+        Assert.Contains("user-2", await File.ReadAllTextAsync(BindingFile, Token), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_Person_The_Mail_Server_Refuses_Ties_Nothing()
+    {
+        authenticator.Result = AuthenticationResult.InvalidCredentials;
+        _ = await SignInAsync(CreateClient());
+
+        Assert.False(Directory.Exists(Path.Combine(directory, "settings", "oidc-subjects")) && Directory.EnumerateFiles(Path.Combine(directory, "settings", "oidc-subjects")).Any());
+    }
+
+    [Fact]
+    public async Task A_Damaged_Record_Refuses_The_Sign_In_Instead_Of_Skipping_The_Check()
+    {
+        _ = await SignInAsync(CreateClient());
+        File.WriteAllText(BindingFile, "{ not json");
+
+        var callback = await SignInAsync(CreateClient());
+
+        Assert.Equal("/login?sso=unavailable", callback.Headers.Location?.OriginalString);
+        Assert.Null(SessionIdOf(callback));
+    }
+
+    [Fact]
+    public async Task Sixteen_First_Sign_Ins_Of_Two_People_At_Once_Tie_The_Mailbox_To_Exactly_One()
+    {
+        var store = factory.Services.GetRequiredService<IOidcSubjectBindings>();
+        var now = DateTimeOffset.UtcNow;
+
+        var checks = await Task.WhenAll(Enumerable.Range(0, 16).Select(i => Task.Run(
+            () => store.CheckOrBindAsync(Address, FakeIdentityProvider.Authority, i % 2 == 0 ? "user-a" : "user-b", now, Token), Token)));
+
+        Assert.Equal(1, checks.Count(c => c == SubjectCheck.Bound));
+        Assert.Equal(8 - 1 + 8, checks.Count(c => c != SubjectCheck.Bound));
+        Assert.Equal(7, checks.Count(c => c == SubjectCheck.Matches));
+        Assert.Equal(8, checks.Count(c => c == SubjectCheck.Mismatch));
+    }
+
+    // ---- how the person proved who they are (VIN-308): acr and amr, when the administrator asks ----
+
+    [Fact]
+    public async Task Without_The_Settings_Acr_And_Amr_Are_Not_Looked_At()
+    {
+        var callback = await SignInAsync(CreateClient());
+
+        Assert.NotNull(SessionIdOf(callback));
+    }
+
+    [Fact]
+    public async Task A_Token_Without_The_Required_Acr_Is_Refused_Before_The_Mail_Server_Is_Asked()
+    {
+        Rebuild(("Auth:Oidc:RequiredAcr", "urn:example:mfa"));
+        provider.Acr = "urn:example:password";
+
+        var callback = await SignInAsync(CreateClient());
+
+        Assert.Equal("/login?sso=assurance", callback.Headers.Location?.OriginalString);
+        Assert.Null(SessionIdOf(callback));
+        Assert.Empty(authenticator.Calls);
+    }
+
+    [Fact]
+    public async Task A_Token_With_One_Of_The_Required_Acr_Values_Signs_In()
+    {
+        Rebuild(("Auth:Oidc:RequiredAcr", "urn:example:mfa urn:example:hardware"));
+        provider.Acr = "urn:example:hardware";
+
+        Assert.NotNull(SessionIdOf(await SignInAsync(CreateClient())));
+    }
+
+    [Fact]
+    public async Task A_Token_Without_The_Acr_Claim_Is_Refused_When_It_Is_Required()
+    {
+        Rebuild(("Auth:Oidc:RequiredAcr", "urn:example:mfa"));
+
+        var callback = await SignInAsync(CreateClient());
+
+        Assert.Equal("/login?sso=assurance", callback.Headers.Location?.OriginalString);
+    }
+
+    [Theory]
+    [InlineData("mfa", "pwd,mfa", true)]
+    [InlineData("mfa", "pwd", false)]
+    [InlineData("hwk otp", "otp", true)]
+    [InlineData("mfa", "", false)]
+    public async Task The_Required_Amr_Must_Be_Among_The_Methods_Of_The_Token(string required, string given, bool signsIn)
+    {
+        Rebuild(("Auth:Oidc:RequiredAmr", required));
+        provider.Amr = given.Length == 0 ? null : given.Split(',');
+
+        var callback = await SignInAsync(CreateClient());
+
+        Assert.Equal(signsIn, SessionIdOf(callback) is not null);
+        if (!signsIn)
+        {
+            Assert.Equal("/login?sso=assurance", callback.Headers.Location?.OriginalString);
+        }
+    }
+
+    [Fact]
+    public async Task Acr_And_Amr_Together_Both_Have_To_Hold()
+    {
+        Rebuild(("Auth:Oidc:RequiredAcr", "high"), ("Auth:Oidc:RequiredAmr", "mfa"));
+        provider.Acr = "high";
+        provider.Amr = ["pwd"];
+
+        Assert.Null(SessionIdOf(await SignInAsync(CreateClient())));
     }
 
     // ---- whose mailbox it is (VIN-178): the address must be one the person cannot have written themselves ----

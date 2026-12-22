@@ -23,6 +23,12 @@ internal static partial class OidcSignIn
     internal const string DeniedLocation = "/login?sso=denied";
     internal const string UnavailableLocation = "/login?sso=unavailable";
     internal const string UnverifiedLocation = "/login?sso=unverified";
+    internal const string SubjectMismatchLocation = "/login?sso=subjectMismatch";
+    internal const string AssuranceLocation = "/login?sso=assurance";
+
+    /// <summary>The reasons written to the audit log (VIN-308).</summary>
+    internal const string SubjectMismatchReason = "oidc_subject_mismatch";
+    internal const string AssuranceReason = "oidc_assurance_insufficient";
 
     internal const string RefreshExpiresInKey = "vinette.refresh_expires_in";
 
@@ -66,6 +72,25 @@ internal static partial class OidcSignIn
             return;
         }
 
+        // How the person proved who they are (VIN-308): when the administrator names the levels or methods that count, a token without one of them does not sign in.
+        var idToken = ReadIdToken(properties.GetTokenValue("id_token"));
+        if (!AssuranceMet(idToken?.Claims, options))
+        {
+            AssuranceInsufficient(logger, subject);
+            audit.Record(new Vinette.Api.Audit.AuditEvent("auth.sso", "refused", address, ip, new Dictionary<string, string> { ["reason"] = AssuranceReason, ["subject"] = subject }));
+            http.Response.Redirect(AssuranceLocation);
+            return;
+        }
+
+        var issuer = idToken?.Issuer;
+        if (string.IsNullOrEmpty(issuer) || subject == "unknown" || issuer.Length > 512 || subject.Length > 512)
+        {
+            NoSubject(logger);
+            audit.Record(new Vinette.Api.Audit.AuditEvent("auth.sso", "failed", address, ip, new Dictionary<string, string> { ["reason"] = "no_subject" }));
+            http.Response.Redirect(FailedLocation);
+            return;
+        }
+
         var now = time.GetUtcNow();
         var expiresAt = DateTimeOffset.TryParse(properties.GetTokenValue("expires_at"), CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed)
             ? parsed
@@ -94,6 +119,28 @@ internal static partial class OidcSignIn
                 audit.Record(new Vinette.Api.Audit.AuditEvent("auth.sso", "unavailable", address, clientIp));
                 http.Response.Redirect(UnavailableLocation);
                 return;
+        }
+
+        // The mailbox is tied to the person at the first sign-in; later the same person (issuer and sub) must come (VIN-308). After the mail server has taken the token, so that a person it refuses ties nothing.
+        SubjectCheck check;
+        try
+        {
+            check = await services.GetRequiredService<IOidcSubjectBindings>().CheckOrBindAsync(address, issuer, subject, now, http.RequestAborted);
+        }
+        catch (OidcBindingUnavailableException exception)
+        {
+            BindingUnavailable(logger, exception.Message);
+            audit.Record(new Vinette.Api.Audit.AuditEvent("auth.sso", "unavailable", address, clientIp, new Dictionary<string, string> { ["reason"] = "binding_store" }));
+            http.Response.Redirect(UnavailableLocation);
+            return;
+        }
+
+        if (check == SubjectCheck.Mismatch)
+        {
+            SubjectMismatch(logger, subject);
+            audit.Record(new Vinette.Api.Audit.AuditEvent("auth.sso", "refused", address, clientIp, new Dictionary<string, string> { ["reason"] = SubjectMismatchReason, ["subject"] = subject }));
+            http.Response.Redirect(SubjectMismatchLocation);
+            return;
         }
 
         var sessions = services.GetRequiredService<SessionService>();
@@ -173,6 +220,69 @@ internal static partial class OidcSignIn
     internal static bool VerifiedEmailRequired(OidcOptions options) =>
         options.RequireVerifiedEmail && string.Equals(options.MailboxClaim, "email", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// The <c>acr</c> (one of <c>RequiredAcr</c>) and the <c>amr</c> (at least one of <c>RequiredAmr</c>) of the identity token, as far as the administrator asked for them; nothing asked, nothing checked.
+    /// <c>amr</c> is an array: it arrives as one claim per value or as one claim that holds the array.
+    /// </summary>
+    internal static bool AssuranceMet(IEnumerable<System.Security.Claims.Claim>? claims, OidcOptions options)
+    {
+        var acr = options.RequiredAcrList();
+        if (acr.Length > 0 && !(claims?.Where(c => c.Type == "acr").Any(c => acr.Contains(c.Value, StringComparer.Ordinal)) ?? false))
+        {
+            return false;
+        }
+
+        var amr = options.RequiredAmrList();
+        if (amr.Length == 0)
+        {
+            return true;
+        }
+
+        foreach (var claim in claims?.Where(c => c.Type == "amr") ?? [])
+        {
+            var values = new List<string> { claim.Value };
+            if (claim.Value.StartsWith('[') && TryReadArray(claim.Value) is { } array)
+            {
+                values = array;
+            }
+
+            if (values.Any(value => amr.Contains(value, StringComparer.Ordinal)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// The identity token as the provider wrote it (its signature was checked in <see cref="RequireSignatureAsync"/>). The handler removes <c>iss</c> and <c>acr</c> from the claims of the principal, so they
+    /// are read from the token itself.
+    /// </summary>
+    internal static Microsoft.IdentityModel.JsonWebTokens.JsonWebToken? ReadIdToken(string? idToken)
+    {
+        try
+        {
+            return string.IsNullOrEmpty(idToken) ? null : new Microsoft.IdentityModel.JsonWebTokens.JsonWebToken(idToken);
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    private static List<string>? TryReadArray(string json)
+    {
+        try
+        {
+            return System.Text.Json.JsonSerializer.Deserialize<List<string>>(json);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>A provider writes the claim as a JSON boolean or as the text "true"; anything else, and no claim, is not verified.</summary>
     internal static bool IsTrue(string? value) => string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
 
@@ -202,6 +312,18 @@ internal static partial class OidcSignIn
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Sign-in refused: the domain of the address is not in Auth:Oidc:AllowedDomains, subject {Subject}")]
     private static partial void DomainNotAllowed(ILogger logger, string subject);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Sign-in refused: the mailbox is tied to another person at the identity provider (oidc_subject_mismatch), subject {Subject}")]
+    private static partial void SubjectMismatch(ILogger logger, string subject);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Sign-in refused: the identity token does not show the level or method of authentication that Auth:Oidc:RequiredAcr/RequiredAmr ask for (oidc_assurance_insufficient), subject {Subject}")]
+    private static partial void AssuranceInsufficient(ILogger logger, string subject);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Sign-in refused: the identity token has no issuer or no subject")]
+    private static partial void NoSubject(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "The store of the sign-in bindings is not usable: {Reason}")]
+    private static partial void BindingUnavailable(ILogger logger, string reason);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Sign-in through the identity provider has no mailbox address (claim {Claim}) or no access token")]
     private static partial void NoMailbox(ILogger logger, string claim);

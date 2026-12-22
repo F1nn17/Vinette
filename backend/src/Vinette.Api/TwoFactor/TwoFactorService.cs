@@ -17,11 +17,14 @@ public enum SecondFactorKind
 }
 
 /// <summary>What the authenticator app and the recovery codes of a mailbox do (VIN-213, ADR-0025). The passkeys are in <see cref="PasskeyService"/>.</summary>
-public sealed class TwoFactorService(ITwoFactorStore store, IDataProtectionProvider provider, TwoFactorTickets tickets, IOptions<TwoFactorOptions> options, IOptions<BrandingOptions> branding, TimeProvider time)
+public sealed class TwoFactorService(ITwoFactorStore store, IDataProtectionProvider provider, TwoFactorTickets tickets, IOptions<TwoFactorOptions> options, IOptions<BrandingOptions> branding, TimeProvider time, RecoveryCodeHasher? recoveryHasher = null)
 {
     private const string SetupPurpose = "totp-setup";
 
     private readonly IDataProtector protector = provider.CreateProtector("Vinette.TwoFactor.Secrets.v1");
+
+    /// <summary>Makes the hashes the recovery codes are kept as (VIN-309); the cost is the OWASP figure unless a test asks for less.</summary>
+    private readonly RecoveryCodeHasher hasher = recoveryHasher ?? new RecoveryCodeHasher();
 
     public bool Enabled => options.Value.Enabled;
 
@@ -75,18 +78,16 @@ public sealed class TwoFactorService(ITwoFactorStore store, IDataProtectionProvi
     /// <summary>Makes a new set of recovery codes (the old ones stop working); null when there is no second factor to recover.</summary>
     public async Task<IReadOnlyList<string>?> RegenerateRecoveryCodesAsync(string mailbox, CancellationToken cancellationToken)
     {
-        IReadOnlyList<string>? issued = null;
+        // The hashes are slow to make: they are made before the store is touched, not while it is held.
+        var fresh = RecoveryCodes.Generate();
+        var hashes = HashAll(fresh);
+        var replaced = false;
         _ = await store.UpdateAsync(mailbox, current =>
         {
-            if (!current.HasSecondFactor)
-            {
-                return current;
-            }
-
-            issued = RecoveryCodes.Generate();
-            return current with { ProtectedRecoveryCodes = [.. issued.Select(c => Protect(RecoveryCodes.Normalize(c)!))] };
+            replaced = current.HasSecondFactor;
+            return replaced ? current with { RecoveryCodeHashes = hashes, ProtectedRecoveryCodes = [] } : current;
         }, cancellationToken).ConfigureAwait(false);
-        return issued;
+        return replaced ? fresh : null;
     }
 
     /// <summary>
@@ -95,6 +96,12 @@ public sealed class TwoFactorService(ITwoFactorStore store, IDataProtectionProvi
     /// </summary>
     public async Task<SecondFactorKind> VerifyCodeAsync(string mailbox, string? typed, CancellationToken cancellationToken)
     {
+        if (RecoveryCodes.Normalize(typed) is { } code)
+        {
+            // A recovery code has ten letters or digits, an authenticator code six digits: the two cannot be taken for each other.
+            return await VerifyRecoveryCodeAsync(mailbox, code, cancellationToken).ConfigureAwait(false) ? SecondFactorKind.RecoveryCode : SecondFactorKind.None;
+        }
+
         var kind = SecondFactorKind.None;
         _ = await store.UpdateAsync(mailbox, current =>
         {
@@ -107,27 +114,6 @@ public sealed class TwoFactorService(ITwoFactorStore store, IDataProtectionProvi
                     kind = SecondFactorKind.Authenticator;
                     return current with { TotpLastStep = step };
                 }
-
-                return current;
-            }
-
-            if (RecoveryCodes.Normalize(typed) is { } code)
-            {
-                // Every code is compared, so the time taken does not tell which one matched.
-                string? used = null;
-                foreach (var candidate in current.ProtectedRecoveryCodes)
-                {
-                    if (RecoveryCodes.Same(code, Unprotect(candidate)) && used is null)
-                    {
-                        used = candidate;
-                    }
-                }
-
-                if (used is not null)
-                {
-                    kind = SecondFactorKind.RecoveryCode;
-                    return current with { ProtectedRecoveryCodes = [.. current.ProtectedRecoveryCodes.Where(c => !ReferenceEquals(c, used))] };
-                }
             }
 
             return current;
@@ -135,24 +121,100 @@ public sealed class TwoFactorService(ITwoFactorStore store, IDataProtectionProvi
         return kind;
     }
 
+    /// <summary>
+    /// Whether <paramref name="code"/> (normalised) is one of the recovery codes still unused; if it is, it is used up. The comparison is slow by design (a hash per code), so it is done on the
+    /// document as it was read, outside the store; only the removal of the code that matched is a step of the store, and it takes effect only if that very value is still there. Two requests with the same
+    /// code, on one instance or on two, therefore cannot both pass.
+    /// </summary>
+    private async Task<bool> VerifyRecoveryCodeAsync(string mailbox, string code, CancellationToken cancellationToken)
+    {
+        var seen = await store.GetAsync(mailbox, cancellationToken).ConfigureAwait(false);
+        if (seen.RecoveryCodeHashes.Count == 0 && seen.ProtectedRecoveryCodes.Count == 0)
+        {
+            return false;
+        }
+
+        // Every code is compared (no early exit), so the time taken does not tell which one matched.
+        string? usedHash = null;
+        foreach (var candidate in seen.RecoveryCodeHashes)
+        {
+            if (RecoveryCodeHasher.Matches(code, candidate) && usedHash is null)
+            {
+                usedHash = candidate;
+            }
+        }
+
+        string? usedLegacy = null;
+        IReadOnlyList<string> migrated = [];
+        if (usedHash is null && seen.ProtectedRecoveryCodes.Count > 0)
+        {
+            // A document of the earlier format: the code is opened with the key, and what is left of the set is turned into hashes at once, so that nothing readable stays behind.
+            var clear = seen.ProtectedRecoveryCodes.Select(sealedCode => (Sealed: sealedCode, Code: Unprotect(sealedCode))).ToList();
+            foreach (var entry in clear)
+            {
+                if (RecoveryCodes.Same(code, entry.Code) && usedLegacy is null)
+                {
+                    usedLegacy = entry.Sealed;
+                }
+            }
+
+            if (usedLegacy is not null)
+            {
+                migrated = [.. clear.Where(entry => !string.Equals(entry.Sealed, usedLegacy, StringComparison.Ordinal)).Select(entry => hasher.Hash(entry.Code))];
+            }
+        }
+
+        if (usedHash is null && usedLegacy is null)
+        {
+            return false;
+        }
+
+        var passed = false;
+        _ = await store.UpdateAsync(mailbox, current =>
+        {
+            passed = false;
+            if (usedHash is not null)
+            {
+                if (!current.RecoveryCodeHashes.Contains(usedHash))
+                {
+                    return current;
+                }
+
+                passed = true;
+                return current with { RecoveryCodeHashes = [.. current.RecoveryCodeHashes.Where(h => !string.Equals(h, usedHash, StringComparison.Ordinal))] };
+            }
+
+            if (!current.ProtectedRecoveryCodes.Contains(usedLegacy!))
+            {
+                return current;
+            }
+
+            passed = true;
+            return current with { ProtectedRecoveryCodes = [], RecoveryCodeHashes = [.. current.RecoveryCodeHashes, .. migrated] };
+        }, cancellationToken).ConfigureAwait(false);
+        return passed;
+    }
+
     /// <summary>How many recovery codes are left (shown in the settings, so that a person knows when to make new ones).</summary>
-    public static int RecoveryCodesLeft(TwoFactorRecord record) => record.ProtectedRecoveryCodes.Count;
+    public static int RecoveryCodesLeft(TwoFactorRecord record) => record.RecoveryCodeHashes.Count + record.ProtectedRecoveryCodes.Count;
 
     /// <summary>A set of recovery codes when the record has none (the first second factor was just added); <paramref name="issued"/> holds them in clear text, to be shown once.</summary>
     internal TwoFactorRecord WithRecoveryCodesIfNone(TwoFactorRecord record, out IReadOnlyList<string>? issued)
     {
-        if (record.ProtectedRecoveryCodes.Count > 0)
+        if (RecoveryCodesLeft(record) > 0)
         {
             issued = null;
             return record;
         }
 
         issued = RecoveryCodes.Generate();
-        return record with { ProtectedRecoveryCodes = [.. issued.Select(c => Protect(RecoveryCodes.Normalize(c)!))] };
+        return record with { RecoveryCodeHashes = HashAll(issued) };
     }
 
     internal static TwoFactorRecord WithoutRecoveryIfLast(TwoFactorRecord record) =>
-        record.HasSecondFactor ? record : record with { ProtectedRecoveryCodes = [] };
+        record.HasSecondFactor ? record : record with { RecoveryCodeHashes = [], ProtectedRecoveryCodes = [] };
+
+    private IReadOnlyList<string> HashAll(IReadOnlyList<string> codes) => [.. codes.Select(c => hasher.Hash(RecoveryCodes.Normalize(c)!))];
 
     private string Protect(string value) => Convert.ToBase64String(protector.Protect(Encoding.UTF8.GetBytes(value)));
 

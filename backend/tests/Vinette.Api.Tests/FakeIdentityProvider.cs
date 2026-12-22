@@ -39,6 +39,15 @@ internal sealed class FakeIdentityProvider : HttpMessageHandler
     /// <summary>Another claim that carries the mailbox (<c>preferred_username</c>); null leaves it out.</summary>
     public string? PreferredUsername { get; set; }
 
+    /// <summary>The <c>sub</c> claim of the identity token.</summary>
+    public string Subject { get; set; } = "user-1";
+
+    /// <summary>The <c>acr</c> claim; null leaves it out.</summary>
+    public string? Acr { get; set; }
+
+    /// <summary>The <c>amr</c> claim (an array of text in the token); null leaves it out.</summary>
+    public string[]? Amr { get; set; }
+
     public string Audience { get; set; } = ClientId;
 
     public string IssuerInToken { get; set; } = Authority;
@@ -209,9 +218,19 @@ internal sealed class FakeIdentityProvider : HttpMessageHandler
     {
         var claims = new Dictionary<string, object>
         {
-            ["sub"] = "user-1",
+            ["sub"] = Subject,
             ["nonce"] = nonce,
         };
+        if (Acr is not null)
+        {
+            claims["acr"] = Acr;
+        }
+
+        if (Amr is not null)
+        {
+            claims["amr"] = Amr;
+        }
+
         if (email.Length > 0)
         {
             claims["email"] = email;

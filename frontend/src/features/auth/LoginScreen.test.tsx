@@ -215,6 +215,19 @@ describe('login screen', () => {
     expect(field).toHaveAttribute('type', 'password');
   });
 
+  it('lets the password be pasted and tells the password manager what the fields are', async () => {
+    mockServer();
+    renderLogin();
+    const field = await screen.findByLabelText('Пароль');
+
+    field.focus();
+    await userEvent.paste('a-long-pasted-password-0123456789');
+
+    expect(field).toHaveValue('a-long-pasted-password-0123456789');
+    expect(field).toHaveAttribute('autocomplete', 'current-password');
+    expect(screen.getByLabelText('Адрес почты')).toHaveAttribute('autocomplete', 'username');
+  });
+
   it('asks for missing fields without calling the server', async () => {
     const server = mockServer();
     renderLogin();
@@ -431,6 +444,14 @@ describe('login screen of an installation that signs in through the organization
     ['denied', 'Ваш аккаунт принят, но почтовый ящик не открылся. Обратитесь к администратору.'],
     ['unavailable', 'Почта временно недоступна. Попробуйте через несколько минут.'],
     ['unverified', 'Организация не подтвердила адрес вашей почты. Обратитесь к администратору.'],
+    [
+      'subjectMismatch',
+      'Вход под этим именем не подходит к ящику: за ним закреплён другой человек в вашей организации. Обратитесь к администратору.',
+    ],
+    [
+      'assurance',
+      'Организация не подтвердила достаточно надёжный способ входа. Войдите способом с дополнительной проверкой или обратитесь к администратору.',
+    ],
   ])('explains why the person is back (%s)', async (reason, text) => {
     organizationSignIn(null, true);
 

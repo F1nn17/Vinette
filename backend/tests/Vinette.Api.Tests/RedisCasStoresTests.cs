@@ -33,7 +33,7 @@ public sealed class RedisCasStoresTests(RedisFixture redis) : IAsyncLifetime
     private readonly string prefix = $"cas-{Guid.NewGuid():N}:";
     private readonly string directory = Path.Combine(Path.GetTempPath(), "vinette-cas-test-" + Guid.NewGuid().ToString("N"));
     private readonly List<ConnectionMultiplexer> connections = [];
-    private readonly IDataProtectionProvider protection = new EphemeralDataProtectionProvider();
+    private readonly EphemeralDataProtectionProvider protection = new();
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -87,6 +87,40 @@ public sealed class RedisCasStoresTests(RedisFixture redis) : IAsyncLifetime
 
         go.SetResult();
         await stale;
+    }
+
+    // ---- VIN-308: the mailbox is tied to one person, however many instances sign them in at once ----
+
+    [Fact]
+    public async Task Sixteen_First_Sign_Ins_Through_Two_Instances_Tie_The_Mailbox_To_Exactly_One_Person()
+    {
+        var a = new Vinette.Api.Oidc.RedisOidcSubjectBindings(await NewDocumentsAsync());
+        var b = new Vinette.Api.Oidc.RedisOidcSubjectBindings(await NewDocumentsAsync());
+
+        var checks = await Task.WhenAll(Enumerable.Range(0, 16).Select(i => Task.Run(
+            () => (i % 2 == 0 ? a : b).CheckOrBindAsync(Alice, "https://sso.example.org", i < 8 ? "person-a" : "person-b", Start, Token), Token)));
+
+        Assert.Equal(1, checks.Count(c => c == Vinette.Api.Oidc.SubjectCheck.Bound));
+        Assert.Equal(7, checks.Count(c => c == Vinette.Api.Oidc.SubjectCheck.Matches));
+        Assert.Equal(8, checks.Count(c => c == Vinette.Api.Oidc.SubjectCheck.Mismatch));
+    }
+
+    [Fact]
+    public async Task A_Binding_Written_By_One_Instance_Is_Seen_By_The_Other_And_A_Reset_Frees_The_Mailbox()
+    {
+        var documents = await NewDocumentsAsync();
+        var a = new Vinette.Api.Oidc.RedisOidcSubjectBindings(documents);
+        var b = new Vinette.Api.Oidc.RedisOidcSubjectBindings(await NewDocumentsAsync());
+        Assert.Equal(Vinette.Api.Oidc.SubjectCheck.Bound, await a.CheckOrBindAsync(Alice, "https://sso.example.org", "person-a", Start, Token));
+
+        Assert.Equal(Vinette.Api.Oidc.SubjectCheck.Matches, await b.CheckOrBindAsync(Alice, "https://sso.example.org", "person-a", Start, Token));
+        Assert.Equal(Vinette.Api.Oidc.SubjectCheck.Mismatch, await b.CheckOrBindAsync(Alice, "https://sso.example.org", "person-b", Start, Token));
+
+        // the administrator's reset (docs/admin-guide.md): an empty document, as the sweeps leave it
+        var id = Vinette.Api.Oidc.OidcSubjectDocument.IdOf(Alice);
+        var stored = await documents.ReadAsync(Vinette.Api.Oidc.OidcSubjectDocument.Kind, id, Token);
+        Assert.True(await documents.TryWriteAsync(Vinette.Api.Oidc.OidcSubjectDocument.Kind, id, stored.Version, [], Token));
+        Assert.Equal(Vinette.Api.Oidc.SubjectCheck.Bound, await b.CheckOrBindAsync(Alice, "https://sso.example.org", "person-b", Start, Token));
     }
 
     // ---- N-01: the four races of the token files, refused ------------------------------------------------------------------------------------------------
@@ -232,7 +266,8 @@ public sealed class RedisCasStoresTests(RedisFixture redis) : IAsyncLifetime
             new TwoFactorTickets(protection, TimeProvider.System),
             Options.Create(new TwoFactorOptions()),
             Options.Create(new BrandingOptions()),
-            TimeProvider.System);
+            TimeProvider.System,
+            new RecoveryCodeHasher(1_000));
         return (service, store);
     }
 
@@ -312,6 +347,7 @@ public sealed class RedisCasStoresTests(RedisFixture redis) : IAsyncLifetime
         Assert.Equal(SecondFactorKind.None, kind);
         Assert.False(record.HasSecondFactor);
         Assert.Empty(record.ProtectedRecoveryCodes);
+        Assert.Empty(record.RecoveryCodeHashes);
     }
 
     [Fact]
@@ -412,6 +448,46 @@ public sealed class RedisCasStoresTests(RedisFixture redis) : IAsyncLifetime
         var record = await new RedisTwoFactorStore(documents).GetAsync(Alice, Token);
         Assert.Equal(42, record.TotpLastStep);
         Assert.Equal(["one"], record.ProtectedRecoveryCodes);
+    }
+
+    [Fact]
+    public async Task A_Redis_Document_With_Encrypted_Recovery_Codes_Takes_A_Code_And_Keeps_The_Rest_As_Hashes()
+    {
+        var (service, store) = await NewFactorServiceAsync();
+        var protector = protection.CreateProtector("Vinette.TwoFactor.Secrets.v1");
+        var codes = RecoveryCodes.Generate();
+        _ = await store.UpdateAsync(Alice, r => r with
+        {
+            UserHandle = "handle",
+            Passkeys = [new StoredPasskey("credential-1", "Phone", "key", 0, Start, null)],
+            ProtectedRecoveryCodes = [.. codes.Select(c => Convert.ToBase64String(protector.Protect(System.Text.Encoding.UTF8.GetBytes(RecoveryCodes.Normalize(c)!))))],
+        }, Token);
+
+        Assert.Equal(SecondFactorKind.RecoveryCode, await service.VerifyCodeAsync(Alice, codes[2], Token));
+
+        var record = await service.GetAsync(Alice, Token);
+        Assert.Empty(record.ProtectedRecoveryCodes);
+        Assert.Equal(codes.Count - 1, record.RecoveryCodeHashes.Count);
+        Assert.Equal(SecondFactorKind.None, await service.VerifyCodeAsync(Alice, codes[2], Token));
+        Assert.Equal(SecondFactorKind.RecoveryCode, await service.VerifyCodeAsync(Alice, codes[7], Token));
+    }
+
+    [Fact]
+    public async Task A_Document_Of_The_New_Version_Moves_Between_Files_And_Redis_With_Its_Hashes()
+    {
+        var settings = Options.Create(new SettingsOptions { Path = directory });
+        using var files = new FileTwoFactorStore(settings);
+        var hash = new RecoveryCodeHasher(1_000).Hash("K7QF29XMPD");
+        _ = await files.UpdateAsync(Alice, r => r with { UserHandle = "handle", RecoveryCodeHashes = [hash] }, Token);
+        var documents = await NewDocumentsAsync();
+        var migration = new RedisDocumentMigration(RedisTwoFactorStore.Kind, Path.Combine(directory, "two-factor"), RedisTwoFactorStore.IsDocument, 64, documents, NullLogger<RedisDocumentMigration>.Instance);
+
+        Assert.Equal(1, await migration.ImportAsync(Token));
+        Assert.Equal([hash], (await new RedisTwoFactorStore(documents).GetAsync(Alice, Token)).RecoveryCodeHashes);
+
+        Assert.Equal(1, await migration.ExportAsync(Token)); // the way back keeps them too (an older version of Vinette cannot read them: docs/upgrade.md)
+        using var again = new FileTwoFactorStore(settings);
+        Assert.Equal([hash], (await again.GetAsync(Alice, Token)).RecoveryCodeHashes);
     }
 
     // ---- helpers ------------------------------------------------------------------------------------------------------------------------------------------

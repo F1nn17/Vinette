@@ -35,6 +35,9 @@ public sealed class SmimeSignatureChecker : ISignatureChecker
             return null;
         }
 
+        // The context first: MimeKit.Cryptography registers its entity types (multipart/signed, application/pkcs7-signature) when the assembly is first used, so a message parsed before that
+        // came out as a plain multipart and was reported as "not signed" (the first check after the start of the process).
+        using var context = new TrustedContext(roots, intermediates);
         MimeMessage message;
         try
         {
@@ -48,7 +51,6 @@ public sealed class SmimeSignatureChecker : ISignatureChecker
 
         try
         {
-            using var context = new TrustedContext(roots, intermediates);
             DigitalSignatureCollection? signatures = message.Body switch
             {
                 MultipartSigned signed when signed.Count == 2 && signed[1] is ApplicationPkcs7Signature => await signed.VerifyAsync(context, cancellationToken).ConfigureAwait(false),
