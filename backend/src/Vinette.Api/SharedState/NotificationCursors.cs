@@ -358,15 +358,5 @@ public sealed class RedisNotificationCursors(IConnectionMultiplexer redis, IOpti
         return [position, position.Append(":q"), position.Append(":f")];
     }
 
-    private static async Task<T> RunAsync<T>(Func<Task<T>> call)
-    {
-        try
-        {
-            return await call().ConfigureAwait(false);
-        }
-        catch (Exception exception) when (exception is RedisException or TimeoutException)
-        {
-            throw new SharedStateUnavailableException("The shared state is not reachable.", exception);
-        }
-    }
+    private static async Task<T> RunAsync<T>(Func<Task<T>> call) => await RedisGuard.RunAsync(call).ConfigureAwait(false);
 }

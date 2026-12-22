@@ -98,15 +98,6 @@ public sealed class RedisLoginAttempts(IConnectionMultiplexer redis, IOptions<Re
             [(RedisKey)Key(name)],
             [allowed, (long)settings.Window.TotalMilliseconds, (long)settings.MaxLockout.TotalMilliseconds])).ConfigureAwait(false);
 
-    private async Task<T> RunAsync<T>(Func<IDatabase, Task<T>> action)
-    {
-        try
-        {
-            return await action(redis.GetDatabase()).ConfigureAwait(false);
-        }
-        catch (Exception exception) when (exception is RedisException or TimeoutException)
-        {
-            throw new SharedStateUnavailableException("The shared state is not reachable.", exception);
-        }
-    }
+    private async Task<T> RunAsync<T>(Func<IDatabase, Task<T>> action) =>
+        await RedisGuard.RunAsync(() => action(redis.GetDatabase())).ConfigureAwait(false);
 }
