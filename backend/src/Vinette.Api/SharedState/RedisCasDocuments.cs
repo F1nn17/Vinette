@@ -1,6 +1,8 @@
 using Microsoft.Extensions.Options;
 using StackExchange.Redis;
 using Vinette.Api.Configuration;
+using Vinette.Api.Endpoints;
+using Vinette.Core.Telemetry;
 
 namespace Vinette.Api.SharedState;
 
@@ -42,9 +44,11 @@ public sealed class RedisCasDocuments(IConnectionMultiplexer redis, IOptions<Red
     public async Task<Versioned> ReadAsync(string kind, string id, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        using var call = ExternalCalls.Start(ExternalCalls.Targets.Redis, "document.read");
         try
         {
             var fields = await redis.GetDatabase().HashGetAsync(Key(kind, id), ["v", "d"], CommandFlags.DemandMaster).WaitAsync(cancellationToken).ConfigureAwait(false);
+            call.Finish(ExternalCalls.Outcomes.Ok);
             return fields[0].IsNull ? new Versioned(None, null) : new Versioned((long)fields[0], fields[1].IsNull || fields[1].Length() == 0 ? null : (byte[])fields[1]!);
         }
         catch (Exception exception) when (exception is RedisException or TimeoutException)
@@ -63,6 +67,7 @@ public sealed class RedisCasDocuments(IConnectionMultiplexer redis, IOptions<Red
         ArgumentNullException.ThrowIfNull(bytes);
         // A caller that has already given up must not start a write: once the script is sent it is decided by Redis, and the caller cannot take it back.
         cancellationToken.ThrowIfCancellationRequested();
+        using var call = ExternalCalls.Start(ExternalCalls.Targets.Redis, "document.write");
         try
         {
             var answer = await redis.GetDatabase().ScriptEvaluateAsync(
@@ -70,7 +75,14 @@ public sealed class RedisCasDocuments(IConnectionMultiplexer redis, IOptions<Red
                 [Key(kind, id), IndexKey(kind)],
                 [expectedVersion, bytes, bytes.Length > 0 ? 1 : 0, id, bytes.Length > 0 || emptiedKeptFor is null ? 0 : (long)emptiedKeptFor.Value.TotalMilliseconds],
                 CommandFlags.DemandMaster).ConfigureAwait(false);
-            return (long)answer == 1;
+            call.Finish(ExternalCalls.Outcomes.Ok);
+            if ((long)answer != 1)
+            {
+                AppMetrics.SharedWriteConflict(kind);
+                return false;
+            }
+
+            return true;
         }
         catch (Exception exception) when (exception is RedisException or TimeoutException)
         {

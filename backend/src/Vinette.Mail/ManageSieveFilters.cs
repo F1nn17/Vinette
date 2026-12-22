@@ -3,6 +3,7 @@ using System.Net.Sockets;
 using Vinette.Core;
 using Vinette.Core.Filters;
 using Vinette.Core.Mail;
+using Vinette.Core.Telemetry;
 
 namespace Vinette.Mail;
 
@@ -115,6 +116,7 @@ public sealed class ManageSieveFilters(ManageSieveSettings? connection) : IMailF
 #pragma warning restore CA5359
         }
 
+        using var call = ExternalCalls.Start(ExternalCalls.Targets.Sieve, "session");
         try
         {
             await using var client = await ManageSieveClient.ConnectAsync(s.Host, s.Port, s.Security == ConnectionSecurity.Tls, s.Security == ConnectionSecurity.StartTls, validate, s.Timeout, timeout.Token).ConfigureAwait(false);
@@ -124,15 +126,23 @@ public sealed class ManageSieveFilters(ManageSieveSettings? connection) : IMailF
             }
             catch (ManageSieveException exception) when (exception.Refused)
             {
+                call.Finish(ExternalCalls.Outcomes.Refused);
                 throw new FiltersUnavailableException("The mail server did not take the sign-in.", exception);
             }
 
             var result = await work(client, timeout.Token).ConfigureAwait(false);
+            call.Finish(ExternalCalls.Outcomes.Ok);
             await client.LogoutAsync().ConfigureAwait(false);
             return result;
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            call.Finish(ExternalCalls.Outcomes.Cancelled);
+            throw;
+        }
         catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
         {
+            call.Finish(ExternalCalls.Outcomes.Timeout);
             throw new FiltersUnavailableException($"Timed out after {s.Timeout.TotalSeconds:0.#} s", exception);
         }
         catch (Exception exception) when (exception is IOException or SocketException or ManageSieveException or TimeoutException or System.Security.Authentication.AuthenticationException)

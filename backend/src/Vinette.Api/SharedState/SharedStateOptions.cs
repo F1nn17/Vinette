@@ -56,15 +56,18 @@ public sealed class SharedStateUnavailableException : Exception
 {
     public SharedStateUnavailableException()
     {
+        Vinette.Api.Endpoints.AppMetrics.SharedStateUnreachable();
     }
 
     public SharedStateUnavailableException(string message)
         : base(message)
     {
+        Vinette.Api.Endpoints.AppMetrics.SharedStateUnreachable();
     }
 
     public SharedStateUnavailableException(string message, Exception innerException)
         : base(message, innerException)
     {
+        Vinette.Api.Endpoints.AppMetrics.SharedStateUnreachable();
     }
 }

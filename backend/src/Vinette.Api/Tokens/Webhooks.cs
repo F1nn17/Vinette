@@ -11,6 +11,7 @@ using Vinette.Api.Mail.Images;
 using Vinette.Api.SharedState;
 using Vinette.Core.Mail;
 using Vinette.Core.Sessions;
+using Vinette.Core.Telemetry;
 using Vinette.Core.Tokens;
 
 namespace Vinette.Api.Tokens;
@@ -84,6 +85,7 @@ public sealed class GuardedWebhookSender : IWebhookSender, IDisposable
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(options.Timeout);
+        using var call = ExternalCalls.Start(ExternalCalls.Targets.Webhook, "deliver");
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, address) { Content = new StringContent(body, Encoding.UTF8, new MediaTypeHeaderValue("application/json")) };
@@ -95,13 +97,20 @@ public sealed class GuardedWebhookSender : IWebhookSender, IDisposable
             }
 
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
+            call.Finish(response.IsSuccessStatusCode ? ExternalCalls.Outcomes.Ok : ExternalCalls.Outcomes.Refused);
             return response.IsSuccessStatusCode;
         }
         catch (Exception exception) when (exception is HttpRequestException or OperationCanceledException or IOException or InvalidOperationException)
         {
             if (cancellationToken.IsCancellationRequested)
             {
+                call.Finish(ExternalCalls.Outcomes.Cancelled);
                 throw;
+            }
+
+            if (exception is OperationCanceledException)
+            {
+                call.Finish(ExternalCalls.Outcomes.Timeout);
             }
 
             return false;
@@ -212,6 +221,7 @@ public sealed partial class WebhookRunner(
         var due = (await store.ListWithWebhooksAsync(cancellationToken).ConfigureAwait(false))
             .Where(token => token.Webhook is { DisabledAt: null } && token.ExpiresAt > time.GetUtcNow())
             .ToList();
+        Vinette.Api.Endpoints.AppMetrics.WebhookRoundBegin();
         await Parallel.ForEachAsync(due, new ParallelOptions { MaxDegreeOfParallelism = MaxParallelPolls, CancellationToken = cancellationToken }, async (token, ct) =>
         {
             try
@@ -224,6 +234,7 @@ public sealed partial class WebhookRunner(
                 RoundFailed(exception.GetType().Name);
             }
         }).ConfigureAwait(false);
+        Vinette.Api.Endpoints.AppMetrics.WebhookRoundEnd();
     }
 
     private async Task PollAsync(AppTokenRecord token, CancellationToken cancellationToken)
@@ -311,6 +322,13 @@ public sealed partial class WebhookRunner(
         if (claim.Expired > 0)
         {
             AnnouncementsExpired(claim.Expired);
+            Vinette.Api.Endpoints.AppMetrics.WebhookAnnouncement("expired", claim.Expired);
+        }
+
+        if (claim.Events.Count > 0)
+        {
+            // What this round took in: how many are due and how long the oldest has waited since it arrived (numbers only, for the queue gauges).
+            Vinette.Api.Endpoints.AppMetrics.WebhookSeen(claim.Events.Count, TimeSpan.FromMilliseconds(Math.Max(0, started.ToUnixTimeMilliseconds() - claim.Events.Min(e => e.EnqueuedMs))));
         }
 
         if (claim.Events.Count == 0 || await cursors.GetAsync(connection, cancellationToken).ConfigureAwait(false) is not { } position || position.Stamp != stamp)
@@ -347,18 +365,24 @@ public sealed partial class WebhookRunner(
             var delivered = address is not null && await DeliverAsync(token, webhook, address, secret, position.Validity, announcement, message, cancellationToken).ConfigureAwait(false);
             if (delivered)
             {
+                Vinette.Api.Endpoints.AppMetrics.WebhookAnnouncement("delivered");
                 _ = await cursors.CompleteAsync(connection, stamp, announcement, cancellationToken).ConfigureAwait(false);
             }
             else if (address is not null && announcement.Attempt + 1 < settings.MaxAttempts)
             {
+                Vinette.Api.Endpoints.AppMetrics.WebhookAnnouncement("retried");
                 _ = await cursors.RetryAsync(connection, stamp, announcement, time.GetUtcNow() + PauseAfter(announcement.Attempt + 1), cancellationToken).ConfigureAwait(false);
             }
-            else if (await cursors.GiveUpAsync(connection, stamp, announcement, cancellationToken).ConfigureAwait(false) >= settings.DisableAfterFailures)
+            else
             {
-                _ = await store.UpdateAsync(token.Address, token.Id, t => SwitchOff(t, webhook.CreatedAt, time.GetUtcNow()), cancellationToken).ConfigureAwait(false);
-                audit.Record(new AuditEvent("webhook.disabled", "succeeded", token.Address, null, new Dictionary<string, string> { ["token"] = token.Id }));
-                await ForgetAsync(connection, cancellationToken).ConfigureAwait(false);
-                return;
+                Vinette.Api.Endpoints.AppMetrics.WebhookAnnouncement("failed");
+                if (await cursors.GiveUpAsync(connection, stamp, announcement, cancellationToken).ConfigureAwait(false) >= settings.DisableAfterFailures)
+                {
+                    _ = await store.UpdateAsync(token.Address, token.Id, t => SwitchOff(t, webhook.CreatedAt, time.GetUtcNow()), cancellationToken).ConfigureAwait(false);
+                    audit.Record(new AuditEvent("webhook.disabled", "succeeded", token.Address, null, new Dictionary<string, string> { ["token"] = token.Id }));
+                    await ForgetAsync(connection, cancellationToken).ConfigureAwait(false);
+                    return;
+                }
             }
         }
     }

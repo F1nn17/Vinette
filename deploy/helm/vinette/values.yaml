@@ -135,6 +135,32 @@ resources:
   limits:
     memory: 512Mi
 
+# Monitoring (VIN-288, docs/observability.md). Three optional objects, all off by default; the application serves the metrics only when you set
+# `config: {Metrics__Enabled: true}` and give it a token (Metrics__BearerToken, in the `secret` above).
+monitoring:
+  # For the Prometheus Operator (the ServiceMonitor CRD must exist). The scraper sends the token of the metrics from a Secret that you made:
+  #   kubectl create secret generic vinette-metrics --from-literal=token=<the same as Metrics__BearerToken>
+  serviceMonitor:
+    enabled: false
+    namespace: ""            # empty: the namespace of the release
+    interval: 30s
+    scrapeTimeout: 10s
+    labels: {}               # for example {release: prometheus}, if your Prometheus selects ServiceMonitors by a label
+    tokenSecret:
+      name: ""               # required with serviceMonitor.enabled
+      key: token
+  # The alert rules of deploy/observability/prometheus-rules.yaml. THE THRESHOLDS ARE STARTING VALUES, not measurements: read the file and set your own.
+  prometheusRule:
+    enabled: false
+    namespace: ""
+    labels: {}
+  # The Grafana dashboard of deploy/observability/grafana-dashboard.json as a ConfigMap that the Grafana sidecar loads (by the label below).
+  grafanaDashboard:
+    enabled: false
+    namespace: ""
+    label: grafana_dashboard
+    labels: {}
+
 # What the image is built for: not root, a read-only root file system, no capabilities (docs/image-security.md).
 podSecurityContext:
   runAsNonRoot: true
