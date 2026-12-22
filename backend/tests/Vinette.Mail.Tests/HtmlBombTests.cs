@@ -12,8 +12,12 @@ public class HtmlBombTests
 {
     private static readonly MessageHtmlSanitizer Sanitizer = new();
 
-    /// <summary>Generous for a slow test machine; a real mail takes a few milliseconds.</summary>
-    private static readonly TimeSpan Limit = TimeSpan.FromSeconds(10);
+    /// <summary>
+    /// Generous for a slow test machine; a real mail takes a few milliseconds. The worst bomb ("many-styles") takes about
+    /// one second in a plain build and about ten under the coverage instrumentation of the CI job, so the limit leaves
+    /// room for that. A cleaner that slides into quadratic work needs minutes, which this still catches.
+    /// </summary>
+    private static readonly TimeSpan Limit = TimeSpan.FromSeconds(30);
 
     private static string Repeat(string unit, int times) => new StringBuilder(unit.Length * times).Insert(0, unit, times).ToString();
 
