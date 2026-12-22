@@ -137,7 +137,7 @@ public static partial class ICalCodec
         master.Recurrence is not null
         && at >= master.Start
         && at - master.Start <= FarthestOccurrence
-        && Expand([master with { RecurrenceId = null }], at, at.AddSeconds(1), 5).Any(o => o.Start == at);
+        && Expand([master with { RecurrenceId = null }], at, Later(at, TimeSpan.FromSeconds(1)), 5).Any(o => o.Start == at);
 
     /// <summary>A line <paramref name="property"/> with the time <paramref name="instant"/> written in the form the line <paramref name="like"/> (a <c>DTSTART</c>) is: a date, a time in its zone, or UTC.</summary>
     private static string TimeLike(string property, string like, DateTimeOffset instant, TimeZoneInfo fallback)
@@ -224,7 +224,7 @@ public static partial class ICalCodec
         // The series' own rule goes with the view so that "this and the following" starts a series that repeats the same way.
         return file.Events.FirstOrDefault(e => e.RecurrenceId == at) is { } changed
             ? changed with { Recurrence = master.Recurrence, RuleText = master.RuleText, RepeatsUnsupported = master.RepeatsUnsupported }
-            : master with { Start = at, End = at + (master.End - master.Start), RecurrenceId = at, ExceptionDates = [] };
+            : master with { Start = at, End = Later(at, master.End - master.Start), RecurrenceId = at, ExceptionDates = [] };
     }
 
     /// <summary>
@@ -281,7 +281,7 @@ public static partial class ICalCodec
             end = new DateTimeOffset(input.End.UtcDateTime.Date, TimeSpan.Zero);
             if (end <= start)
             {
-                end = start.AddDays(1);
+                end = Later(start, TimeSpan.FromDays(1));
             }
         }
 

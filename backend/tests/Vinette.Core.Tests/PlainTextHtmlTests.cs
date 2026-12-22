@@ -192,4 +192,67 @@ public class PlainTextHtmlTests
     {
         Assert.Contains("Привет, мир! 日本語", Html("Привет, мир! 日本語"), StringComparison.Ordinal);
     }
+
+    private const string Open = "<div style=\"white-space:pre-wrap;word-wrap:break-word\">";
+
+    private static string Link(string target, string? label = null) => $"<a href=\"{target}\">{label ?? target}</a>";
+
+    [Theory]
+    [InlineData("> a\n> > b\nc", "<blockquote>a<blockquote>b</blockquote></blockquote>c")]
+    [InlineData("  >  a\n>", "<blockquote> a\n</blockquote>")]
+    [InlineData(">", "<blockquote></blockquote>")]
+    [InlineData(">>>>>>>>>>x", "<blockquote><blockquote><blockquote><blockquote><blockquote><blockquote><blockquote><blockquote>&gt;&gt;x</blockquote></blockquote></blockquote></blockquote></blockquote></blockquote></blockquote></blockquote>")]
+    [InlineData("a ", "a ")]
+    public void Quotations_Nest_And_Close(string text, string inner) => Assert.Equal(Open + inner + "</div>", Html(text));
+
+    [Fact]
+    public void Text_Before_Between_And_After_Addresses_Is_Kept()
+    {
+        Assert.Equal(
+            Open + "a " + Link("https://www.x.org", "www.x.org") + " b " + Link("mailto:c@d.org", "c@d.org") + " e " + Link("http://f.org") + " g</div>",
+            Html("a www.x.org b c@d.org e http://f.org g"));
+    }
+
+    [Theory]
+    // What only looks like the start of an address stays text, every character of it.
+    [InlineData("www. x", "www. x")]
+    [InlineData("http:// x", "http:// x")]
+    [InlineData("xwww.x.org", "xwww.x.org")]
+    [InlineData("a@b x", "a@b x")]
+    [InlineData("@x.org", "@x.org")]
+    [InlineData("a@.or", "a@.or")]
+    [InlineData("a@b.c", "a@b.c")]
+    [InlineData("a@bbb.1", "a@bbb.1")]
+    [InlineData("a@bbbb-", "a@bbbb-")]
+    public void What_Is_Not_An_Address_Stays_As_It_Was(string text, string inner) => Assert.Equal(Open + inner + "</div>", Html(text));
+
+    [Theory]
+    [InlineData("a@bb.c", "a@bb.c", "")]
+    [InlineData("a@bb.cc.-.", "a@bb.cc", ".-.")]
+    [InlineData("a@b.org@", "a@b.org", "@")]
+    public void A_Mail_Address_Ends_Where_Its_Domain_Does(string text, string address, string rest) =>
+        Assert.Equal(Open + Link("mailto:" + address, address) + rest + "</div>", Html(text));
+
+    [Fact]
+    public void The_Parts_Of_An_Address_Are_Bounded()
+    {
+        var local = new string('l', 64);
+        var domain = new string('d', 250) + ".org"; // 254 characters
+        var url = "https://x.org/" + new string('u', 2048 - "https://x.org/".Length);
+
+        Assert.Equal(Open + Link("mailto:" + local + "@x.org", local + "@x.org") + "</div>", Html(local + "@x.org"));
+        Assert.Equal(Open + "l" + Link("mailto:" + local + "@x.org", local + "@x.org") + "</div>", Html("l" + local + "@x.org"));
+        Assert.Equal(Open + Link("mailto:a@" + domain, "a@" + domain) + "</div>", Html("a@" + domain));
+        Assert.Equal(Open + Link("mailto:a@d" + domain[..^1], "a@d" + domain[..^1]) + "g</div>", Html("a@d" + domain)); // the 255th character is not part of it
+        Assert.Equal(Open + Link(url) + "u</div>", Html(url + "u"));
+    }
+
+    [Fact]
+    public void A_Text_At_The_Limit_Is_Not_Cut()
+    {
+        Assert.Equal(Open + "abc</div>", PlainTextHtml.ToHtml("abc", out var whole, 3));
+        Assert.False(whole);
+        Assert.Equal(Open + "ab</div>", PlainTextHtml.ToHtml("abc", out var cut, 2));
+        Assert.True(cut);
+    }
 }

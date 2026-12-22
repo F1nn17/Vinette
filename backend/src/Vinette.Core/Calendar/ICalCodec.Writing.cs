@@ -153,7 +153,7 @@ public static partial class ICalCodec
             var end = input.End.UtcDateTime.Date;
             if (end <= start)
             {
-                end = start.AddDays(1);
+                end = start == DateTime.MaxValue.Date ? start : start.AddDays(1);
             }
 
             lines.Add("DTSTART;VALUE=DATE:" + start.ToString("yyyyMMdd", CultureInfo.InvariantCulture));
@@ -339,20 +339,26 @@ public static partial class ICalCodec
         var sequence = own.FindIndex(l => l.StartsWith("SEQUENCE:", StringComparison.Ordinal));
         own[sequence] = "SEQUENCE:" + (oldSequence + 1).ToString(CultureInfo.InvariantCulture);
         var sb = new StringBuilder();
-        for (var i = 0; i <= begin; i++)
-        {
-            AppendLine(sb, lines[i]);
-        }
-
+        AppendOthers(sb, lines, 0, begin + 1, keepRule);
         foreach (var line in own.Concat(kept))
         {
             AppendLine(sb, line);
         }
 
-        for (var i = end; i < lines.Count; i++)
+        AppendOthers(sb, lines, end, lines.Count, keepRule);
+        result = sb.ToString();
+        return true;
+    }
+
+    /// <summary>
+    /// The lines of a text around its master event. The changed occurrences of a series that is no more a series mean nothing and are left out, wherever they
+    /// stand (before the series too: the order of events is free); those of a series that stays are kept.
+    /// </summary>
+    private static void AppendOthers(StringBuilder sb, List<string> lines, int from, int to, bool keepOccurrences)
+    {
+        for (var i = from; i < to; i++)
         {
-            // The changed occurrences of a series that is no more a series mean nothing; those of a series that stays are kept.
-            if (!keepRule && NameOf(lines[i]) == "BEGIN" && lines[i].EndsWith("VEVENT", StringComparison.OrdinalIgnoreCase))
+            if (!keepOccurrences && NameOf(lines[i]) == "BEGIN" && lines[i].EndsWith("VEVENT", StringComparison.OrdinalIgnoreCase))
             {
                 var stop = i + 1;
                 while (stop < lines.Count && !(NameOf(lines[stop]) == "END" && lines[stop].EndsWith("VEVENT", StringComparison.OrdinalIgnoreCase)))
@@ -369,9 +375,6 @@ public static partial class ICalCodec
 
             AppendLine(sb, lines[i]);
         }
-
-        result = sb.ToString();
-        return true;
     }
 
     private static string NameOf(string line)

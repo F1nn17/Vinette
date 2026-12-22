@@ -234,4 +234,53 @@ public class SenderVerifierTests
         Assert.Equal(SenderVerdict.Verified, top.Verdict);
         Assert.Equal(SenderVerdict.Unknown, swapped.Verdict);
     }
+
+    [Theory]
+    [InlineData("mail.example.com; dkim=fail; spf=pass smtp.mailfrom=example.org", SenderVerdict.Verified)]
+    [InlineData("mail.example.com; dmarc/1=pass header.from=example.org", SenderVerdict.Verified)]
+    [InlineData("\"mail.example.com\"; dmarc=pass header.from=example.org", SenderVerdict.Verified)]
+    [InlineData("mail.example.com\t1; dmarc=pass header.from=\"example.org.\"", SenderVerdict.Verified)]
+    [InlineData("mail.example.com; dmarc=pass header.from=. ", SenderVerdict.Unknown)]
+    // What is quoted or commented cannot end a result or open one.
+    [InlineData("mail.example.com; dmarc=pass reason=\"a \\\"; dmarc=fail; b\" header.from=example.org", SenderVerdict.Verified)]
+    [InlineData("mail.example.com; dmarc=pass (a \\) ; dmarc=fail) header.from=example.org", SenderVerdict.Verified)]
+    [InlineData("mail.example.com; dmarc=pass (a (nested) ; dmarc=fail) header.from=example.org", SenderVerdict.Verified)]
+    [InlineData("mail.example.com; dmarc=pass (a \" quote) header.from=example.org; x=1", SenderVerdict.Verified)]
+    [InlineData("mail.example.com; dmarc=pass \") ; (\" header.from=example.org", SenderVerdict.Verified)]
+    [InlineData("mail.example.com; x=y ); dmarc=fail", SenderVerdict.Suspicious)]
+    [InlineData("mail.example.com; dmarc=pass (p=reject (x) \\( y) header.from=example.org", SenderVerdict.Verified)]
+    [InlineData("mail.example.com; dmarc=pass(c)header.from=other.example", SenderVerdict.Unknown)]
+    [InlineData("mail.example.com; dmarc=\"pa\\ss\" header.from=example.org", SenderVerdict.Verified)]
+    // A comment of a failure says what the policy of the domain is, wherever in it the words stand.
+    [InlineData("mail.example.com; dmarc=fail (a (b) p=none)", SenderVerdict.Unknown)]
+    [InlineData("mail.example.com; dmarc=fail (x\\y)(p=none)", SenderVerdict.Unknown)]
+    [InlineData("mail.example.com; dmarc=fail (sp)(none)", SenderVerdict.Suspicious)]
+    // Properties need a name with a dot and a value.
+    [InlineData("mail.example.com; dkim=pass header.d= header.d=example.org", SenderVerdict.Verified)]
+    [InlineData("mail.example.com; dkim=pass d=other.example header.d=example.org", SenderVerdict.Verified)]
+    [InlineData("mail.example.com; dkim=pass header.d=other.example header.d=example.org", SenderVerdict.Unknown)]
+    public void Quotes_Comments_And_Properties_Are_Read_As_The_Standard_Writes_Them(string header, SenderVerdict expected) =>
+        Assert.Equal(expected, Verdict([header]));
+
+    [Theory]
+    [InlineData("\"Anna\" <anna@example.org>", "example.org")]
+    [InlineData("anna@EXAMPLE.org.", "example.org")]
+    [InlineData("example.org", "example.org")]
+    [InlineData("a@b@example.org", "example.org")]
+    [InlineData("anna@", null)]
+    [InlineData("anna@exa mple.org", null)]
+    public void The_Domain_Is_What_Follows_The_Last_At(string from, string? domain) => Assert.Equal(domain, Verifier.Check([], from).Domain);
+
+    [Fact]
+    public void A_Domain_And_A_Header_Are_Read_Up_To_Their_Limits()
+    {
+        var domain = new string('d', 255);
+        var header = "mail.example.com; dmarc=pass header.from=example.org; x=";
+        var full = header + new string('y', (16 * 1024) - header.Length);
+
+        Assert.Equal(domain, Verifier.Check([], "a@" + domain).Domain);
+        Assert.Null(Verifier.Check([], "a@d" + domain).Domain);
+        Assert.Equal(SenderVerdict.Verified, Verdict([full]));
+        Assert.Equal(SenderVerdict.Unknown, Verdict([full + "y"]));
+    }
 }

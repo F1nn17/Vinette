@@ -43,7 +43,7 @@ public sealed class ParsersFuzzTests
     [Fact]
     public Task A_Damaged_Mbox_File_Is_Read_Or_Refused_Quick() => DamagedMbox(FuzzSupport.Quick);
 
-    [Fact]
+    [Fact(SkipWhen = nameof(FuzzSupport.MutationRun), SkipType = typeof(FuzzSupport), Skip = FuzzSupport.LongSkipped)]
     [Trait("Category", "Long")]
     public Task A_Damaged_Mbox_File_Is_Read_Or_Refused_Long() => DamagedMbox(FuzzSupport.Long);
 
@@ -122,7 +122,7 @@ public sealed class ParsersFuzzTests
     [Fact]
     public void A_Damaged_Card_Is_Split_Read_And_Written_Back_Quick() => DamagedCards(FuzzSupport.Quick);
 
-    [Fact]
+    [Fact(SkipWhen = nameof(FuzzSupport.MutationRun), SkipType = typeof(FuzzSupport), Skip = FuzzSupport.LongSkipped)]
     [Trait("Category", "Long")]
     public void A_Damaged_Card_Is_Split_Read_And_Written_Back_Long() => DamagedCards(FuzzSupport.Long);
 
@@ -180,7 +180,7 @@ public sealed class ParsersFuzzTests
     [Fact]
     public void A_Random_Unsubscribe_Header_Is_Read_Or_Ignored_Quick() => RandomHeaders(FuzzSupport.Quick * 10);
 
-    [Fact]
+    [Fact(SkipWhen = nameof(FuzzSupport.MutationRun), SkipType = typeof(FuzzSupport), Skip = FuzzSupport.LongSkipped)]
     [Trait("Category", "Long")]
     public void A_Random_Unsubscribe_Header_Is_Read_Or_Ignored_Long() => RandomHeaders(FuzzSupport.Long * 5);
 
@@ -259,7 +259,7 @@ public sealed class ParsersFuzzTests
     [Fact]
     public void A_Script_Built_From_Any_Settings_Is_Read_Back_And_Rebuilt_The_Same_Quick() => ScriptRoundTrip(FuzzSupport.Quick);
 
-    [Fact]
+    [Fact(SkipWhen = nameof(FuzzSupport.MutationRun), SkipType = typeof(FuzzSupport), Skip = FuzzSupport.LongSkipped)]
     [Trait("Category", "Long")]
     public void A_Script_Built_From_Any_Settings_Is_Read_Back_And_Rebuilt_The_Same_Long() => ScriptRoundTrip(FuzzSupport.Long);
 
@@ -299,7 +299,7 @@ public sealed class ParsersFuzzTests
     [Fact]
     public void A_Damaged_Script_Is_Read_Or_Refused_Quick() => DamagedScripts(FuzzSupport.Quick);
 
-    [Fact]
+    [Fact(SkipWhen = nameof(FuzzSupport.MutationRun), SkipType = typeof(FuzzSupport), Skip = FuzzSupport.LongSkipped)]
     [Trait("Category", "Long")]
     public void A_Damaged_Script_Is_Read_Or_Refused_Long() => DamagedScripts(FuzzSupport.Long);
 

@@ -70,9 +70,20 @@
 
 ## Мутационное тестирование
 
-Stryker.NET (`dotnet-stryker`, Apache-2.0; закреплён в `backend/.config/dotnet-tools.json`) меняет код `Vinette.Core` и запускает тесты; изменение, которого тесты не заметили, — «выживший мутант». Конфигурация — `backend/stryker-config.json` (раннер `mtp`). Задание `mutation.yml` идёт раз в неделю и вручную, итог — в сводке и в артефакте `stryker-report` (30 дней). Порог `break` пока 0: полного прогона ещё не было (отчёт от 20.12 — только по `Totp.cs`: 100 %; локальный прогон 22.12 остановлен, не дойдя до результата); порог ставят по первому полному прогону (VIN-317). Пробный прогон на одном файле (`TwoFactor/Totp.cs`) дал 83,78 % (60 убито, 7 выжило, 2 по таймауту, 5 без покрытия).
+Stryker.NET (`dotnet-stryker`, Apache-2.0; закреплён в `backend/.config/dotnet-tools.json`) меняет код `Vinette.Core` и запускает тесты; изменение, которого тесты не заметили, — «выживший мутант». Конфигурация — `backend/stryker-config.json` (раннер `mtp`). Задание `mutation.yml` идёт раз в неделю и вручную, итог — в сводке и в артефакте `stryker-report` (30 дней); полный прогон занимает около четверти часа.
 
-Локально (Windows с Visual Studio Build Tools) Stryker берёт чужой MSBuild: задайте `MSBUILD_EXE_PATH` на `MSBuild.dll` из .NET SDK. Запуск: `cd backend/src/Vinette.Core && dotnet dotnet-stryker --config-file ../../stryker-config.json --mutate "Tokens/*.cs"`.
+**Порог** `break` — 83: балл первого полного прогона после тестов VIN-317 минус 2. Ниже него задание красное. Порог только поднимают. Прогон на pull request (правка самого задания или конфигурации) — один файл без порога.
+
+| Прогон 22.12.2026 | Балл | Убито | Выжило | По таймауту | Без покрытия |
+| --- | --- | --- | --- | --- | --- |
+| Первый полный ([51090793379](https://github.com/F1nn17/Vinette/actions/runs/51090793379)) | 71,52 % | 2285 | 682 | 43 | 245 |
+| После тестов VIN-317 ([51102927009](https://github.com/F1nn17/Vinette/actions/runs/51102927009)) | 85,04 % | 2791 | 329 | 34 | 168 |
+
+В первом прогоне Stryker целиком пропускал изменения двух методов разворачивания повторов (мутация в них не компилировалась); во втором они проверяются, поэтому изменений стало больше.
+
+Долгие fuzz-тесты (`Category=Long`) в мутационном прогоне пропускаются (`VINETTE_MUTATION_RUN=1`): они давали 40 из 42 секунд набора, а мутанта с ними пришлось бы ждать столько же. В обычных прогонах и в `make test-long` они идут.
+
+Локально (Windows с Visual Studio Build Tools) Stryker берёт чужой MSBuild: передайте `--msbuild-path` на `MSBuild.dll` из .NET SDK. Запуск одного файла: `cd backend/src/Vinette.Core && VINETTE_MUTATION_RUN=1 dotnet dotnet-stryker --config-file ../../stryker-config.json --mutate "Calendar/ICalCodec.Recurrence.cs" --break-at 0 --msbuild-path "<SDK>/MSBuild.dll"`. Балл по одному файлу может немного отличаться от того же файла в полном прогоне.
 
 ## Schemathesis и ZAP
 

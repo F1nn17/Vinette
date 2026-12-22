@@ -2,8 +2,9 @@ name: Mutation testing
 
 # Stryker.NET on Vinette.Core (VIN-282): it changes the code (a `<` into `<=`, a removed call, a flipped condition) and runs the tests; a change that no test
 # notices is a survivor, and the list of survivors shows what the tests do not really check. Coverage says a line ran; this says a test would notice.
-# Weekly and by hand: a run takes long. The first runs only measure (break threshold 0 in backend/stryker-config.json): the score goes to the job summary and
-# the full report is kept for 30 days; when the score is known, the break threshold is set just below it and then only raised (docs/testing.md).
+# Weekly and by hand: a run takes about a quarter of an hour. The score goes to the job summary and the full report is kept for 30 days; the run fails below the
+# break threshold of backend/stryker-config.json, which is set just below the measured score and only raised (docs/testing.md). A pull request that changes these
+# files gets a short run of one file without the threshold.
 on:
   schedule:
     - cron: "23 3 * * 0"
@@ -52,10 +53,13 @@ jobs:
         working-directory: backend/src/Vinette.Core
         env:
           EVENT: ${{ github.event_name }}
+          # The long fuzz rounds (Category=Long) are skipped: 8 tests take twenty times as long as the other 630, and each of them has a quick twin.
+          VINETTE_MUTATION_RUN: "1"
         run: |
+          # The break threshold is the score of the whole project, so the one-file check of a pull request is not held to it.
           extra=()
-          if [ "$EVENT" = "pull_request" ]; then extra=(--mutate "TwoFactor/Totp.cs"); fi
-          dotnet dotnet-stryker --config-file ../../stryker-config.json "${extra[@]}"
+          if [ "$EVENT" = "pull_request" ]; then extra=(--mutate "TwoFactor/Totp.cs" --break-at 0); fi
+          dotnet dotnet-stryker --config-file ../../stryker-config.json --concurrency 4 "${extra[@]}"
 
       - name: Score in the job summary
         if: always()

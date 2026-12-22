@@ -14,8 +14,8 @@
     "concurrency": 2,
     "thresholds": {
       "high": 85,
-      "low": 65,
-      "break": 0
+      "low": 83,
+      "break": 83
     },
     "ignore-mutations": [
       "string",
