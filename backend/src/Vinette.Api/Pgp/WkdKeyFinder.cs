@@ -6,6 +6,7 @@ using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
 using Vinette.Api.Configuration;
 using Vinette.Api.Mail.Images;
+using Vinette.Core.Telemetry;
 
 namespace Vinette.Api.Pgp;
 
@@ -212,12 +213,14 @@ public sealed class WkdKeyFinder : IWkdKeyFinder, IDisposable
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(options.RequestTimeout);
+        using var call = ExternalCalls.Start(ExternalCalls.Targets.Wkd, "fetch");
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, url);
             request.Headers.Referrer = null;
             request.Headers.UserAgent.ParseAdd("Mozilla/5.0 (compatible)");
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
+            call.Finish(ExternalCalls.Outcomes.Ok); // the server answered; "no key here" is an ordinary answer
             if (response.StatusCode != HttpStatusCode.OK || response.Content.Headers.ContentLength > options.MaxKeyBytes)
             {
                 return null;
@@ -244,7 +247,13 @@ public sealed class WkdKeyFinder : IWkdKeyFinder, IDisposable
         {
             if (cancellationToken.IsCancellationRequested)
             {
+                call.Finish(ExternalCalls.Outcomes.Cancelled);
                 throw;
+            }
+
+            if (exception is OperationCanceledException)
+            {
+                call.Finish(ExternalCalls.Outcomes.Timeout);
             }
 
             return null;

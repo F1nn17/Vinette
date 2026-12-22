@@ -4,6 +4,7 @@ using System.Text;
 using System.Xml;
 using System.Xml.Linq;
 using Vinette.Core.Mail;
+using Vinette.Core.Telemetry;
 
 namespace Vinette.Api.Dav;
 
@@ -128,18 +129,29 @@ internal sealed partial class DavClient(IHttpClientFactory clients, string clien
         limit.CancelAfter(timeout);
         // A quiet connection that the server has already closed fails the first read once; reads are safe to repeat, changes are not.
         var attempts = method == HttpMethod.Get || method.Method is "PROPFIND" or "REPORT" ? 2 : 1;
+        // The operation of the span is the HTTP method from a short fixed list, never the address or the collection.
+        using var call = ExternalCalls.Start(ExternalCalls.Targets.Dav, method.Method is "GET" or "PUT" or "DELETE" or "PROPFIND" or "REPORT" or "MKCALENDAR" or "MKCOL" or "PROPPATCH" ? method.Method.ToLowerInvariant() : "other");
         for (var attempt = 1; ; attempt++)
         {
             try
             {
-                return await SendOnceAsync().ConfigureAwait(false);
+                var answer = await SendOnceAsync().ConfigureAwait(false);
+                call.Finish(ExternalCalls.Outcomes.Ok);
+                return answer;
             }
             catch (HttpRequestException) when (attempt < attempts && !cancellationToken.IsCancellationRequested)
             {
+                call.Retry();
                 await Task.Delay(TimeSpan.FromMilliseconds(200), cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                call.Finish(ExternalCalls.Outcomes.Cancelled);
+                throw;
             }
             catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or OperationCanceledException && !cancellationToken.IsCancellationRequested)
             {
+                call.Finish(exception is HttpRequestException ? ExternalCalls.Outcomes.Error : ExternalCalls.Outcomes.Timeout);
                 ServerFailed(logger, exception.GetType().Name);
                 throw unavailable("The server could not be reached.", exception);
             }
