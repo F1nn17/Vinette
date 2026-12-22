@@ -22,7 +22,7 @@
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="11.0.1" />
     <!-- Two-factor sign-in with passkeys (VIN-213, ADR-0025). Fido2 (formerly Fido2NetLib), MIT; brings Fido2.Models (MIT), System.Formats.Cbor (MIT) and NSec.Cryptography (MIT, libsodium) for Ed25519. -->
     <PackageVersion Include="Fido2" Version="4.3.3" />
-    <PackageVersion Include="HtmlSanitizer" Version="11.0.90" />
+    <PackageVersion Include="HtmlSanitizer" Version="11.0.103" />
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="11.0.1" />
     <PackageVersion Include="Microsoft.Extensions.ApiDescription.Server" Version="11.0.1" />
     <!-- Tests. xunit.v3 Apache-2.0, Testcontainers MIT, coverlet MIT. -->
