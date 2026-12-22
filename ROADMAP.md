@@ -854,5 +854,5 @@
   Готово, когда: тесты на `auth_time` и `max_age` в `OidcSignInTests`.
 - [x] **VIN-319 · Сессии закрытого ящика завершаются без запроса человека** (2026-12-22, 5b974c9) (аудит № 14, T-3; ASVS 5.0 7.4.2) — отказ пароля на наблюдающем соединении завершает сессии.
   Готово, когда: тесты `MailboxWatcherTests`, `RejectedSessionsTests` и `MailHubTests` против Dovecot.
-- [x] **VIN-320 · Пакет для пентеста, security.txt, остатки ASVS, модель угроз** (2026-12-22, 266717d, d116c21) (аудит № 14, T-3) — [pentest-package.md](docs/pentest-package.md), [access-and-data.md](docs/access-and-data.md), таблица остатков в [asvs.md](docs/asvs.md). Пентест не заказывается; остатки принял или перевёл в задачи владелец (22.12.2026); свой контакт в `security.txt` — `SecurityTxt:*`.
+- [x] **VIN-320 · Пакет для пентеста, security.txt, остатки ASVS, модель угроз** (2026-12-22, 266717d, d116c21, 6a45d27) (аудит № 14, T-3) — [pentest-package.md](docs/pentest-package.md), [access-and-data.md](docs/access-and-data.md), таблица остатков в [asvs.md](docs/asvs.md). Пентест не заказывается; остатки принял или перевёл в задачи владелец (22.12.2026); свой контакт в `security.txt` — `SecurityTxt:*`.
   Готово, когда: `make lint` зелёный, `security.txt` отдаётся сервером, таблица остатков в PR, тесты `SecurityTxtTests`.
