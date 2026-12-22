@@ -84,6 +84,47 @@ public sealed class ICalSeriesTests
     }
 
     [Theory]
+    [InlineData("FREQ=DAILY", 2)]
+    [InlineData("FREQ=WEEKLY", 1)]
+    [InlineData("FREQ=WEEKLY;BYDAY=MO,SU", 1)] // the week that holds days past the end is not opened
+    [InlineData("FREQ=MONTHLY", 1)]
+    public void A_Series_At_The_Very_End_Of_The_Calendar_Stops_Instead_Of_Failing(string rule, int times)
+    {
+        // A date no program should send, and one a stranger can: 9999-12-30 is a Thursday, two days before there are no more days.
+        Assert.Equal(times, Times(rule, "99991230T080000Z", "9999-01-01T00:00:00", "9999-12-31T23:00:00").Length);
+    }
+
+    [Fact]
+    public void A_Long_Occurrence_That_Would_End_After_The_Last_Day_Ends_With_It()
+    {
+        var events = ICalCodec.Parse(Ics(Event("DTSTART:99991220T080000Z", "DTEND:99991230T080000Z", "RRULE:FREQ=DAILY;COUNT=5")))!.Events;
+
+        var times = ICalCodec.Expand(events, Utc("9999-01-01T00:00:00"), Utc("9999-12-31T23:00:00"));
+
+        Assert.Equal(5, times.Count);
+        Assert.Equal(DateTimeOffset.MaxValue, times[^1].End);
+    }
+
+    [Theory]
+    [InlineData("DTSTART;TZID=America/New_York:99991231T230000")]
+    [InlineData("DTSTART;TZID=Europe/Berlin:00010101T000000")]
+    [InlineData("DTSTART:20261120T090000Z\r\nDURATION:P100000D\r\nEXDATE;TZID=America/New_York:99991231T230000")]
+    [InlineData("DTSTART:99991231T230000Z\r\nDURATION:P1D")]
+    [InlineData("DTSTART;VALUE=DATE:99991231")]
+    public void A_Time_At_The_Edge_Of_The_Calendar_Is_Read_Without_A_Failure(string lines) =>
+        Assert.NotNull(ICalCodec.Parse(Ics(Event(lines))));
+
+    [Fact]
+    public void A_Length_No_Calendar_Can_Hold_Is_Not_Taken()
+    {
+        var endless = "DURATION:P" + string.Concat(Enumerable.Repeat("100000W", 20));
+
+        var e = ICalCodec.Parse(Ics(Event("DTSTART:20261120T090000Z", endless)))!.Events.Single();
+
+        Assert.Equal(e.Start, e.End);
+    }
+
+    [Theory]
     [InlineData("20261120T100000Z", "20261120T100000Z", true)] // no length, at the start of the range
     [InlineData("20261120T120000Z", "20261120T120000Z", false)] // no length, at its end
     [InlineData("20261120T090000Z", "20261120T100000Z", false)] // ends as the range begins

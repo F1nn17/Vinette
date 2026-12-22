@@ -153,7 +153,8 @@ public static partial class ICalCodec
             }
 
             var length = e.End - e.Start;
-            if (e.Recurrence is not { } rule || e.RecurrenceId is not null)
+            var rule = e.Recurrence;
+            if (rule is null || e.RecurrenceId is not null)
             {
                 if (Overlaps(e.Start, e.End, from, to))
                 {
@@ -184,7 +185,7 @@ public static partial class ICalCodec
                     continue;
                 }
 
-                var finish = start + length;
+                var finish = Later(start, length);
                 if (Overlaps(start, finish, from, to))
                 {
                     result.Add(new CalendarOccurrence(e, start, finish, true));
@@ -241,26 +242,35 @@ public static partial class ICalCodec
                 yield break;
             }
 
-            IEnumerable<DateTime> period;
-            try
-            {
-                period = rule.Frequency switch
-                {
-                    "DAILY" => DailyPeriod(first, rule, k),
-                    "WEEKLY" => WeeklyPeriod(first, rule, k),
-                    "MONTHLY" => MonthlyPeriod(first, rule, k),
-                    _ => YearlyPeriod(first, rule, k),
-                };
-            }
-            catch (ArgumentOutOfRangeException)
+            if (Period(first, rule, k) is not { } days)
             {
                 yield break; // past the year 9999
             }
 
-            foreach (var day in period.Where(d => d >= first).Order())
+            foreach (var day in days)
             {
                 yield return day;
             }
+        }
+    }
+
+    /// <summary>The days of the <paramref name="k"/>-th period of the rule from the start on, in order; null when the period is past the end of the calendar.</summary>
+    private static List<DateTime>? Period(DateTime first, RecurrenceRule rule, int k)
+    {
+        try
+        {
+            var days = rule.Frequency switch
+            {
+                "DAILY" => DailyPeriod(first, rule, k),
+                "WEEKLY" => WeeklyPeriod(first, rule, k),
+                "MONTHLY" => MonthlyPeriod(first, rule, k),
+                _ => YearlyPeriod(first, rule, k),
+            };
+            return [.. days.Where(d => d >= first).Order()];
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            return null;
         }
     }
 

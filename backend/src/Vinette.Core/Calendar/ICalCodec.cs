@@ -91,6 +91,11 @@ public static partial class ICalCodec
     {
         var unspecified = DateTime.SpecifyKind(local, DateTimeKind.Unspecified);
         var offset = zone.IsInvalidTime(unspecified) ? zone.BaseUtcOffset : zone.GetUtcOffset(unspecified);
-        return new DateTimeOffset(unspecified, offset).ToUniversalTime();
+
+        // In the first and last hours of the calendar the instant in UTC would fall outside it: it stays at the edge (a stranger can write any year).
+        return new DateTimeOffset(Math.Clamp(unspecified.Ticks - offset.Ticks, DateTime.MinValue.Ticks, DateTime.MaxValue.Ticks), TimeSpan.Zero);
     }
+
+    /// <summary><paramref name="at"/> and a length (zero or more) after it; the last moment there is when that is past the end of the calendar.</summary>
+    private static DateTimeOffset Later(DateTimeOffset at, TimeSpan length) => length > DateTimeOffset.MaxValue - at ? DateTimeOffset.MaxValue : at + length;
 }

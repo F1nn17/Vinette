@@ -153,7 +153,7 @@ public static partial class ICalCodec
             var end = input.End.UtcDateTime.Date;
             if (end <= start)
             {
-                end = start.AddDays(1);
+                end = start == DateTime.MaxValue.Date ? start : start.AddDays(1);
             }
 
             lines.Add("DTSTART;VALUE=DATE:" + start.ToString("yyyyMMdd", CultureInfo.InvariantCulture));

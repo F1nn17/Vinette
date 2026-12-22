@@ -173,16 +173,16 @@ public static partial class ICalCodec
         }
         else if (duration is not null && ReadDuration(duration.Value) is { } span && span >= TimeSpan.Zero)
         {
-            endInstant = startInstant + span;
+            endInstant = Later(startInstant, span);
         }
         else
         {
-            endInstant = first.AllDay ? startInstant.AddDays(1) : startInstant;
+            endInstant = first.AllDay ? Later(startInstant, TimeSpan.FromDays(1)) : startInstant;
         }
 
         if (first.AllDay && endInstant <= startInstant)
         {
-            endInstant = startInstant.AddDays(1);
+            endInstant = Later(startInstant, TimeSpan.FromDays(1));
         }
 
         RecurrenceRule? recurrence = null;
@@ -367,6 +367,7 @@ public static partial class ICalCodec
             }
         }
 
-        return double.IsNaN(total) || haveNumber ? null : TimeSpan.FromSeconds(negative ? -total : total);
+        // A length of more than the calendar holds is no length (and would not fit a TimeSpan).
+        return double.IsNaN(total) || haveNumber || total > DateTime.MaxValue.Ticks / TimeSpan.TicksPerSecond ? null : TimeSpan.FromSeconds(negative ? -total : total);
     }
 }
