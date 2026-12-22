@@ -25,10 +25,15 @@ internal static partial class OidcSignIn
     internal const string UnverifiedLocation = "/login?sso=unverified";
     internal const string SubjectMismatchLocation = "/login?sso=subjectMismatch";
     internal const string AssuranceLocation = "/login?sso=assurance";
+    internal const string StaleLocation = "/login?sso=stale";
 
     /// <summary>The reasons written to the audit log (VIN-308).</summary>
     internal const string SubjectMismatchReason = "oidc_subject_mismatch";
     internal const string AssuranceReason = "oidc_assurance_insufficient";
+    internal const string StaleReason = "oidc_authentication_too_old";
+
+    /// <summary>How far the clocks of the provider and of Vinette may differ when <c>auth_time</c> is judged.</summary>
+    internal static readonly TimeSpan ClockSkew = TimeSpan.FromMinutes(5);
 
     internal const string RefreshExpiresInKey = "vinette.refresh_expires_in";
 
@@ -79,6 +84,16 @@ internal static partial class OidcSignIn
             AssuranceInsufficient(logger, subject);
             audit.Record(new Vinette.Api.Audit.AuditEvent("auth.sso", "refused", address, ip, new Dictionary<string, string> { ["reason"] = AssuranceReason, ["subject"] = subject }));
             http.Response.Redirect(AssuranceLocation);
+            return;
+        }
+
+        // How long ago the person proved who they are (VIN-318): with the hardened profile it must be recent; max_age asked the provider for that, and this checks it did.
+        var hardening = services.GetRequiredService<IOptions<HardeningOptions>>().Value;
+        if (hardening.Enabled && !AuthenticationFresh(idToken?.Claims, time.GetUtcNow(), hardening.MaxAuthenticationAge))
+        {
+            AuthenticationStale(logger, subject);
+            audit.Record(new Vinette.Api.Audit.AuditEvent("auth.sso", "refused", address, ip, new Dictionary<string, string> { ["reason"] = StaleReason, ["subject"] = subject }));
+            http.Response.Redirect(StaleLocation);
             return;
         }
 
@@ -256,6 +271,22 @@ internal static partial class OidcSignIn
     }
 
     /// <summary>
+    /// Whether <c>auth_time</c> (seconds since 1970) of the identity token is no older than <paramref name="maxAge"/>, give or take <see cref="ClockSkew"/>.
+    /// A token without it, with another kind of value, or with a time in the future is not fresh.
+    /// </summary>
+    internal static bool AuthenticationFresh(IEnumerable<System.Security.Claims.Claim>? claims, DateTimeOffset now, TimeSpan maxAge)
+    {
+        var value = claims?.FirstOrDefault(c => c.Type == "auth_time")?.Value;
+        if (!long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var seconds) || seconds > DateTimeOffset.MaxValue.ToUnixTimeSeconds())
+        {
+            return false;
+        }
+
+        var age = now - DateTimeOffset.FromUnixTimeSeconds(seconds);
+        return age <= maxAge + ClockSkew && age >= -ClockSkew;
+    }
+
+    /// <summary>
     /// The identity token as the provider wrote it (its signature was checked in <see cref="RequireSignatureAsync"/>). The handler removes <c>iss</c> and <c>acr</c> from the claims of the principal, so they
     /// are read from the token itself.
     /// </summary>
@@ -318,6 +349,9 @@ internal static partial class OidcSignIn
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Sign-in refused: the identity token does not show the level or method of authentication that Auth:Oidc:RequiredAcr/RequiredAmr ask for (oidc_assurance_insufficient), subject {Subject}")]
     private static partial void AssuranceInsufficient(ILogger logger, string subject);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Sign-in refused: the person signed in at the identity provider longer ago than Hardening:MaxAuthenticationAge allows, or the identity token has no auth_time (oidc_authentication_too_old), subject {Subject}")]
+    private static partial void AuthenticationStale(ILogger logger, string subject);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Sign-in refused: the identity token has no issuer or no subject")]
     private static partial void NoSubject(ILogger logger);
