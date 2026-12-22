@@ -2,7 +2,8 @@
 /// <reference types="node" />
 // The hand-written RSA of S/MIME (VIN-278): blinding, the check of the padding, and the published test vectors of Project Wycheproof (Apache-2.0, not kept in the
 // repository: the files carry private keys, so they are read from the folder in WYCHEPROOF_DIR when it is set; `node scripts/fetch-wycheproof.mjs <folder>` loads them).
-import { existsSync, readFileSync } from 'node:fs';
+// With the variable set, a missing file is a failure, not a skip (VIN-314); the nightly job of long-tests.yml sets it.
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { bytesToBigInt } from './asn1';
@@ -177,9 +178,13 @@ interface Group {
 const folder = process.env.WYCHEPROOF_DIR;
 describe.skipIf(!folder)('the test vectors of Project Wycheproof (RSAES-PKCS1-v1_5)', () => {
   for (const bits of [2048, 3072, 4096]) {
-    const file = folder ? join(folder, `rsa_pkcs1_${bits}_test.json`) : '';
-    it.skipIf(!file || !existsSync(file))(`${bits}-bit keys`, () => {
-      const data = JSON.parse(readFileSync(file, 'utf8')) as { testGroups: Group[] };
+    it(`${bits}-bit keys`, () => {
+      const name = `rsa_pkcs1_${bits}_test.json`;
+      // Throws when the file is not there: a folder that was asked for and not loaded must not pass.
+      const data = JSON.parse(readFileSync(join(folder!, name), 'utf8')) as {
+        numberOfTests: number;
+        testGroups: Group[];
+      };
       let count = 0;
       for (const group of data.testGroups) {
         const groupKey = parsePkcs8Rsa(fromHex(group.privateKeyPkcs8));
@@ -203,7 +208,9 @@ describe.skipIf(!folder)('the test vectors of Project Wycheproof (RSAES-PKCS1-v1
           }
         }
       }
+      console.log(`Wycheproof ${name}: ${count} vectors checked`);
       expect(count).toBeGreaterThan(50);
+      expect(count).toBe(data.numberOfTests);
     });
   }
 });
