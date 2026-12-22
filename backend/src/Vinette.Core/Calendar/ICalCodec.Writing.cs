@@ -232,6 +232,7 @@ public static partial class ICalCodec
     private static string Utc(DateTime utc) => utc.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture);
 
     /// <summary>Puts the own lines into the master event of an existing text, keeping the rest. False if the text has no master event.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1502", Justification = "Complexity 37 when the limit of 25 was introduced (VIN-316).")]
     private static bool TryReplace(string existing, CalendarEventInput input, List<string> own, string? organizer, out string result)
     {
         result = string.Empty;

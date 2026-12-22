@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 import * as openpgp from 'openpgp';
 import { accounts, signIn } from './helpers';
 import { remove, saveMail } from './mail-helpers';

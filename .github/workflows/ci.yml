@@ -160,7 +160,7 @@ jobs:
   gate:
     name: CI result
     if: always()
-    needs: [dependencies, check, coverage, integration, e2e, helm, secrets, docker, backup-restore]
+    needs: [dependencies, check, coverage, integration, coverage-combined, e2e, helm, secrets, docker, backup-restore]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -173,6 +173,33 @@ jobs:
           echo "A job did not succeed (failed, cancelled or skipped):" >&2
           echo "$NEEDS" | jq -r 'to_entries[] | select(.value.result != "success") | "  \(.key): \(.value.result)"' >&2
           exit 1
+
+  # Most of the mail code is only run by the integration tests (VIN-315): the unit and the integration reports are merged and held against their own floors.
+  coverage-combined:
+    name: Coverage with the integration tests
+    needs: [coverage, integration]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: coverage-and-reports
+          path: reports/unit
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: coverage-integration
+          path: reports/integration
+
+      - run: node scripts/coverage-ratchet.mjs --section backendWithIntegration --backend reports
 
   integration:
     name: Integration tests (Dovecot in Docker)
@@ -214,7 +241,7 @@ jobs:
       - run: make setup
       # The TRX reports say how many tests ran (the filter may match nothing; the host may die): the summary below and the floors in
       # scripts/test-baseline.json turn "ran fewer than before" into a failure (VIN-280).
-      - run: make test-integration TEST_ARGS="--report-trx"
+      - run: make test-integration TEST_ARGS="--report-trx --coverlet --coverlet-output-format cobertura"
 
       - name: Summary of the integration tests
         if: always()
@@ -227,6 +254,14 @@ jobs:
           name: trx-integration
           path: backend/TestResults/*.trx
           if-no-files-found: warn
+          retention-days: 14
+
+      - name: Keep the coverage of the integration tests
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: coverage-integration
+          path: backend/TestResults/coverage*.xml
+          if-no-files-found: error
           retention-days: 14
 
   e2e:
@@ -320,10 +355,10 @@ jobs:
           retention-days: 7
 
   lighthouse:
-    name: Lighthouse (optional, report only)
+    name: Lighthouse (optional)
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # Not a gate (VIN-279): there are no thresholds yet; the report is kept as an artifact and read by a person.
+    # Not a gate (VIN-279): a score below the thresholds in frontend/lighthouserc.json turns this job red, but it does not block a merge.
     continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -349,6 +384,11 @@ jobs:
       - name: Measure the sign-in page (mobile profile)
         working-directory: frontend
         run: npx --yes @lhci/cli@0.18.0 collect --config=lighthouserc.json && npx --yes @lhci/cli@0.18.0 upload --config=lighthouserc.json
+
+      # The thresholds are what four runs of this job measured (VIN-317, docs/testing.md); the job itself stays optional.
+      - name: Hold the scores to the thresholds
+        working-directory: frontend
+        run: npx --yes @lhci/cli@0.18.0 assert --config=lighthouserc.json
 
       - name: Keep the report
         if: always()

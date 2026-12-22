@@ -38,6 +38,7 @@ internal static partial class OidcSignIn
 
     internal const string RefreshExpiresInKey = "vinette.refresh_expires_in";
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1502", Justification = "Complexity 36 when the limit of 25 was introduced (VIN-316).")]
     internal static async Task CompleteAsync(TicketReceivedContext context)
     {
         var http = context.HttpContext;

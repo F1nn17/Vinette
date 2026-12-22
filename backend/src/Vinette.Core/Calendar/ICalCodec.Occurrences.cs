@@ -232,6 +232,7 @@ public static partial class ICalCodec
     /// (the rest of the series' event — people, alarms — is copied into it; a reminder in the input changes its plain alarm). Null if the text holds no series, the time is not
     /// one of its times, or the input is a whole-day event where the series is timed (or the other way round).
     /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1502", Justification = "Complexity 26 when the limit of 25 was introduced (VIN-316).")]
     public static string? ChangeOccurrence(string existing, DateTimeOffset at, CalendarEventInput input, TimeZoneInfo zone, DateTimeOffset? now = null)
     {
         if (Parts(existing) is not { } parts || MasterIndex(parts) is var m && m < 0 || MasterOf(existing, zone) is not { } master || !IsInstance(master, at) || master.AllDay != input.AllDay)

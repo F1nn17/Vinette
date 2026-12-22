@@ -80,7 +80,7 @@ public sealed class MimeMessageParser : IMessageParser
 
         // The parts MimeKit took the bodies from are not attachments.
         var bodies = new List<TextPart>(2);
-        if (!string.IsNullOrEmpty(text) && message.BodyParts.OfType<TextPart>().FirstOrDefault(p => !p.IsHtml && p.Text == text) is { } plain)
+        if (!string.IsNullOrEmpty(text) && message.BodyParts.OfType<TextPart>().FirstOrDefault(p => !p.IsHtml && AsBody(p) == text) is { } plain)
         {
             bodies.Add(plain);
         }
@@ -191,6 +191,18 @@ public sealed class MimeMessageParser : IMessageParser
         {
             return Encoding.GetEncoding(1252).GetString(bytes);
         }
+    }
+
+    /// <summary>The text of a part as <see cref="MimeMessage.TextBody"/> gives it: the lines of <c>format=flowed</c> (RFC 3676) are joined.</summary>
+    private static string AsBody(TextPart part)
+    {
+        if (!part.IsFlowed)
+        {
+            return part.Text;
+        }
+
+        var delSp = string.Equals(part.ContentType.Parameters["delsp"], "yes", StringComparison.OrdinalIgnoreCase);
+        return new MimeKit.Text.FlowedToText { DeleteSpace = delSp }.Convert(part.Text);
     }
 
     private sealed class Counter

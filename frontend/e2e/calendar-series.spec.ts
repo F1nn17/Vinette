@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './test';
 import { accounts, signIn } from './helpers';
 
 // One time of a series and reminders (VIN-262, VIN-263): the real backend against the Radicale of `make dev-mail`. Bob has a daily all-day series that began

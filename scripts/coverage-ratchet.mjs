@@ -1,7 +1,7 @@
 // Coverage ratchet (VIN-280): line coverage of every backend project and of the frontend may not fall below the numbers in
 // scripts/coverage-baseline.json. The numbers only go up: when a change raises coverage, `--update` writes the new floor.
 //
-//   node scripts/coverage-ratchet.mjs [--backend backend/TestResults] [--frontend frontend/coverage] [--update] [--summary file.md]
+//   node scripts/coverage-ratchet.mjs [--section backendWithIntegration] [--backend backend/TestResults] [--frontend frontend/coverage] [--update] [--summary file.md]
 //
 // Backend input: Cobertura files from `dotnet test ... --coverlet --coverlet-output-format cobertura` (every test project writes its own; lines are
 // merged, a line counts as covered when any run hit it). Frontend input: `coverage-summary.json` from vitest (json-summary reporter).
@@ -17,14 +17,27 @@ const baselineFile = join(root, 'scripts', 'coverage-baseline.json');
 export const TOLERANCE = 0.3;
 
 /**
+ * The path of a file inside its project. Reports of different test projects name the same file differently (`src/Vinette.Core/Mail/Mbox.cs` against the
+ * repository's `backend/`, `Mail/Mbox.cs` against the project itself): without one spelling the file is counted twice and half of it looks untested.
+ */
+function projectPath(pkg, filename, sources) {
+  let path = filename.replaceAll('\\', '/');
+  const marker = `src/${pkg}/`;
+  if (!path.includes(marker) && sources.length === 1) path = sources[0] + path;
+  const at = path.lastIndexOf(marker);
+  return at < 0 ? path : path.slice(at + marker.length);
+}
+
+/**
  * Reads every `<class filename=...>` and its `<line number hits>` out of a Cobertura document: Map("Package|file" -> Map(line -> hits)).
  * The file names in the report are relative to the sources, so the package (the assembly) is part of the key.
  */
 export function parseCobertura(xml) {
   const files = new Map();
+  const sources = [...xml.matchAll(/<source>([^<]*)<\/source>/g)].map(([, source]) => source.replaceAll('\\', '/').replace(/\/?$/, '/'));
   for (const [, pkg, packageBody] of xml.matchAll(/<package\b[^>]*?\bname="([^"]+)"[^>]*>([\s\S]*?)<\/package>/g)) {
     for (const [, filename, body] of packageBody.matchAll(/<class\b[^>]*?\bfilename="([^"]+)"[^>]*>([\s\S]*?)<\/class>/g)) {
-      const key = `${pkg}|${filename.replaceAll('\\', '/')}`;
+      const key = `${pkg}|${projectPath(pkg, filename, sources)}`;
       const lines = files.get(key) ?? new Map();
       for (const [, line, hits] of body.matchAll(/<line\b[^>]*?\bnumber="(\d+)"[^>]*?\bhits="(\d+)"/g)) {
         lines.set(Number(line), Math.max(lines.get(Number(line)) ?? 0, Number(hits)));
@@ -117,6 +130,8 @@ function main() {
   const baseline = JSON.parse(readFileSync(baselineFile, 'utf8'));
   const sections = [];
   const failures = [];
+  // The unit run and the run that also has the integration tests are held against their own floors (`--section backendWithIntegration`, which has no front end).
+  const section = option('--section', 'backend');
 
   const backendDir = resolve(root, option('--backend', 'backend'));
   const reports = findFiles(backendDir, (name) => /^coverage.*\.xml$/.test(name));
@@ -124,14 +139,16 @@ function main() {
     failures.push(`No Cobertura reports under ${backendDir}: the backend tests did not run with --coverlet`);
   } else {
     const current = projectCoverage(mergeCoverage(reports.map((file) => parseCobertura(readFileSync(file, 'utf8')))));
-    const result = compare(current, baseline.backend ?? {});
-    sections.push(toMarkdown('Backend coverage', result.rows));
+    const result = compare(current, baseline[section] ?? {});
+    sections.push(toMarkdown(section === 'backend' ? 'Backend coverage' : 'Backend coverage with the integration tests', result.rows));
     failures.push(...result.failures);
-    if (update) baseline.backend = { ...baseline.backend, ...result.raised };
+    if (update) baseline[section] = { ...baseline[section], ...result.raised };
   }
 
   const summaryFile = join(resolve(root, option('--frontend', 'frontend/coverage')), 'coverage-summary.json');
-  if (!existsSync(summaryFile)) {
+  if (section !== 'backend') {
+    // Nothing to read: the front end has no integration run.
+  } else if (!existsSync(summaryFile)) {
     failures.push(`${summaryFile} not found: the frontend tests did not run with coverage`);
   } else {
     const total = JSON.parse(readFileSync(summaryFile, 'utf8')).total;

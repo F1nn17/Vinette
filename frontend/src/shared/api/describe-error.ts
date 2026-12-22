@@ -8,6 +8,7 @@ export type Translate = TFunction;
  * A text for the user for a failed API call (no technical wording, see docs/design/DESIGN.md). Codes are listed in
  * docs/api-errors.md; the ones about the mail connection are explained here for every screen that talks to the mail.
  */
+// eslint-disable-next-line complexity -- 64 when the limit of 25 was introduced (VIN-316).
 export function describeApiError(error: unknown, t: Translate): string {
   if (error instanceof ApiError) {
     switch (error.code) {

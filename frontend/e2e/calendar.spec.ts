@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './test';
 import { accounts, signIn } from './helpers';
 
 // The calendar (VIN-225): the real backend against a real CalDAV server, the Radicale of `make dev-mail` (the config of Playwright points

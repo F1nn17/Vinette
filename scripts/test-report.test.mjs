@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { check, parseJunit, parsePlaywright, parseTrx, toMarkdown } from './test-report.mjs';
+import { check, parseJunit, parsePlaywright, parseTrx, toMarkdown , flakyMarkdown, flakyTitles } from './test-report.mjs';
 
 const trx = (executed, passed, failed, notExecuted) =>
   `<TestRun><ResultSummary><Counters total="${executed + notExecuted}" executed="${executed}" passed="${passed}" failed="${failed}" error="0" timeout="0" aborted="0" notExecuted="${notExecuted}" /></ResultSummary></TestRun>`;
@@ -37,4 +37,30 @@ test('a suite within the share of its floor is fine', () => {
 
 test('renders a table with retries', () => {
   assert.match(toMarkdown([parsePlaywright('e2e', JSON.stringify({ stats: { expected: 1, unexpected: 0, flaky: 1, skipped: 0 } }))]), /\| e2e \| 2 \| 2 \| 0 \| 0 \| 1 \|/);
+});
+
+test('names the scenarios that passed only on a retry, with their file and group', () => {
+  const report = JSON.stringify({
+    suites: [
+      {
+        title: 'auth.spec.ts',
+        suites: [
+          {
+            title: 'signing in',
+            specs: [
+              { title: 'with a wrong password', tests: [{ status: 'flaky' }] },
+              { title: 'with a right one', tests: [{ status: 'expected' }] },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+  const titles = flakyTitles(report);
+  assert.deepEqual(titles, ['auth.spec.ts › signing in › with a wrong password']);
+  assert.match(flakyMarkdown(titles), /Flaky scenarios[\s\S]*with a wrong password/);
+});
+
+test('says nothing when no scenario was flaky', () => {
+  assert.equal(flakyMarkdown(flakyTitles('{"suites":[]}')), '');
 });

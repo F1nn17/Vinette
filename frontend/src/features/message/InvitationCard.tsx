@@ -27,6 +27,7 @@ const ANSWERS = [
   ['declined', 'decline', 'secondary'],
 ] as const;
 
+// eslint-disable-next-line complexity -- 38 when the limit of 25 was introduced (VIN-316).
 function Card({ message, invitation }: { message: MessageDetail; invitation: Invitation }) {
   const { t, i18n } = useTranslation();
   const toast = useToast();

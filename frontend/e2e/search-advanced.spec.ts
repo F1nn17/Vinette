@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './test';
 import { accounts, signIn, signOutViaApi } from './helpers';
 
 // Advanced search and saved searches (VIN-217): the real backend and a real Dovecot with the test mails of `make seed`. Bob's mailbox.

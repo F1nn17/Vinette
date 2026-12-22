@@ -7,6 +7,7 @@ import type { Keyring } from './keyring';
 import type { Protection } from './protect';
 
 /** "Message protection" of the editor's right column: encrypt and sign with keys kept in this browser (VIN-226). */
+// eslint-disable-next-line complexity -- 31 when the limit of 25 was introduced (VIN-316).
 export function ProtectCard({
   ring,
   smime,

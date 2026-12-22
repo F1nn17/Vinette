@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 import { accounts, signIn, signOutViaApi } from './helpers';
 
 // Filters (VIN-211, VIN-212): a rule is made, switched off and deleted; the automatic reply and the forwarding are saved (the forwarding only after the

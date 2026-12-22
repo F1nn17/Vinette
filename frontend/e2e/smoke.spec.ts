@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 import { waitForAppReady } from './helpers';
 
 test('login page opens', async ({ page }) => {
