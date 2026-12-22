@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { onAccountGone, onMailOutdated, onUnauthorized } from '@/shared/api/client';
 import { setActiveAccount, useActiveAccount } from '@/shared/api/active-account';
+import { sessionEnded } from '@/shared/lib/session-end';
 import { ACCOUNTS_KEY, switchAccount, useAccounts } from '@/features/accounts/api';
 import { fetchMe, login, logout, logoutEverywhere, type Me } from './api';
 import { ME_KEY, SessionContext, type SessionValue } from './session-context';
@@ -43,6 +44,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   /** Forgets the user and every query cached while they were signed in. */
   const endSession = useCallback(() => {
     queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== ME_KEY[0] });
+    sessionEnded(); // the keys opened with a passphrase are locked again
     setActiveAccount(null);
     queryClient.setQueryData<Me | null>(ME_KEY, null);
   }, [queryClient]);
