@@ -29,7 +29,7 @@
 
 ## Что считается поддерживаемой конфигурацией
 
-Один экземпляр с `Session:Store=InMemory`, либо несколько с Redis (`Session:Store=Redis`, `Shared:Store=Redis`) и общим томом данных ([admin-guide.md](admin-guide.md), «Несколько экземпляров»). Строгая отказоустойчивость очереди отложенных писем на файловом томе не гарантируется ([threat-model.md](threat-model.md), «Остаточные риски»).
+Один экземпляр с `Session:Store=InMemory`, либо несколько экземпляров с Redis (`Session:Store=Redis`, `Shared:Store=Redis`; в Kubernetes — профиль `ha.enabled`, [helm.md](helm.md)). Ключи для скриптов, второй шаг входа, очередь отложенных писем и цепочки обновления в таком режиме лежат в Redis (`AppTokens:Store`, `TwoFactor:Store`, `Scheduling:Store` = `Redis`), общий том нужен ключам Data Protection, настройкам и вложениям ([admin-guide.md](admin-guide.md), «Несколько экземпляров»). Файловое хранение этих данных рассчитано на один экземпляр: ключи для скриптов с несколькими экземплярами на файлах запускаться отказываются ([ADR-0032](adr/0032-redis-cas-for-critical-state.md)). Что и на каких версиях проверено — [support-matrix.md](support-matrix.md).
 
 ## Где задавать вопросы
 
