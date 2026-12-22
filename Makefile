@@ -24,7 +24,7 @@ DOTNET := cd $(BACKEND) && dotnet
 PNPM := cd $(FRONTEND) && corepack pnpm
 
 .DEFAULT_GOAL := help
-.PHONY: help setup dev dev-backend dev-frontend dev-mail dev-mail-check dev-mail-down seed seed-reset load-test build test coverage test-integration e2e lint check-version check-bundle check-licenses check-pins check-quarantine check-observability helm-ha-check upgrade-test third-party-licenses format check api-types docker scan-image package clean
+.PHONY: help setup dev dev-backend dev-frontend dev-mail dev-mail-check dev-mail-down seed seed-reset load-test build test coverage test-integration e2e lint check-version check-bundle check-licenses check-pins check-quarantine check-observability check-docs check-openapi helm-ha-check upgrade-test third-party-licenses format check api-types docker scan-image package clean
 
 help: ## Show available targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -106,7 +106,7 @@ ifneq ($(E2E_MAIL),0)
 endif
 	$(PNPM) e2e
 
-lint: check-version check-licenses check-pins check-quarantine check-observability ## Check code style, static analysis, versions and dependency licenses
+lint: check-version check-licenses check-pins check-quarantine check-observability check-docs ## Check code style, static analysis, versions and dependency licenses
 	$(DOTNET) format $(SLN) --verify-no-changes --no-restore
 	$(PNPM) lint
 
@@ -118,6 +118,9 @@ check-pins: ## Actions, base images and dev images are pinned (commit SHA, diges
 
 check-observability: ## The alert rules and the dashboard agree with the chart's copies and with docs/observability.md
 	node scripts/check-observability.mjs
+
+check-docs: ## ROADMAP counters, links between the documents and the make targets named in them agree with the repository
+	node scripts/check-docs.mjs
 
 check-quarantine: ## No unstable e2e scenario is in quarantine without an owner, or past its expiry date
 	node scripts/check-quarantine.mjs
@@ -140,6 +143,9 @@ check: lint test build check-bundle ## Everything CI runs: lint, test, build, bu
 api-types: ## Regenerate TypeScript API types from the backend OpenAPI document
 	$(DOTNET) build $(API) --no-restore --no-incremental -p:GenerateOpenApi=true
 	$(PNPM) api-types
+
+check-openapi: api-types ## The checked-in OpenAPI document and TypeScript types are what the code makes (fails with a diff if not: run `make api-types` and commit)
+	git diff --exit-code -- backend/openapi frontend/src/shared/api/schema.d.ts
 
 docker: ## Build the container image (IMAGE=vinette:dev)
 	docker build -f deploy/docker/Dockerfile --build-arg VERSION=$(VERSION) -t $(IMAGE) .

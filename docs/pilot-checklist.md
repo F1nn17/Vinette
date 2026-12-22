@@ -19,7 +19,7 @@
 
 ## Если реплик больше одной
 
-- `acceptMultipleReplicas: true`, `config.Shared__Store: Redis`, секрет `Redis__ConnectionString`; общий том `ReadWriteMany`; согласованные часы узлов ([helm.md](helm.md), [ADR-0011](adr/0011-shared-state-redis.md)).
+- Проще всего профиль `ha.enabled: true` ([helm.md](helm.md#высокая-доступность)): он сам требует Redis для сессий, общего состояния и хранилищ (`Session__Store`, `Shared__Store`, `TwoFactor__Store`, при ключах для скриптов `AppTokens__Store`), секрет `Redis__ConnectionString` и общий том `ReadWriteMany` (ключи Data Protection, настройки, вложения). Вручную — `acceptMultipleReplicas: true` и те же значения; согласованные часы узлов ([ADR-0011](adr/0011-shared-state-redis.md)). Redis с репликой и AOF: [admin-guide.md](admin-guide.md).
 - `Imap:MaxConnections` и `Imap:MaxIdleConnections` с Redis действуют на весь набор подов ([ADR-0021](adr/0021-shared-connection-count.md)).
 
 ## Желательно

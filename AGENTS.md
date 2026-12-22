@@ -64,6 +64,8 @@ GNU Make, .NET SDK (версия в [backend/global.json](backend/global.json)),
 | `make check-licenses` | лицензии всех зависимостей NuGet и npm совместимы с Apache-2.0 (политика — `scripts/license-policy.mjs`; нужен `make setup`) |
 | `make check-pins` | действия CI закреплены SHA коммита, внешние `FROM` — дигестом, образы dev-compose — точной версией (`scripts/check-pins.mjs`); входит в `make lint` |
 | `make check-observability` | правила оповещений и панель в `deploy/observability` совпадают с копиями в чарте, каждая метрика `vinette_*` описана в [docs/observability.md](docs/observability.md); входит в `make lint` |
+| `make check-openapi` | пересобирает OpenAPI и типы TypeScript и падает, если они отличаются от закоммиченных (после правки API запусти `make api-types` и закоммить); в CI — шаг после `make check` |
+| `make check-docs` | счётчики вех в ROADMAP.md совпадают с задачами, относительные ссылки в Markdown ведут на существующие файлы, `make …` из AGENTS.md и README.md — цели Makefile (`scripts/check-docs.mjs`); входит в `make lint` |
 | `make check-quarantine` | в карантине e2e (`frontend/e2e/quarantine.json`) нет записей без владельца и с истёкшим сроком; входит в `make lint` |
 | `make coverage` | модульные тесты с покрытием и отчётом о числе тестов; падает ниже границ `scripts/coverage-baseline.json` и `scripts/test-baseline.json` ([docs/testing.md](docs/testing.md)); в CI — отдельное задание, в `make check` не входит |
 | `make format` | автоформатирование |
