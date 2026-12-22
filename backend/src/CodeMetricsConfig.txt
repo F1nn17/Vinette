@@ -1,0 +1,3 @@
+# The cyclomatic complexity one method of the product may have (CA1502, VIN-316). 25 is the default of the rule. The methods that were longer when the rule
+# was switched on carry a SuppressMessage with their measured number: a list of debt, not a place for new entries.
+CA1502: 25

@@ -11,6 +11,7 @@ public static partial class ICalCodec
     /// Reads an iCalendar text; null if it is not one or holds no event. A time without a zone (a "floating" time) is taken in <paramref name="defaultZone"/> (UTC if
     /// none); a zone this machine does not know is treated the same way. Events without a <c>UID</c> or a start are left out.
     /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1502", Justification = "Complexity 33 when the limit of 25 was introduced (VIN-316).")]
     public static CalendarFile? Parse(string text, TimeZoneInfo? defaultZone = null)
     {
         if (text.Length is 0 or > MaxTextLength)
@@ -97,6 +98,7 @@ public static partial class ICalCodec
         return events.Count == 0 ? null : new CalendarFile(method is { Length: <= 20 } ? method : null, events);
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1502", Justification = "Complexity 41 when the limit of 25 was introduced (VIN-316).")]
     private static CalendarEvent? BuildEvent(List<Line> lines, TimeZoneInfo fallback, List<List<Line>> alarms)
     {
         string? uid = null;

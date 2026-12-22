@@ -125,3 +125,6 @@ dotnet_diagnostic.CA2229.severity = warning
 dotnet_diagnostic.CA2231.severity = warning
 dotnet_diagnostic.CA2235.severity = warning
 dotnet_diagnostic.CA2237.severity = warning
+
+# Complexity (VIN-316): see src/CodeMetricsConfig.txt.
+dotnet_diagnostic.CA1502.severity = warning

@@ -12,6 +12,7 @@ import { ContactForm } from './ContactForm';
  * The address book (DESIGN.md, «Контакты»): a list with search and groups on the left, the card (made or changed) on the right; on a narrow screen
  * one of them at a time. What is open is in the address (`?id=` or `?new=1`), so a card can be linked to and the back button closes it.
  */
+// eslint-disable-next-line complexity -- 32 when the limit of 25 was introduced (VIN-316).
 export function ContactsScreen() {
   const { t } = useTranslation();
   const [params, setParams] = useSearchParams();

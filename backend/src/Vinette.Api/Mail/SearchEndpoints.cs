@@ -40,6 +40,7 @@ public static class SearchEndpoints
     private static readonly HashSet<string> Known = new(["q", "in", "folder", "from", "since", "before", "minSize", "maxSize", "attachment", "unread", "flagged", "limit"], StringComparer.Ordinal);
 
     /// <summary>Reads the parameters of a search; false with the reason when they are not usable.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1502", Justification = "Complexity 32 when the limit of 25 was introduced (VIN-316).")]
     public static bool TryParse(IReadOnlyDictionary<string, StringValues> query, out MessageSearchRequest request, out string error)
     {
         request = null!;

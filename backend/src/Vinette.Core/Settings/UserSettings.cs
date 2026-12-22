@@ -196,6 +196,7 @@ public sealed record UserSettings
     /// Whether the settings are within the limits the store accepts (sizes and counts, no empty or control-character
     /// names): the store refuses what is not, so a client cannot fill the disk.
     /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1502", Justification = "Complexity 55 when the limit of 25 was introduced (VIN-316).")]
     public bool IsValid(out string? problem)
     {
         problem = null;

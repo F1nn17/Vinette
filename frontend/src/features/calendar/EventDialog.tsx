@@ -91,6 +91,7 @@ const datesOf = ({ allDay, startDate, startTime, endDate, endTime }: EventForm) 
   endTime,
 });
 
+// eslint-disable-next-line complexity -- 50 when the limit of 25 was introduced (VIN-316).
 function EventFormBody({
   event,
   view = null,

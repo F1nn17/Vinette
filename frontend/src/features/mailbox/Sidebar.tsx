@@ -147,6 +147,7 @@ export interface SidebarProps {
  * The folder panel (DESIGN.md §5): logo, account, "Compose", folders with counters, labels, storage. On a tablet it is a
  * rail of icons; on mobile the same content sits in a drawer.
  */
+// eslint-disable-next-line complexity -- 29 when the limit of 25 was introduced (VIN-316).
 export function Sidebar({
   address,
   folderSlug: current,
