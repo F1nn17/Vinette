@@ -36,6 +36,9 @@ internal static partial class OidcSignIn
     /// <summary>How far the clocks of the provider and of Vinette may differ when <c>auth_time</c> is judged.</summary>
     internal static readonly TimeSpan ClockSkew = TimeSpan.FromMinutes(5);
 
+    /// <summary>The signatures taken from the provider: never "none", never a shared-secret algorithm.</summary>
+    internal static readonly string[] SignatureAlgorithms = ["RS256", "RS384", "RS512", "ES256", "ES384", "ES512", "PS256", "PS384", "PS512"];
+
     internal const string RefreshExpiresInKey = "vinette.refresh_expires_in";
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1502", Justification = "Complexity 36 when the limit of 25 was introduced (VIN-316).")]
@@ -186,7 +189,7 @@ internal static partial class OidcSignIn
         // The refresh token goes to a chain of its own, and the session refers to it (ADR-0015): the sessions and the scheduled messages of this sign-in share one line of uses.
         var chainId = string.IsNullOrEmpty(refresh) ? null : await services.GetRequiredService<IRefreshChains>().CreateAsync(new RefreshGrant(refresh, validUntil), http.RequestAborted);
         var tokens = new OAuthTokens(access, null, expiresAt, chainId is null ? null : validUntil, properties.GetTokenValue("id_token"), chainId);
-        var session = await sessions.CreateAsync(address, tokens, rememberMe: false, clientIp, http.RequestAborted);
+        var session = await sessions.CreateAsync(address, tokens, rememberMe: false, clientIp, http.RequestAborted, SessionDevice.FromUserAgent(userAgent));
         SessionCookie.Write(http.Response, session.Id, rememberMe: false, services.GetRequiredService<IOptions<SessionLifetimeOptions>>().Value, time);
         _ = await Vinette.Api.Sessions.SessionLimit.EnforceAsync(http, session, http.RequestAborted);
         SignedIn(logger, address, clientIp);
@@ -220,7 +223,7 @@ internal static partial class OidcSignIn
             parameters.IssuerSigningKeys = configuration.SigningKeys;
             parameters.ValidIssuer = configuration.Issuer;
             parameters.ValidAudience = connect.ClientId;
-            parameters.ValidAlgorithms = ["RS256", "RS384", "RS512", "ES256", "ES384", "ES512", "PS256", "PS384", "PS512"]; // never "none", never a shared-secret algorithm
+            parameters.ValidAlgorithms = SignatureAlgorithms;
             var result = await handler.ValidateTokenAsync(idToken, parameters);
             if (result.IsValid)
             {

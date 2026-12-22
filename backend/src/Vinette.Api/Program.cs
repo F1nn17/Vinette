@@ -198,6 +198,7 @@ api.MapPgp();
 api.MapWkd();
 api.MapFilters();
 api.MapTwoFactor();
+Vinette.Api.Oidc.BackChannelLogout.MapBackChannelLogout(app, Vinette.Api.Oidc.OidcServices.ReadOptions(app.Configuration));
 app.MapHub<MailHub>("/hubs/mail");
 app.MapBranding();
 app.MapManifest();

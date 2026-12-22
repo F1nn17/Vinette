@@ -602,6 +602,16 @@
       "keys": "Ces clés pour les scripts continuent de fonctionner : {{names}}. Si vous avez changé le mot de passe ou activé la seconde étape par précaution, révoquez les clés.",
       "sites": "Les avis de nouveaux messages sont envoyés à : {{sites}}.",
       "link": "Voir les clés"
+    },
+    "sessions": {
+      "title": "Où vous êtes connecté",
+      "hint": "Appareil inconnu ? Fermez-le et changez de mot de passe.",
+      "current": "Cet appareil",
+      "signedIn": "Connexion : {{date}}",
+      "active": "Dernière activité : {{date}}",
+      "end": "Fermer",
+      "unknown": "Appareil inconnu",
+      "ended": "La session de cet appareil est fermée."
     }
   },
   "account": {

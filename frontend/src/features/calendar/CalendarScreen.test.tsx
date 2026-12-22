@@ -247,13 +247,21 @@ describe('CalendarScreen: the month', () => {
   it('shows the month, with the events of a day and a way into its week', async () => {
     renderScreen('/calendar?view=month&date=2026-12-16');
 
-    await screen.findByRole('button', { name: /^Планёрка/u });
+    await screen.findByRole('button', { name: /^10:00 Планёрка, /u });
     expect(document.querySelector('[aria-live="polite"]')).toHaveTextContent('Декабрь 2026');
     expect(screen.getByRole('button', { name: 'Месяц' })).toHaveAttribute('aria-pressed', 'true');
 
     await user().click(screen.getByRole('button', { name: /^Открыть неделю: .*15 декабря/u }));
     expect(screen.getByTestId('where')).toHaveTextContent('/calendar?date=2026-12-15');
     expect(screen.getByRole('button', { name: 'Неделя' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('names a timed event of a day cell with its start first, as the cell shows it (WCAG 2.5.3)', async () => {
+    renderScreen('/calendar?view=month&date=2026-12-16');
+
+    const chip = await screen.findByRole('button', { name: /^10:00 Планёрка, /u });
+    // The space is in the text itself: without it the check reads «10:00Планёрка», which the name does not contain.
+    expect(chip.textContent).toMatch(/^10:00 Планёрка/u);
   });
 
   it('switches to the month and back with the buttons of the panel', async () => {
@@ -276,7 +284,7 @@ describe('CalendarScreen: the month', () => {
     renderScreen('/calendar?view=month&date=2026-12-16');
 
     expect(await screen.findByRole('button', { name: 'ещё 2' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Дело 4/u })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Дело 4,/u })).not.toBeInTheDocument();
   });
 });
 
@@ -760,7 +768,7 @@ describe('CalendarScreen: the keyboard of the grid', () => {
 
   it('keeps one day of the month in the tab order and moves it with the arrows, Home and End', async () => {
     renderScreen('/calendar?view=month&date=2026-12-16');
-    await screen.findByRole('button', { name: /^Планёрка/u });
+    await screen.findByRole('button', { name: /^10:00 Планёрка, /u });
 
     const days = document.querySelectorAll<HTMLElement>('[data-day]');
     expect([...days].filter((d) => d.tabIndex === 0)).toHaveLength(1);
@@ -784,7 +792,7 @@ describe('CalendarScreen: the keyboard of the grid', () => {
 
   it('goes to another month with Page Down and keeps the focus on the same day there', async () => {
     renderScreen('/calendar?view=month&date=2026-12-16');
-    await screen.findByRole('button', { name: /^Планёрка/u });
+    await screen.findByRole('button', { name: /^10:00 Планёрка, /u });
 
     dayButton(/^Открыть неделю: .*16 декабря/u).focus();
     await user().keyboard('{PageDown}');

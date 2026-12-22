@@ -598,6 +598,16 @@
       "keys": "These keys for scripts keep working: {{names}}. If you changed the password or turned on the second step because of a suspicion, end the keys.",
       "sites": "News of new mail is sent to: {{sites}}.",
       "link": "See the keys"
+    },
+    "sessions": {
+      "title": "Where you're signed in",
+      "hint": "Don't recognize a device? End it and change your password.",
+      "current": "This device",
+      "signedIn": "Signed in: {{date}}",
+      "active": "Last active: {{date}}",
+      "end": "End",
+      "unknown": "Unknown device",
+      "ended": "Signed out on that device."
     }
   },
   "account": {

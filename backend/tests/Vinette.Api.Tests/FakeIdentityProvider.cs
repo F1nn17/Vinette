@@ -51,6 +51,9 @@ internal sealed class FakeIdentityProvider : HttpMessageHandler
     /// <summary>The <c>auth_time</c> claim; null leaves it out.</summary>
     public DateTimeOffset? AuthTime { get; set; }
 
+    /// <summary>The <c>sid</c> claim (the session at the provider); null leaves it out.</summary>
+    public string? SessionAtProvider { get; set; }
+
     public string Audience { get; set; } = ClientId;
 
     public string IssuerInToken { get; set; } = Authority;
@@ -239,6 +242,11 @@ internal sealed class FakeIdentityProvider : HttpMessageHandler
             claims["auth_time"] = authenticated.ToUnixTimeSeconds();
         }
 
+        if (SessionAtProvider is not null)
+        {
+            claims["sid"] = SessionAtProvider;
+        }
+
         if (email.Length > 0)
         {
             claims["email"] = email;
@@ -277,6 +285,32 @@ internal sealed class FakeIdentityProvider : HttpMessageHandler
             IssuedAt = DateTime.UtcNow,
             NotBefore = DateTime.UtcNow.AddSeconds(-5),
             SigningCredentials = new SigningCredentials(signing, SecurityAlgorithms.RsaSha256),
+        });
+    }
+
+    /// <summary>
+    /// A token of the back-channel logout, good unless <paramref name="change"/> spoils it (a claim set to null is left out); signed with the published
+    /// key unless <paramref name="unknownKey"/>.
+    /// </summary>
+    public string LogoutToken(DateTimeOffset now, string? sid, string? sub, Action<Dictionary<string, object?>>? change = null, bool unknownKey = false, string? issuer = null, string? audience = null)
+    {
+        var claims = new Dictionary<string, object?>
+        {
+            ["sid"] = sid,
+            ["sub"] = sub,
+            ["jti"] = Guid.NewGuid().ToString("N"),
+            ["events"] = new Dictionary<string, object> { ["http://schemas.openid.net/event/backchannel-logout"] = new Dictionary<string, object>() },
+        };
+        change?.Invoke(claims);
+        return new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
+        {
+            Issuer = issuer ?? Authority,
+            Audience = audience ?? ClientId,
+            Claims = claims.Where(c => c.Value is not null).ToDictionary(c => c.Key, c => c.Value!),
+            IssuedAt = now.UtcDateTime,
+            NotBefore = now.UtcDateTime,
+            Expires = now.AddMinutes(2).UtcDateTime,
+            SigningCredentials = new SigningCredentials(new RsaSecurityKey(unknownKey ? otherKey : key) { KeyId = "k1" }, SecurityAlgorithms.RsaSha256),
         });
     }
 

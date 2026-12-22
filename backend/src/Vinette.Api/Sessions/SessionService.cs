@@ -21,8 +21,9 @@ public sealed class SessionService(
         string password,
         bool rememberMe,
         string? clientIp,
-        CancellationToken cancellationToken) =>
-        AddAsync(address, protector.Protect(password), SessionSecretKind.Password, rememberMe, clientIp, cancellationToken);
+        CancellationToken cancellationToken,
+        SessionDevice? device = null) =>
+        AddAsync(address, protector.Protect(password), SessionSecretKind.Password, rememberMe, clientIp, cancellationToken, device);
 
     /// <summary>A sign-in that has passed the password and waits for the second factor: it opens nothing (<see cref="GetValidAsync"/> and <see cref="PeekAsync"/> do not see it).</summary>
     public Task<Session> CreatePendingAsync(string address, string password, bool rememberMe, string? clientIp, CancellationToken cancellationToken) =>
@@ -57,13 +58,14 @@ public sealed class SessionService(
         OAuthTokens tokens,
         bool rememberMe,
         string? clientIp,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        SessionDevice? device = null)
     {
         ArgumentNullException.ThrowIfNull(tokens);
-        return AddAsync(address, protector.Protect(tokens.Serialize()), SessionSecretKind.OAuth, rememberMe, clientIp, cancellationToken);
+        return AddAsync(address, protector.Protect(tokens.Serialize()), SessionSecretKind.OAuth, rememberMe, clientIp, cancellationToken, device);
     }
 
-    private async Task<Session> AddAsync(string address, ReadOnlyMemory<byte> secret, SessionSecretKind kind, bool rememberMe, string? clientIp, CancellationToken cancellationToken)
+    private async Task<Session> AddAsync(string address, ReadOnlyMemory<byte> secret, SessionSecretKind kind, bool rememberMe, string? clientIp, CancellationToken cancellationToken, SessionDevice? device = null)
     {
         var now = time.GetUtcNow();
         var session = new Session(
@@ -74,7 +76,8 @@ public sealed class SessionService(
             LastSeenAt: now,
             rememberMe,
             clientIp,
-            kind);
+            kind,
+            Device: device);
 
         await store.AddAsync(session, cancellationToken);
         return session;
@@ -204,6 +207,25 @@ public sealed class SessionService(
     /// <summary>The sessions of a mailbox, in no particular order.</summary>
     public async Task<IReadOnlyList<Session>> ListAsync(string address, CancellationToken cancellationToken) =>
         [.. (await store.ListForAddressAsync(address, cancellationToken)).Where(s => s.Kind != SessionSecretKind.PasswordAwaitingSecondFactor)];
+
+    /// <summary>The mailboxes that have a session <paramref name="select"/> picks. Looks at the whole store and ends nothing (VIN-333).</summary>
+    public async Task<IReadOnlyCollection<string>> FindMailboxesAsync(Func<Session, bool> select, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(select);
+        var found = new HashSet<string>(StringComparer.Ordinal);
+        _ = await store.RemoveWhereAsync(
+            session =>
+            {
+                if (select(session))
+                {
+                    _ = found.Add(Vinette.Core.Mail.MailboxKey.Of(session.Address));
+                }
+
+                return false;
+            },
+            cancellationToken);
+        return found;
+    }
 
     /// <summary>
     /// Ends the sessions of a mailbox that <paramref name="select"/> picks and returns their ids (so that their mail connections can be let go).
