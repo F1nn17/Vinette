@@ -1,0 +1,26 @@
+From: ivan@example.org
+To: bob@example.com
+Subject: =?koi8-r?B?883F1ME=?=
+Date: Mon, 14 Dec 2026 10:15:00 +0100
+X-Mailer: Microsoft Outlook 16.0
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="mix"
+
+--mix
+Content-Type: text/plain; charset="koi8-r"
+Content-Transfer-Encoding: 8bit
+
+Смета во вложении.
+--mix
+Content-Type: application/ms-tnef; name="winmail.dat"
+Content-Disposition: attachment; filename="winmail.dat"
+Content-Transfer-Encoding: base64
+
+eJ8+IgABAAAAAAAAAA==
+--mix
+Content-Type: application/octet-stream; name="=?koi8-r?B?083F1MEgxMXLwcLS2C54bHN4?="
+Content-Disposition: attachment; filename="=?koi8-r?B?083F1MEgxMXLwcLS2C54bHN4?="
+Content-Transfer-Encoding: base64
+
+UEsDBBQAAAAIAA==
+--mix--

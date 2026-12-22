@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 import { accounts, signIn, signOutViaApi } from './helpers';
 
 // Managing folders (VIN-210): make one in the settings, see it in the sidebar, rename it, hide it, delete it after a confirmation. The scenario removes

@@ -111,6 +111,7 @@ public static class SettingsEndpoints
     private static async Task<IResult> GetAsync(ClaimsPrincipal user, IUserSettingsStore store, CancellationToken cancellationToken) =>
         Results.Ok(ToDto(await store.GetAsync(user.Identity!.Name!, cancellationToken)));
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1502", Justification = "Complexity 48 when the limit of 25 was introduced (VIN-316).")]
     private static async Task<IResult> PatchAsync(SettingsPatch? patch, HttpContext http, ClaimsPrincipal user, IUserSettingsStore store, Vinette.Api.Audit.IAuditLog audit, Microsoft.Extensions.Options.IOptions<Vinette.Api.Configuration.IdentityOptions> identityOptions, CancellationToken cancellationToken)
     {
         if (patch is null)

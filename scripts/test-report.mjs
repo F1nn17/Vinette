@@ -47,6 +47,27 @@ export function parseJunit(name, xml) {
   return { name, executed: tests - skipped, passed: tests - skipped - failed, failed, skipped, retried: 0 };
 }
 
+/** The full titles of the scenarios of a Playwright report that passed only after a retry ("flaky"). */
+export function flakyTitles(json) {
+  const found = [];
+  const walk = (suite, path) => {
+    const here = suite.title ? [...path, suite.title] : path;
+    for (const spec of suite.specs ?? []) {
+      if (spec.tests?.some((t) => t.status === 'flaky')) found.push([...here, spec.title].join(' › '));
+    }
+    for (const child of suite.suites ?? []) walk(child, here);
+  };
+  for (const suite of JSON.parse(json).suites ?? []) walk(suite, []);
+  return found;
+}
+
+/** The section of the job summary about flaky scenarios, empty when there are none. */
+export function flakyMarkdown(titles) {
+  if (titles.length === 0) return '';
+  const lines = ['### Flaky scenarios (passed on a retry)', '', ...titles.map((t) => `- ${t}`), '', 'Fix each one, or quarantine it with an owner and an expiry date (docs/testing.md).'];
+  return lines.join('\n') + '\n';
+}
+
 /** `stats` of the JSON report of Playwright: expected = passed, unexpected = failed, flaky = passed after a retry. */
 export function parsePlaywright(name, json) {
   const stats = JSON.parse(json).stats;
@@ -104,8 +125,11 @@ function main() {
   // Only the suites this call is about: a call that read no backend report does not ask for the backend floors.
   const asked = new Set(suites.map((s) => s.name));
   const floors = Object.fromEntries(Object.entries(baseline).filter(([name]) => asked.has(name) || args.includes('--all')));
-  const markdown = toMarkdown(suites);
+  const flaky = values('--playwright').filter((file) => existsSync(file)).flatMap((file) => flakyTitles(readFileSync(file, 'utf8')));
+  const markdown = [toMarkdown(suites), flakyMarkdown(flaky)].filter(Boolean).join('\n');
   console.log(markdown);
+  // A warning on the run page, so that a scenario that only passed on a retry is seen without opening the summary.
+  if (process.env.GITHUB_ACTIONS) for (const title of flaky) console.log(`::warning title=Flaky e2e scenario::${title.replaceAll('%', '%25').replaceAll('\n', ' ')}`);
   const summary = values('--summary')[0] ?? process.env.GITHUB_STEP_SUMMARY;
   if (summary) appendFileSync(summary, markdown + '\n');
   if (args.includes('--update')) {

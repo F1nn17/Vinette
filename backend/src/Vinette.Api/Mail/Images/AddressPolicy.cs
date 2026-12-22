@@ -22,6 +22,7 @@ public static class AddressPolicy
         return address.AddressFamily == AddressFamily.InterNetwork && IsPublicV4(address.GetAddressBytes());
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1502", Justification = "Complexity 29 when the limit of 25 was introduced (VIN-316).")]
     private static bool IsPublicV4(ReadOnlySpan<byte> b)
     {
         var (a, c, d) = (b[0], b[1], b[2]);

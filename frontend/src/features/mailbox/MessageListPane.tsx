@@ -83,6 +83,7 @@ export interface MessageListPaneProps {
  * loaded on request ("Show more"); the filter lives in the address (`?filter=`), so it survives a reload and is shared
  * with the sidebar's "Flagged".
  */
+// eslint-disable-next-line complexity -- 121 when the limit of 25 was introduced (VIN-316).
 export function MessageListPane({
   folderSlug: slug,
   labelName,

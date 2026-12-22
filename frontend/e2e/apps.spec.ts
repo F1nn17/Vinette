@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 import { accounts, signIn, signOutViaApi } from './helpers';
 
 // Taking a folder out and putting mail in (VIN-232), and keys for scripts (VIN-234), end to end: the real backend and a real Dovecot.
@@ -18,12 +18,7 @@ const MESSAGE = [
   '',
 ].join('\r\n');
 
-async function api(
-  page: import('@playwright/test').Page,
-  method: string,
-  url: string,
-  body?: unknown,
-) {
+async function api(page: import('./test').Page, method: string, url: string, body?: unknown) {
   return page.evaluate(
     async ({ method, url, body }) => {
       const { token } = (await (await fetch('/api/v1/csrf')).json()) as { token: string };

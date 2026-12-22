@@ -12,3 +12,5 @@ frontend/src/shared/api/schema.d.ts linguist-generated
 
 # Fixture emails keep their exact bytes (CRLF, 8-bit charsets)
 backend/tests/fixtures/** -text
+backend/tests/corpus/*.eml -text
+backend/tests/corpus/*.cer binary

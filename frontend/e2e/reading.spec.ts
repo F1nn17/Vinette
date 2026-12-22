@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './test';
 import { accounts, signIn, signOutViaApi } from './helpers';
 
 // Reading a message, end to end: the real backend, a real Dovecot and the test mails of `make seed`

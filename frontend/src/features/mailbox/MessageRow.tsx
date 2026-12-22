@@ -36,6 +36,7 @@ export interface MessageRowProps {
 const LONG_PRESS_MS = 500;
 
 /** One line of the list (DESIGN.md §5): sender, subject, preview, labels; unread, flag and attachment marks. */
+// eslint-disable-next-line complexity -- 42 when the limit of 25 was introduced (VIN-316).
 export function MessageRow({
   message,
   to,

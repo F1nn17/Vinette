@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
 import { accounts, signIn, signOutViaApi } from './helpers';
 
 // The list of one's own sign-ins (VIN-331): two browsers of one mailbox, the first ends the second. The second says it is another device,

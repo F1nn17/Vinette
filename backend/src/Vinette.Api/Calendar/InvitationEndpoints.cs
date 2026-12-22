@@ -184,6 +184,7 @@ public static class InvitationEndpoints
             Differs(e, parsed));
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1502", Justification = "Complexity 26 when the limit of 25 was introduced (VIN-316).")]
     private static async Task<IResult> RespondAsync(
         MessageId id,
         InvitationBody? body,

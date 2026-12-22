@@ -249,6 +249,7 @@ function Header({ message, address, imagesAsked, imagesLoading, onShowImages }: 
  * The reading area (DESIGN.md §5): the action bar, then subject, labels, sender, the sender check, the notice about hidden
  * pictures and the body in its sandboxed frame. The attachments come before the body, so they are seen at once; the quick reply (VIN-103) follows it.
  */
+// eslint-disable-next-line complexity -- 38 when the limit of 25 was introduced (VIN-316).
 export function ReadingPane({
   messageId,
   address,

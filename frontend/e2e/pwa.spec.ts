@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './test';
 import { expectAccessible } from './a11y-helpers';
 import { accounts, signIn, signOutViaApi, waitForAppReady } from './helpers';
 import { deliver, remove } from './mail-helpers';

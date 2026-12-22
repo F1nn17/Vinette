@@ -13,6 +13,7 @@ public static partial class ICalCodec
     private static string CleanRule(string text) => new([.. text.Trim().Where(c => char.IsAsciiLetterOrDigit(c) || c is ';' or '=' or ',' or '-' or '+').Take(300)]);
 
     /// <summary>Reads a repeat rule; null if it is outside the part Vinette expands.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1502", Justification = "Complexity 38 when the limit of 25 was introduced (VIN-316).")]
     public static RecurrenceRule? ParseRule(string text)
     {
         string? freq = null;
