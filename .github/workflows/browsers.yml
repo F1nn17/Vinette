@@ -1,0 +1,79 @@
+name: Browsers
+
+# The key end-to-end scenarios in Firefox and WebKit as well as Chromium (VIN-304, docs/support-matrix.md). Optional: it is not a condition of merging (the
+# pull request CI runs Chromium only, so that it stays quick and the shared mail server is not used three times over), it runs weekly, by hand, and on a
+# pull request that changes the Playwright configuration. Which scenarios every engine runs is `crossBrowser` in frontend/playwright.config.ts.
+on:
+  schedule:
+    - cron: "43 3 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "frontend/playwright.config.ts"
+      - ".github/workflows/browsers.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  browsers:
+    name: Firefox and WebKit (optional)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # A failure is a finding to read, not a blocker, until the scenarios have been stable for a few weeks (docs/support-matrix.md).
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          global-json-file: backend/global.json
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('backend/Directory.Packages.props', 'backend/global.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+
+      - name: Enable corepack
+        run: corepack enable
+
+      - name: Get pnpm store path
+        id: pnpm-store
+        working-directory: frontend
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: pnpm-store-${{ runner.os }}-${{ hashFiles('frontend/pnpm-lock.yaml') }}
+          restore-keys: pnpm-store-${{ runner.os }}-
+
+      - run: make setup
+
+      - name: Install the browsers
+        working-directory: frontend
+        run: corepack pnpm exec playwright install --with-deps firefox webkit
+
+      - run: make e2e-browsers
+
+      - name: Summary of the end-to-end scenarios
+        if: always()
+        run: node scripts/test-report.mjs --playwright frontend/test-results/report.json
+
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: browsers-report
+          path: |
+            frontend/test-results
+            frontend/playwright-report
+          if-no-files-found: ignore
+          retention-days: 14

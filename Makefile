@@ -24,7 +24,7 @@ DOTNET := cd $(BACKEND) && dotnet
 PNPM := cd $(FRONTEND) && corepack pnpm
 
 .DEFAULT_GOAL := help
-.PHONY: help setup dev dev-backend dev-frontend dev-mail dev-mail-check dev-mail-down seed seed-reset load-test build test coverage test-integration e2e lint check-version release-check check-bundle check-licenses check-pins check-quarantine check-observability check-docs check-openapi helm-ha-check upgrade-test third-party-licenses format check api-types docker scan-image package clean
+.PHONY: help setup dev dev-backend dev-frontend dev-mail dev-mail-check dev-mail-down seed seed-reset load-test build test coverage test-integration e2e e2e-browsers lint check-version release-check check-bundle check-licenses check-pins check-quarantine check-observability check-docs check-openapi helm-ha-check upgrade-test third-party-licenses format check api-types docker scan-image package clean
 
 help: ## Show available targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -105,6 +105,13 @@ ifneq ($(E2E_MAIL),0)
 	$(MAKE) seed
 endif
 	$(PNPM) e2e
+
+e2e-browsers: ## The key e2e scenarios in Firefox and WebKit (VIN-304; install them once: pnpm exec playwright install firefox webkit; E2E_MAIL=0 skips the dev mail server)
+ifneq ($(E2E_MAIL),0)
+	$(MAKE) dev-mail
+	$(MAKE) seed
+endif
+	cd $(FRONTEND) && VINETTE_E2E_BROWSERS=all corepack pnpm e2e:browsers
 
 lint: check-version check-licenses check-pins check-quarantine check-observability check-docs ## Check code style, static analysis, versions and dependency licenses
 	$(DOTNET) format $(SLN) --verify-no-changes --no-restore
