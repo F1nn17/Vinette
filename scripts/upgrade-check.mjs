@@ -114,7 +114,7 @@ async function enableSecondStep(base) {
   return { secret: begin.json.secret, recoveryCodes: enabled.recoveryCodes };
 }
 
-/** Signs in to the second mailbox: whether the second step was asked for, and what the recovery code got. */
+/** Signs in to the second mailbox: whether the second step was asked for, and what the code (a recovery code or one of the authenticator) got. */
 async function secondStep(base, code) {
   const session = new Session(base);
   session.csrf = (await session.expect('GET', '/api/v1/csrf'))?.token ?? '';
@@ -215,7 +215,11 @@ async function rollback(base, stateFile) {
   if (state.secondFactor) {
     const result = await secondStep(base, state.secondFactor.recoveryCodes[1]);
     if (result.open) problems.push('after the rollback bob signs in with the password only: the second step is off');
-    secondFactor = result.code === 200 ? 'works' : `refused (login ${result.login}, code ${result.code ?? 'not asked'})`;
+    const answer = (r) => (r.code === 200 ? 'accepted' : `refused (${r.code ?? r.login})`);
+    // A code of the authenticator is taken once per 30 seconds; the seed used one minutes ago.
+    const byApp = await secondStep(base, totp(state.secondFactor.secret));
+    if (byApp.open) problems.push('after the rollback bob signs in with the password only: the second step is off');
+    secondFactor = `asked for; recovery code ${answer(result)}, authenticator ${answer(byApp)}`;
     console.log(`the second step after the rollback: ${secondFactor}`);
   }
   report(problems);
