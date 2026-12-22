@@ -6,6 +6,7 @@ using System.Text;
 using Microsoft.Extensions.Options;
 using Vinette.Api.Configuration;
 using Vinette.Api.Mail.Images;
+using Vinette.Core.Telemetry;
 
 namespace Vinette.Api.Push;
 
@@ -100,6 +101,7 @@ public sealed class PushSender : IPushSender, IDisposable
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(options.RequestTimeout);
+        using var call = ExternalCalls.Start(ExternalCalls.Targets.Push, "send");
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, endpoint) { Content = new ByteArrayContent(body) };
@@ -110,6 +112,7 @@ public sealed class PushSender : IPushSender, IDisposable
             request.Headers.TryAddWithoutValidation("Urgency", "normal");
             request.Headers.TryAddWithoutValidation("Topic", "new-mail"); // a newer message replaces one that was not delivered yet
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
+            call.Finish(response.IsSuccessStatusCode || response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone ? ExternalCalls.Outcomes.Ok : ExternalCalls.Outcomes.Refused);
             return response.StatusCode switch
             {
                 HttpStatusCode.NotFound or HttpStatusCode.Gone => PushOutcome.Gone,
@@ -121,7 +124,13 @@ public sealed class PushSender : IPushSender, IDisposable
         {
             if (cancellationToken.IsCancellationRequested)
             {
+                call.Finish(ExternalCalls.Outcomes.Cancelled);
                 throw;
+            }
+
+            if (exception is OperationCanceledException)
+            {
+                call.Finish(ExternalCalls.Outcomes.Timeout);
             }
 
             return PushOutcome.Failed;

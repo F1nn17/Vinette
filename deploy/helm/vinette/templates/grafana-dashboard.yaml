@@ -1,0 +1,19 @@
+{{- if .Values.monitoring.grafanaDashboard.enabled }}
+{{- /* A ConfigMap that the Grafana sidecar picks up by its label (the usual `grafana_dashboard`). The same file as deploy/observability/grafana-dashboard.json. */}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "vinette.fullname" . }}-dashboard
+  {{- with .Values.monitoring.grafanaDashboard.namespace }}
+  namespace: {{ . }}
+  {{- end }}
+  labels:
+    {{- include "vinette.labels" . | nindent 4 }}
+    {{ .Values.monitoring.grafanaDashboard.label }}: "1"
+    {{- with .Values.monitoring.grafanaDashboard.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+data:
+  vinette.json: |-
+    {{- .Files.Get "files/grafana-dashboard.json" | nindent 4 }}
+{{- end }}

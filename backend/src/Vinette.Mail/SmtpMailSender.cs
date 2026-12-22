@@ -5,6 +5,7 @@ using MailKit.Security;
 using MimeKit;
 using Vinette.Core;
 using Vinette.Core.Mail;
+using Vinette.Core.Telemetry;
 
 namespace Vinette.Mail;
 
@@ -66,6 +67,7 @@ public sealed class SmtpMailSender(SmtpConnectionSettings configured) : IMailSen
 #pragma warning restore CA5359
         }
 
+        using var call = ExternalCalls.Start(ExternalCalls.Targets.Smtp, "send");
         var handedOver = false; // from the moment the message itself goes to the server, a broken connection leaves it unknown
         try
         {
@@ -77,19 +79,28 @@ public sealed class SmtpMailSender(SmtpConnectionSettings configured) : IMailSen
 
             handedOver = true;
             _ = await client.SendAsync(new SendRequest(parsed, sender, recipients), timeout.Token).ConfigureAwait(false);
+            call.Finish(ExternalCalls.Outcomes.Ok);
             await client.DisconnectAsync(quit: true, CancellationToken.None).ConfigureAwait(false);
         }
         catch (SmtpCommandException exception) when (IsRefusal(exception))
         {
+            call.Finish(ExternalCalls.Outcomes.Refused);
             throw Refusal(exception);
         }
         catch (MailKit.Security.AuthenticationException exception)
         {
+            call.Finish(ExternalCalls.Outcomes.Refused);
             throw new MailAccessRevokedException("The mail server rejected the credentials.", exception);
         }
         catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
         {
+            call.Finish(ExternalCalls.Outcomes.Timeout);
             throw new MailUnavailableException($"Timed out after {settings.Timeout.TotalSeconds:0.#} s", exception, handedOver);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            call.Finish(ExternalCalls.Outcomes.Cancelled);
+            throw;
         }
         catch (Exception exception) when (exception is IOException or SocketException or ProtocolException or ServiceNotConnectedException
             or ServiceNotAuthenticatedException or CommandException or TimeoutException or SslHandshakeException)
