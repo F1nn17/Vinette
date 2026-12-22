@@ -1,12 +1,12 @@
 using System.Security.Cryptography;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Options;
 using StackExchange.Redis;
 using Vinette.Api.Configuration;
 using Vinette.Api.SharedState;
+using Vinette.Api.Storage;
 using Vinette.Core.Scheduling;
 
 namespace Vinette.Api.Scheduling;
@@ -40,11 +40,6 @@ public sealed partial class RedisScheduledMailStore : IScheduledMailStore
     [GeneratedRegex("^[0-9a-f]{32}$", RegexOptions.CultureInvariant)]
     private static partial Regex WellFormedId();
 
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
-    {
-        Converters = { new JsonStringEnumConverter() },
-    };
-
     private readonly RedisCasDocuments documents;
     private readonly IConnectionMultiplexer redis;
     private readonly string rawPrefix;
@@ -75,7 +70,7 @@ public sealed partial class RedisScheduledMailStore : IScheduledMailStore
         // The mail first: a description without its mail would be a message that cannot be sent.
         await WriteRawAsync(item.Id, raw, cancellationToken).ConfigureAwait(false);
         var current = await documents.ReadAsync(Kind, item.Id, cancellationToken).ConfigureAwait(false);
-        if (current.Bytes is not null || !await documents.TryWriteAsync(Kind, item.Id, current.Version, JsonSerializer.SerializeToUtf8Bytes(item, Json), cancellationToken).ConfigureAwait(false))
+        if (current.Bytes is not null || !await documents.TryWriteAsync(Kind, item.Id, current.Version, FileScheduledMailStore.Format.Serialize(item), cancellationToken).ConfigureAwait(false))
         {
             throw new InvalidOperationException("A scheduled message with this id exists."); // the ids are random: this does not happen
         }
@@ -169,7 +164,7 @@ public sealed partial class RedisScheduledMailStore : IScheduledMailStore
                 return false;
             }
 
-            if (await documents.TryWriteAsync(Kind, item.Id, version, JsonSerializer.SerializeToUtf8Bytes(item with { Revision = current.Revision + 1 }, Json), cancellationToken).ConfigureAwait(false))
+            if (await documents.TryWriteAsync(Kind, item.Id, version, FileScheduledMailStore.Format.Serialize(item with { Revision = current.Revision + 1 }), cancellationToken).ConfigureAwait(false))
             {
                 return true;
             }
@@ -194,7 +189,7 @@ public sealed partial class RedisScheduledMailStore : IScheduledMailStore
         }
 
         var next = item with { Revision = item.Revision + 1 };
-        return await documents.TryWriteAsync(Kind, item.Id, version, JsonSerializer.SerializeToUtf8Bytes(next, Json), cancellationToken).ConfigureAwait(false) ? next : null;
+        return await documents.TryWriteAsync(Kind, item.Id, version, FileScheduledMailStore.Format.Serialize(next), cancellationToken).ConfigureAwait(false) ? next : null;
     }
 
     public async Task<bool> RemoveAsync(string mailbox, string id, CancellationToken cancellationToken)
@@ -248,7 +243,7 @@ public sealed partial class RedisScheduledMailStore : IScheduledMailStore
         for (var attempt = 0; attempt < Attempts; attempt++)
         {
             var current = await documents.ReadAsync(Kind, item.Id, cancellationToken).ConfigureAwait(false);
-            if (await documents.TryWriteAsync(Kind, item.Id, current.Version, JsonSerializer.SerializeToUtf8Bytes(item, Json), cancellationToken).ConfigureAwait(false))
+            if (await documents.TryWriteAsync(Kind, item.Id, current.Version, FileScheduledMailStore.Format.Serialize(item), cancellationToken).ConfigureAwait(false))
             {
                 return;
             }
@@ -305,12 +300,12 @@ public sealed partial class RedisScheduledMailStore : IScheduledMailStore
 
         try
         {
-            var item = JsonSerializer.Deserialize<ScheduledMail>(stored.Bytes, Json);
+            var item = FileScheduledMailStore.Format.Deserialize(stored.Bytes);
             return item is not null && item.Id == id ? item with { Revision = (int)(stored.Version - 1) } : null;
         }
-        catch (JsonException)
+        catch (Exception exception) when (exception is JsonException or UnsupportedDocumentVersionException)
         {
-            return null;
+            return null; // damaged, or written by a newer version (left where it is): not a message for this one
         }
     }
 

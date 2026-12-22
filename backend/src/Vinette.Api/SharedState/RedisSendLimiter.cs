@@ -73,18 +73,10 @@ public sealed class RedisSendLimiter(IConnectionMultiplexer redis, IOptions<Redi
             return null;
         }
 
-        RedisResult answer;
-        try
-        {
-            answer = await redis.GetDatabase().ScriptEvaluateAsync(
-                Script,
-                [(RedisKey)(redisOptions.Value.KeyPrefix + "send:" + RedisSessionStore.Digest(Vinette.Core.Mail.MailboxKey.Of(mailbox)))],
-                [record ? 1 : 0, recipients, limits.MessagesPerHour, limits.RecipientsPerHour, limits.MessagesPerDay, limits.RecipientsPerDay, Guid.NewGuid().ToString("N")]).ConfigureAwait(false);
-        }
-        catch (Exception exception) when (exception is RedisException or TimeoutException)
-        {
-            throw new SharedStateUnavailableException("The shared state is not reachable.", exception);
-        }
+        var answer = await RedisGuard.RunAsync(() => redis.GetDatabase().ScriptEvaluateAsync(
+            Script,
+            [(RedisKey)(redisOptions.Value.KeyPrefix + "send:" + RedisSessionStore.Digest(Vinette.Core.Mail.MailboxKey.Of(mailbox)))],
+            [record ? 1 : 0, recipients, limits.MessagesPerHour, limits.RecipientsPerHour, limits.MessagesPerDay, limits.RecipientsPerDay, Guid.NewGuid().ToString("N")])).ConfigureAwait(false);
 
         var milliseconds = long.Parse((string)answer!, CultureInfo.InvariantCulture);
         if (milliseconds <= 0)

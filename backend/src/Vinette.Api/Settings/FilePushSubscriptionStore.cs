@@ -1,9 +1,8 @@
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
 using Vinette.Api.Configuration;
 using Vinette.Api.Push;
+using Vinette.Api.Storage;
 using Vinette.Core.Mail;
 
 namespace Vinette.Api.Settings;
@@ -15,31 +14,26 @@ namespace Vinette.Api.Settings;
 /// </summary>
 public sealed partial class FilePushSubscriptionStore : IPushSubscriptionStore, IDisposable
 {
-    private const int LockStripes = 64;
     private const long MaxDocumentBytes = 256 * 1024;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = false };
 
-    private readonly string directory;
+    private static readonly VersionedJson<Document> Format = new(Json);
+
+    private readonly FileDocumentDirectory files;
     private readonly ILogger<FilePushSubscriptionStore> logger;
     private readonly SharedState.IDistributedLock sharedLock;
-    private readonly SemaphoreSlim[] locks = [.. Enumerable.Range(0, LockStripes).Select(_ => new SemaphoreSlim(1, 1))];
 
     public FilePushSubscriptionStore(IOptions<SettingsOptions> options, ILogger<FilePushSubscriptionStore> logger, SharedState.IDistributedLock? sharedLock = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         this.logger = logger;
         this.sharedLock = sharedLock ?? new SharedState.NoDistributedLock();
-        directory = System.IO.Path.Combine(FileUserSettingsStore.ResolveDirectory(options.Value.Path), "push");
-        Directory.CreateDirectory(directory);
-        if (!OperatingSystem.IsWindows())
-        {
-            File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        }
+        files = new FileDocumentDirectory(System.IO.Path.Combine(FileUserSettingsStore.ResolveDirectory(options.Value.Path), "push"));
     }
 
     public async Task<IReadOnlyList<PushSubscriptionEntry>> GetAsync(string mailbox, CancellationToken cancellationToken)
     {
-        var path = PathOf(mailbox, out var gate);
+        var path = files.PathOfMailbox(mailbox, out var gate);
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -54,21 +48,21 @@ public sealed partial class FilePushSubscriptionStore : IPushSubscriptionStore, 
     public async Task<IReadOnlyList<PushSubscriptionEntry>> UpdateAsync(string mailbox, Func<IReadOnlyList<PushSubscriptionEntry>, IReadOnlyList<PushSubscriptionEntry>> change, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(change);
-        var path = PathOf(mailbox, out var gate);
+        var path = files.PathOfMailbox(mailbox, out var gate);
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             await using var shared = await sharedLock.AcquireAsync("push:" + mailbox.Trim(), cancellationToken).ConfigureAwait(false);
             var current = await ReadAsync(path, cancellationToken).ConfigureAwait(false);
             var changed = change(current);
-            var document = JsonSerializer.SerializeToUtf8Bytes(new Document(changed), Json);
+            var document = Format.Serialize(new Document(changed));
             if (document.Length > MaxDocumentBytes)
             {
                 throw new InvalidOperationException("The subscriptions are too large.");
             }
 
             await shared.EnsureHeldAsync(cancellationToken).ConfigureAwait(false);
-            await FileUserSettingsStore.WriteAsync(path, document, cancellationToken).ConfigureAwait(false);
+            await FileDocuments.WriteAtomicAsync(path, document, cancellationToken).ConfigureAwait(false);
             return changed;
         }
         finally
@@ -77,21 +71,7 @@ public sealed partial class FilePushSubscriptionStore : IPushSubscriptionStore, 
         }
     }
 
-    public void Dispose()
-    {
-        foreach (var gate in locks)
-        {
-            gate.Dispose();
-        }
-    }
-
-    private string PathOf(string mailbox, out SemaphoreSlim gate)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(mailbox);
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(MailboxKey.Of(mailbox)));
-        gate = locks[hash[0] % LockStripes];
-        return System.IO.Path.Combine(directory, Convert.ToHexStringLower(hash) + ".json");
-    }
+    public void Dispose() => files.Dispose();
 
     private async Task<IReadOnlyList<PushSubscriptionEntry>> ReadAsync(string path, CancellationToken cancellationToken)
     {
@@ -109,7 +89,7 @@ public sealed partial class FilePushSubscriptionStore : IPushSubscriptionStore, 
             }
 
             await using var stream = File.OpenRead(path);
-            var document = await JsonSerializer.DeserializeAsync<Document>(stream, Json, cancellationToken).ConfigureAwait(false);
+            var document = await Format.DeserializeAsync(stream, cancellationToken).ConfigureAwait(false);
             if (document?.Entries is not { Count: <= 100 } entries
                 || entries.Any(e => e is null || !PushEndpointPolicy.IsAllowed(e.Endpoint, out _) || string.IsNullOrEmpty(e.Id)))
             {
@@ -120,15 +100,7 @@ public sealed partial class FilePushSubscriptionStore : IPushSubscriptionStore, 
         }
         catch (JsonException)
         {
-            try
-            {
-                File.Move(path, $"{path}.damaged", overwrite: true);
-            }
-            catch (IOException)
-            {
-                // it stays where it is and is replaced by the next change
-            }
-
+            FileDocuments.SetAside(path);
             LogDamaged();
             return [];
         }

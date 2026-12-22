@@ -1,4 +1,4 @@
-using Vinette.Api.Settings;
+using Vinette.Api.Storage;
 
 namespace Vinette.Api.SharedState;
 
@@ -107,7 +107,7 @@ internal sealed partial class RedisDocumentMigration(string kind, string directo
                 var current = await documents.ReadAsync(kind, id, cancellationToken).ConfigureAwait(false);
                 if (current.Bytes is not null)
                 {
-                    await FileUserSettingsStore.WriteAsync(Path.Combine(directory, id + ".json"), current.Bytes, cancellationToken).ConfigureAwait(false);
+                    await FileDocuments.WriteAtomicAsync(Path.Combine(directory, id + ".json"), current.Bytes, cancellationToken).ConfigureAwait(false);
                 }
 
                 done = await documents.TryWriteAsync(kind, id, current.Version, [], cancellationToken).ConfigureAwait(false);

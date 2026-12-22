@@ -1,9 +1,8 @@
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Options;
 using Vinette.Api.Configuration;
+using Vinette.Api.Storage;
 using Vinette.Core.Settings;
 
 namespace Vinette.Api.Settings;
@@ -16,8 +15,6 @@ namespace Vinette.Api.Settings;
 /// </summary>
 public sealed partial class FileUserSettingsStore : IUserSettingsStore, IDisposable
 {
-    private const int LockStripes = 64;
-
     /// <summary>A document larger than this is not read (it was not written by this store) and, for the same reason, not written.</summary>
     private const long DefaultMaxDocumentBytes = 256 * 1024;
 
@@ -30,7 +27,9 @@ public sealed partial class FileUserSettingsStore : IUserSettingsStore, IDisposa
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
-    private readonly string directory;
+    private static readonly VersionedJson<UserSettings> Format = new(Json);
+
+    private readonly FileDocumentDirectory files;
 
     /// <summary>The size above which a document is neither read nor written; settable for tests.</summary>
     internal long MaxDocumentBytes { get; init; } = DefaultMaxDocumentBytes;
@@ -40,7 +39,6 @@ public sealed partial class FileUserSettingsStore : IUserSettingsStore, IDisposa
     // Held across instances while a user's settings are read, changed and written (ADR-0011): two instances that change one user's settings in the same
     // moment apply their changes one after the other instead of the last write winning.
     private readonly SharedState.IDistributedLock sharedLock;
-    private readonly SemaphoreSlim[] locks = [.. Enumerable.Range(0, LockStripes).Select(_ => new SemaphoreSlim(1, 1))];
 
     public FileUserSettingsStore(IOptions<SettingsOptions> options, ILogger<FileUserSettingsStore> logger, TimeProvider time, SharedState.IDistributedLock? sharedLock = null)
     {
@@ -48,12 +46,7 @@ public sealed partial class FileUserSettingsStore : IUserSettingsStore, IDisposa
         ArgumentNullException.ThrowIfNull(options);
         this.logger = logger;
         this.time = time;
-        directory = ResolveDirectory(options.Value.Path);
-        Directory.CreateDirectory(directory);
-        if (!OperatingSystem.IsWindows())
-        {
-            File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        }
+        files = new FileDocumentDirectory(ResolveDirectory(options.Value.Path));
     }
 
     /// <summary>The directory used when <c>Settings:Path</c> is empty.</summary>
@@ -64,7 +57,7 @@ public sealed partial class FileUserSettingsStore : IUserSettingsStore, IDisposa
 
     public async Task<UserSettings> GetAsync(string mailbox, CancellationToken cancellationToken)
     {
-        var path = PathOf(mailbox, out var gate);
+        var path = files.PathOfMailbox(mailbox, out var gate);
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -79,14 +72,14 @@ public sealed partial class FileUserSettingsStore : IUserSettingsStore, IDisposa
     public async Task<UserSettings> UpdateAsync(string mailbox, Func<UserSettings, UserSettings> change, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(change);
-        var path = PathOf(mailbox, out var gate);
+        var path = files.PathOfMailbox(mailbox, out var gate);
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             await using var shared = await sharedLock.AcquireAsync("settings:" + mailbox.Trim(), cancellationToken).ConfigureAwait(false);
             for (var attempt = 0; attempt < 3; attempt++)
             {
-                var before = await ReadRawAsync(path, cancellationToken).ConfigureAwait(false);
+                var before = await FileDocuments.ReadRawAsync(path, cancellationToken).ConfigureAwait(false);
                 var current = await ReadAsync(path, cancellationToken).ConfigureAwait(false);
                 var changed = change(current) ?? throw new InvalidSettingsException("The change produced no settings.");
                 if (!changed.IsValid(out var problem))
@@ -94,7 +87,7 @@ public sealed partial class FileUserSettingsStore : IUserSettingsStore, IDisposa
                     throw new InvalidSettingsException(problem!);
                 }
 
-                var document = JsonSerializer.SerializeToUtf8Bytes(changed, Json);
+                var document = Format.Serialize(changed);
                 if (document.Length > MaxDocumentBytes)
                 {
                     // What would be saved could not be read back: refused now, with the old settings untouched, instead of being lost at the next read.
@@ -106,12 +99,12 @@ public sealed partial class FileUserSettingsStore : IUserSettingsStore, IDisposa
 
                 // And the document must still be the one the change was made on (ADR-0019): if it is not, someone wrote while this holder stood still, and the
                 // change is made again on what they wrote instead of replacing it.
-                if (!(await ReadRawAsync(path, cancellationToken).ConfigureAwait(false)).AsSpan().SequenceEqual(before))
+                if (!(await FileDocuments.ReadRawAsync(path, cancellationToken).ConfigureAwait(false)).AsSpan().SequenceEqual(before))
                 {
                     continue;
                 }
 
-                await WriteAsync(path, document, cancellationToken).ConfigureAwait(false);
+                await FileDocuments.WriteAtomicAsync(path, document, cancellationToken).ConfigureAwait(false);
                 return changed;
             }
 
@@ -125,7 +118,7 @@ public sealed partial class FileUserSettingsStore : IUserSettingsStore, IDisposa
 
     public async Task DeleteAsync(string mailbox, CancellationToken cancellationToken)
     {
-        var path = PathOf(mailbox, out var gate);
+        var path = files.PathOfMailbox(mailbox, out var gate);
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -137,36 +130,10 @@ public sealed partial class FileUserSettingsStore : IUserSettingsStore, IDisposa
         }
     }
 
-    public void Dispose()
-    {
-        foreach (var gate in locks)
-        {
-            gate.Dispose();
-        }
-    }
+    public void Dispose() => files.Dispose();
 
     internal static string ResolveDirectory(string? configured) =>
         string.IsNullOrWhiteSpace(configured) ? DefaultDirectory : System.IO.Path.GetFullPath(configured);
-
-    private string PathOf(string mailbox, out SemaphoreSlim gate)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(mailbox);
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(Vinette.Core.Mail.MailboxKey.Of(mailbox)));
-        gate = locks[hash[0] % LockStripes];
-        return System.IO.Path.Combine(directory, Convert.ToHexStringLower(hash) + ".json");
-    }
-
-    private static async Task<byte[]> ReadRawAsync(string path, CancellationToken cancellationToken)
-    {
-        try
-        {
-            return await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
-        {
-            return [];
-        }
-    }
 
     private async Task<UserSettings> ReadAsync(string path, CancellationToken cancellationToken)
     {
@@ -184,7 +151,7 @@ public sealed partial class FileUserSettingsStore : IUserSettingsStore, IDisposa
             }
 
             await using var stream = File.OpenRead(path);
-            var settings = await JsonSerializer.DeserializeAsync<UserSettings>(stream, Json, cancellationToken).ConfigureAwait(false);
+            var settings = await Format.DeserializeAsync(stream, cancellationToken).ConfigureAwait(false);
             if (settings is null || !settings.IsValid(out _))
             {
                 throw new JsonException("The document is not valid settings.");
@@ -204,45 +171,8 @@ public sealed partial class FileUserSettingsStore : IUserSettingsStore, IDisposa
     private void Quarantine(string path)
     {
         // One copy for the administrator, replaced by a newer one: a document that keeps being damaged must not fill the disk.
-        var aside = $"{path}.damaged";
-        try
-        {
-            File.Move(path, aside, overwrite: true);
-        }
-        catch (IOException)
-        {
-            // It stays where it is and is replaced by the next save; the user starts with the defaults either way.
-        }
-
+        FileDocuments.SetAside(path);
         LogDamaged();
-    }
-
-    internal static async Task WriteAsync(string path, byte[] document, CancellationToken cancellationToken)
-    {
-        var temporary = $"{path}.{Guid.NewGuid():N}.tmp";
-        try
-        {
-            await using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
-            {
-                await stream.WriteAsync(document, cancellationToken).ConfigureAwait(false);
-                await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
-                stream.Flush(flushToDisk: true);
-            }
-
-            if (!OperatingSystem.IsWindows())
-            {
-                File.SetUnixFileMode(temporary, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-            }
-
-            File.Move(temporary, path, overwrite: true);
-        }
-        finally
-        {
-            if (File.Exists(temporary))
-            {
-                File.Delete(temporary);
-            }
-        }
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "A settings file could not be read and was set aside; the user starts with the defaults")]
