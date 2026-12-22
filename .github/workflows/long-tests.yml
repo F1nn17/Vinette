@@ -30,3 +30,32 @@ jobs:
 
       - name: Long tests
         run: make test-long
+
+
+  # The published vectors against the hand-written RSA of S/MIME (VIN-278, VIN-314). Their files hold private keys, so they are loaded into the temporary
+  # folder of the runner and stay there: not in the repository, not in an artifact or a cache. A job of its own: it runs whatever the long tests say.
+  wycheproof:
+    name: Wycheproof vectors (RSA of S/MIME)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+
+      - name: Install
+        working-directory: frontend
+        run: |
+          corepack enable
+          corepack pnpm install --frozen-lockfile
+
+      - name: Load the vectors
+        run: node scripts/fetch-wycheproof.mjs "$RUNNER_TEMP/wycheproof"
+
+      - name: Check the vectors
+        working-directory: frontend
+        run: WYCHEPROOF_DIR="$RUNNER_TEMP/wycheproof" corepack pnpm vitest run src/features/smime/rsa.test.ts
