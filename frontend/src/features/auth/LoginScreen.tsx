@@ -155,7 +155,14 @@ function LoginForm() {
   );
 }
 
-const SSO_ERRORS = ['failed', 'denied', 'unavailable', 'unverified', 'subjectMismatch', 'assurance'] as const;
+const SSO_ERRORS = [
+  'failed',
+  'denied',
+  'unavailable',
+  'unverified',
+  'subjectMismatch',
+  'assurance',
+] as const;
 
 /**
  * Sign-in through the organization's identity provider (docs/design/DESIGN.md section 7): one button in place of the fields. The browser
