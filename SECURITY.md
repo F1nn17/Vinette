@@ -4,13 +4,15 @@
 
 **Не создавайте публичные issues и pull requests** для сообщений об уязвимостях.
 
-Используйте приватную отправку через GitHub Security Advisories: вкладка **Security** → **Report a vulnerability** в репозитории.
+Используйте приватную отправку через GitHub Security Advisories: вкладка **Security** → **Report a vulnerability** в репозитории, или прямая ссылка <https://github.com/F1nn17/Vinette/security/advisories/new>.
 
 Пожалуйста, укажите:
 
 - описание проблемы и её влияние;
 - шаги воспроизведения или proof of concept;
 - затронутую версию.
+
+То же написано в `/.well-known/security.txt` каждой установки ([RFC 9116](https://www.rfc-editor.org/rfc/rfc9116), файл [frontend/public/.well-known/security.txt](frontend/public/.well-known/security.txt)); он не подписан — ключа для подписи у проекта нет. Организация может подставить свой контакт (`SecurityTxt:Contact`, [docs/admin-guide.md](docs/admin-guide.md)). Дата `Expires` в нём обновляется при выпуске (`make release-check`).
 
 Мы подтвердим получение сообщения и сообщим о дальнейших шагах. До выхода исправления просим не раскрывать детали публично.
 

@@ -6,7 +6,8 @@
     "ssoErrors": {
       "unverified": "Your organisation has not confirmed your email address. Contact your administrator.",
       "subjectMismatch": "This sign-in does not match the person this mailbox is tied to in your organisation. Contact your administrator.",
-      "assurance": "Your organisation did not confirm a strong enough way of signing in. Sign in with the extra verification step or contact your administrator."
+      "assurance": "Your organisation did not confirm a strong enough way of signing in. Sign in with the extra verification step or contact your administrator.",
+      "stale": "You signed in to your organisation too long ago. Sign in there again and try once more. If that does not help, contact your administrator."
     }
   },
   "compose": {

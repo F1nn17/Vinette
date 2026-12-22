@@ -26,6 +26,7 @@ public static partial class SessionServices
             ? ActivatorUtilities.CreateInstance<RedisReadinessCheck>(sp)
             : new AlwaysReady());
         services.AddSingleton<SessionService>();
+        services.AddSingleton<RejectedSessions>();
         services.AddHostedService<SessionCleanupService>();
         return services;
     }

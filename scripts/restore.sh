@@ -74,6 +74,8 @@ case $mode in
 esac
 
 if [ -n "$redis_rdb" ]; then
-  echo "Redis: stop Redis, put $redis_rdb in its data directory as dump.rdb (appendonly: remove the old appendonlydir first), start Redis."
+  echo "Redis: stop Redis, put $redis_rdb in its data directory as dump.rdb, remove appendonlydir, and start it with --appendonly no:"
+  echo "a Redis with AOF on does NOT read dump.rdb, it starts empty. Then: redis-cli CONFIG SET appendonly yes, wait for aof_rewrite_in_progress:0"
+  echo "(redis-cli INFO persistence), and restart Redis with its usual settings (docs/backup-restore.md)."
 fi
 echo "Restored. Start the application with the same configuration and key certificate; then check it as docs/backup-restore.md says."

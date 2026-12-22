@@ -46,6 +46,7 @@ public sealed partial class MailHubConnections(
     IHubContext<MailHub> hub,
     SessionService sessions,
     ILogger<MailHubConnections> logger,
+    RejectedSessions rejected,
     TimeSpan? sessionCheckInterval = null,
     OidcSessionRefresher? refresher = null,
     Vinette.Api.Push.PushWatchService? push = null)
@@ -81,14 +82,28 @@ public sealed partial class MailHubConnections(
 
                 return session is null ? null : sessions.ToMailCredentials(session);
             },
-            change => new ValueTask(hub.Clients.Client(connectionId).SendAsync(MailHub.EventMethod, MailEventMapping.ToDto(change), stop.Token)));
-        var entry = new Entry(subscription, stop);
+            change => new ValueTask(hub.Clients.Client(connectionId).SendAsync(MailHub.EventMethod, MailEventMapping.ToDto(change), stop.Token)),
+            async (refused, cancellationToken) =>
+            {
+                // The mail server no longer takes what the session keeps (the mailbox was disabled, the password changed elsewhere): the sessions end now (VIN-319).
+                Abort(await rejected.EndIfStillKeptAsync(sessionId, refused, cancellationToken).ConfigureAwait(false));
+            });
+        var entry = new Entry(subscription, stop, context, sessionId);
         open[connectionId] = entry;
         _ = Task.Run(() => KeepWhileSessionLivesAsync(context, sessionId, stop.Token));
         if (push is not null)
         {
             // The app is open, so this is the moment to follow the mailbox for push, if a device of it is subscribed (VIN-250).
             _ = Task.Run(() => EnsurePushAsync(push, address, sessionId, stop.Token));
+        }
+    }
+
+    /// <summary>Closes the connections of sessions that have ended, without waiting for the next check.</summary>
+    private void Abort(IReadOnlyCollection<string> sessionIds)
+    {
+        foreach (var entry in open.Values.Where(e => sessionIds.Contains(e.SessionId)))
+        {
+            entry.Context.Abort();
         }
     }
 
@@ -141,5 +156,5 @@ public sealed partial class MailHubConnections(
     [LoggerMessage(Level = LogLevel.Warning, Message = "Checking the session of a real-time connection failed.")]
     private static partial void SessionCheckFailed(ILogger logger, Exception exception);
 
-    private sealed record Entry(IDisposable Subscription, CancellationTokenSource Stop);
+    private sealed record Entry(IDisposable Subscription, CancellationTokenSource Stop, HubCallerContext Context, string SessionId);
 }

@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
+using Vinette.Api.Audit;
 using Vinette.Api.Auth;
 using Vinette.Api.Configuration;
 using Vinette.Api.Errors;
@@ -36,6 +37,13 @@ public sealed class MailExceptionHandlerTests
         }
     }
 
+    private sealed class SilentAudit : IAuditLog
+    {
+        public void Record(AuditEvent audit)
+        {
+        }
+    }
+
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     private static async Task<(WebApplication App, HttpClient Client, SessionService Sessions, RecordingGateway Gateway)> StartAsync()
@@ -50,6 +58,8 @@ public sealed class MailExceptionHandlerTests
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddSingleton(Options.Create(new SessionLifetimeOptions()));
         builder.Services.AddSingleton<SessionService>();
+        builder.Services.AddSingleton<IAuditLog, SilentAudit>();
+        builder.Services.AddSingleton<RejectedSessions>();
 
         var app = builder.Build();
         app.UseVinetteProblemDetails();

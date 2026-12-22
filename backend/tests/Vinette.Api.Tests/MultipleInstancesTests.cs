@@ -65,6 +65,7 @@ public sealed class MultipleInstancesTests(DovecotFixture dovecot) : IAsyncLifet
                     provider.GetRequiredService<IHubContext<MailHub>>(),
                     provider.GetRequiredService<SessionService>(),
                     provider.GetRequiredService<ILogger<MailHubConnections>>(),
+                    provider.GetRequiredService<RejectedSessions>(),
                     interval)));
             }
         });

@@ -59,6 +59,7 @@ public static class ConfigurationExtensions
         AddValidated<SmimeOptions>(services, configuration, SmimeOptions.SectionName);
         AddValidated<FiltersOptions>(services, configuration, FiltersOptions.SectionName);
         AddValidated<TwoFactorOptions>(services, configuration, TwoFactorOptions.SectionName);
+        AddValidated<SecurityTxtOptions>(services, configuration, SecurityTxtOptions.SectionName);
         AddValidated<HardeningOptions>(services, configuration, HardeningOptions.SectionName);
         services.AddSingleton<IValidateOptions<HardeningOptions>, HardeningOptionsValidator>();
         services.AddSingleton<IValidateOptions<HardeningOptions>, HardeningConnectionsValidator>();

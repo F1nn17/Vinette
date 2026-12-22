@@ -452,6 +452,10 @@ describe('login screen of an installation that signs in through the organization
       'assurance',
       'Организация не подтвердила достаточно надёжный способ входа. Войдите способом с дополнительной проверкой или обратитесь к администратору.',
     ],
+    [
+      'stale',
+      'Вы давно входили в вашей организации. Войдите там заново и повторите. Если не помогло, обратитесь к администратору.',
+    ],
   ])('explains why the person is back (%s)', async (reason, text) => {
     organizationSignIn(null, true);
 

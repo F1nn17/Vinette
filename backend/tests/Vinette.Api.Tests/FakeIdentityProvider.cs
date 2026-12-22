@@ -48,6 +48,9 @@ internal sealed class FakeIdentityProvider : HttpMessageHandler
     /// <summary>The <c>amr</c> claim (an array of text in the token); null leaves it out.</summary>
     public string[]? Amr { get; set; }
 
+    /// <summary>The <c>auth_time</c> claim; null leaves it out.</summary>
+    public DateTimeOffset? AuthTime { get; set; }
+
     public string Audience { get; set; } = ClientId;
 
     public string IssuerInToken { get; set; } = Authority;
@@ -229,6 +232,11 @@ internal sealed class FakeIdentityProvider : HttpMessageHandler
         if (Amr is not null)
         {
             claims["amr"] = Amr;
+        }
+
+        if (AuthTime is { } authenticated)
+        {
+            claims["auth_time"] = authenticated.ToUnixTimeSeconds();
         }
 
         if (email.Length > 0)

@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
-# The test of the upgrade (VIN-290): install the PREVIOUS release of the chart with its own image, put data into it, `helm upgrade` to the chart and image of this
-# branch with the files moved into Redis, and check that nothing was lost. It runs in kind (workflow upgrade-test.yml); by hand: a disposable cluster and the image loaded
+# The test of the upgrade (VIN-290, VIN-323): install a published release of the chart with its own image (the previous one by default), put data into it,
+# `helm upgrade` to the chart and image of this branch, check that nothing was lost, and `helm rollback` to the release again and check what it still reads.
+# MODE=redis (default): the upgrade moves the files into Redis, and before the rollback they are exported back (ExportToFiles, docs/upgrade.md).
+# MODE=files: the plain upgrade of one instance, the data stays in files. RESULT_FILE: a line of a Markdown table with the outcome is appended to it. It runs in kind (workflow upgrade-test.yml); by hand: a disposable cluster and the image loaded
 # into it (`kind load docker-image vinette:dev`).
 #   scripts/upgrade-test.sh
 # What is put in, and checked after: the settings of the user, a label, the keys of Data Protection (the same files, no new key ring), and a scheduled message
 # that is queued in a FILE by the old version, is moved into Redis by the new one (ImportFromFiles, the file stays as *.migrated) and is then SENT by the new version:
 # for that the new version must open the saved password with the old keys. Sign-in with the mailbox password works again (the sessions of the old version were in memory).
 # Variables: FROM_REF (the newest release tag, for example v0.2.0), FROM_IMAGE (ghcr.io/f1nn17/vinette:0.2.0), NAMESPACE (mail-upgrade), RELEASE (vinette),
-# IMAGE_REPOSITORY/IMAGE_TAG/IMAGE_PULL_POLICY of the new image (vinette, dev, Never), SCHEDULE_DELAY_SECONDS (300), .
+# IMAGE_REPOSITORY/IMAGE_TAG/IMAGE_PULL_POLICY of the new image (vinette, dev, Never), SCHEDULE_DELAY_SECONDS (300), MODE, RESULT_FILE.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -20,6 +22,8 @@ RELEASE=${RELEASE:-vinette}
 IMAGE_REPOSITORY=${IMAGE_REPOSITORY:-vinette}
 IMAGE_TAG=${IMAGE_TAG:-dev}
 IMAGE_PULL_POLICY=${IMAGE_PULL_POLICY:-Never}
+MODE=${MODE:-redis}
+case $MODE in redis|files) ;; *) echo "MODE is redis or files" >&2; exit 2 ;; esac
 export SCHEDULE_DELAY_SECONDS=${SCHEDULE_DELAY_SECONDS:-300}
 NODE_IMAGE=${NODE_IMAGE:-node:24-alpine@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4}
 CURL_IMAGE=${CURL_IMAGE:-$(sed -n 's/^  image: \(docker.io\/curlimages\/curl:[^ ]*\).*/\1/p' deploy/helm/vinette/values.yaml | head -n 1)}
@@ -49,7 +53,7 @@ check() {
   k delete pod check --ignore-not-found --wait=true >/dev/null
   service=$(k get service --selector "app.kubernetes.io/instance=$RELEASE" --output jsonpath='{.items[0].metadata.name}')
   overrides=$(printf '{"spec":{"securityContext":{"runAsNonRoot":true,"runAsUser":1000},"containers":[{"name":"check","image":"%s","env":[{"name":"SCHEDULE_DELAY_SECONDS","value":"%s"}],"command":["node","/w/upgrade-check.mjs","%s","http://%s"%s],"volumeMounts":[{"name":"w","mountPath":"/w"}]}],"volumes":[{"name":"w","configMap":{"name":"upgrade-check"}}]}}' \
-    "$NODE_IMAGE" "$SCHEDULE_DELAY_SECONDS" "$mode" "$service" "$([ "$mode" = verify ] && echo ',"/w/state.json"')")
+    "$NODE_IMAGE" "$SCHEDULE_DELAY_SECONDS" "$mode" "$service" "$([ "$mode" != seed ] && echo ',"/w/state.json"')")
   k run check --image "$NODE_IMAGE" --restart=Never --overrides "$overrides" >/dev/null
   for _ in $(seq 1 120); do
     phase=$(k get pod check --output jsonpath='{.status.phase}')
@@ -98,27 +102,45 @@ echo "keys of Data Protection on the volume:"; echo "$keys_before"
 [ -n "$keys_before" ] || fail "the old version has written no keys of Data Protection"
 echo "files of the queue of scheduled messages:"; volume 'ls /data/scheduled'
 
-step "Upgrade to the chart and image of this branch, with the queue and the second step of sign-in in Redis"
+step "Upgrade to the chart and image of this branch ($MODE)"
+new_set=(
+  "${mail_set[@]}"
+  --set "image.repository=$IMAGE_REPOSITORY" --set "image.tag=$IMAGE_TAG" --set "image.pullPolicy=$IMAGE_PULL_POLICY"
+)
 # The profile of this chart on one pod with Redis: sessions, the shared state, the queue (moved from the files) and the second step in Redis.
-helm upgrade "$RELEASE" deploy/helm/vinette --namespace "$NAMESPACE" "${mail_set[@]}" \
-  --set "image.repository=$IMAGE_REPOSITORY" --set "image.tag=$IMAGE_TAG" --set "image.pullPolicy=$IMAGE_PULL_POLICY" \
-  --set "secret.values.Redis__ConnectionString=redis:6379" \
-  --set-string config.Session__Store=Redis --set-string config.Shared__Store=Redis \
-  --set-string config.Scheduling__Store=Redis --set-string config.TwoFactor__Store=Redis \
-  --wait --timeout 300s
+if [ "$MODE" = redis ]; then
+  new_set+=(
+    --set "secret.values.Redis__ConnectionString=redis:6379"
+    --set-string config.Session__Store=Redis --set-string config.Shared__Store=Redis
+    --set-string config.Scheduling__Store=Redis --set-string config.TwoFactor__Store=Redis
+  )
+fi
+helm upgrade "$RELEASE" deploy/helm/vinette --namespace "$NAMESPACE" "${new_set[@]}" --wait --timeout 300s
 
 step "The data survived"
 keys_after=$(volume 'ls /data/keys | sort')
 [ "$keys_before" = "$keys_after" ] || fail "the keys of Data Protection changed: before [$keys_before], after [$keys_after]"
 echo "the same keys of Data Protection, no new ring"
-migrated=$(volume "ls /data/scheduled | grep -c 'migrated\$' || true")
-[ "$migrated" -ge 1 ] || fail "no file of the queue was moved into Redis (no *.migrated in /data/scheduled; the message was probably sent before the upgrade: raise SCHEDULE_DELAY_SECONDS)"
-echo "$migrated file(s) of the queue moved into Redis and kept as *.migrated"
+if [ "$MODE" = redis ]; then
+  migrated=$(volume "ls /data/scheduled | grep -c 'migrated\$' || true")
+  [ "$migrated" -ge 1 ] || fail "no file of the queue was moved into Redis (no *.migrated in /data/scheduled; the message was probably sent before the upgrade: raise SCHEDULE_DELAY_SECONDS)"
+  echo "$migrated file(s) of the queue moved into Redis and kept as *.migrated"
+fi
 check verify
+sed -n 's/^STATE //p' "$work/check.log" > "$state"
 
-step "A rollback is possible: the chart goes back and the files are still on the volume"
+if [ "$MODE" = redis ]; then
+  step "Before the rollback: what is in Redis goes back into files (docs/upgrade.md)"
+  helm upgrade "$RELEASE" deploy/helm/vinette --namespace "$NAMESPACE" "${new_set[@]}" \
+    --set-string config.Scheduling__ExportToFiles=true --set-string config.TwoFactor__ExportToFiles=true --wait --timeout 300s
+  k rollout status deployment --selector "app.kubernetes.io/instance=$RELEASE" --timeout=120s
+fi
+
+step "Rollback to $FROM_REF"
 helm rollback "$RELEASE" 1 --namespace "$NAMESPACE" --wait --timeout 300s
 k rollout status deployment --selector "app.kubernetes.io/instance=$RELEASE" --timeout=120s
-volume 'ls /data/keys /data/settings'
+check rollback
+result=$(sed -n 's/^RESULT {"secondFactor":"\(.*\)"}$/\1/p' "$work/check.log")
+[ -z "${RESULT_FILE:-}" ] || echo "| ${FROM_REF#v} | $MODE | passed | settings, label, queue: kept; second step: ${result:-not reported} |" >> "$RESULT_FILE"
 echo
-echo "The upgrade from $FROM_REF works: settings, label, keys and the queue survived, the new version sent the message the old one queued."
+echo "The upgrade from $FROM_REF ($MODE) works: settings, label, keys and the queue survived, the new version sent the message the old one queued."

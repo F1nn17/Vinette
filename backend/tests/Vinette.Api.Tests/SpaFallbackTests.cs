@@ -16,6 +16,8 @@ public sealed class SpaFallbackTests : IDisposable
         Directory.CreateDirectory(webRoot);
         File.WriteAllText(Path.Combine(webRoot, "sw.js"), "self.addEventListener('fetch', () => {});");
         File.WriteAllText(Path.Combine(webRoot, "index.html"), "<!doctype html><html><head><title>x</title><!--vinette-head--></head><body><div id=\"root\"></div></body></html>");
+        Directory.CreateDirectory(Path.Combine(webRoot, ".well-known"));
+        File.WriteAllText(Path.Combine(webRoot, ".well-known", "security.txt"), "Contact: https://example.org/report\nExpires: 2027-01-01T00:00:00Z\n");
         factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b => b.UseSetting(WebHostDefaults.WebRootKey, webRoot));
     }
 
@@ -54,6 +56,16 @@ public sealed class SpaFallbackTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("text/html", response.Content.Headers.ContentType?.MediaType);
         Assert.Contains("id=\"vinette-config\"", await response.Content.ReadAsStringAsync(Token), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Security_Txt_Is_Served_As_Plain_Text_Without_A_Session()
+    {
+        var response = await factory.CreateClient().GetAsync("/.well-known/security.txt", Token);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("text/plain; charset=utf-8", response.Content.Headers.ContentType?.ToString());
+        Assert.StartsWith("Contact: ", await response.Content.ReadAsStringAsync(Token), StringComparison.Ordinal);
     }
 
     [Fact]

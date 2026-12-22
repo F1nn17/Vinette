@@ -101,40 +101,9 @@ public sealed partial class MailExceptionHandler(
     private async Task EndSessionAsync(HttpContext httpContext, CancellationToken cancellationToken)
     {
         // Resolved only now: hosts without sessions (tests of the error pipeline) do not need them.
-        var sessionId = SessionCookie.Read(httpContext.Request);
-        if (sessionId is null)
+        if (SessionCookie.Read(httpContext.Request) is { } sessionId)
         {
-            return;
-        }
-
-        var sessions = services.GetRequiredService<SessionService>();
-        var gateway = services.GetRequiredService<IMailGateway>();
-        var ended = new List<string> { sessionId };
-
-        // The server no longer takes this password. Every other session of the mailbox that keeps the same one (a copy of the cookie on another device,
-        // another browser) is as dead: ended now, so that none of them is tried against the mail server again.
-        if (await sessions.PeekAsync(sessionId, cancellationToken) is { } current)
-        {
-            string? password = null;
-            try
-            {
-                password = sessions.RevealPassword(current);
-            }
-            catch (System.Security.Cryptography.CryptographicException)
-            {
-                // the keys changed: nothing to compare, only this session goes
-            }
-
-            if (password is not null)
-            {
-                ended.AddRange(await sessions.EndSessionsAsync(current.Address, s => sessions.HoldsPassword(s, password), cancellationToken));
-            }
-        }
-
-        await sessions.EndAsync(sessionId, cancellationToken);
-        foreach (var id in ended.Distinct(StringComparer.Ordinal))
-        {
-            await gateway.ReleaseAsync(id, cancellationToken);
+            _ = await services.GetRequiredService<RejectedSessions>().EndAsync(sessionId, cancellationToken);
         }
     }
 
