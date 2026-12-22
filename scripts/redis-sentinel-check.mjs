@@ -86,6 +86,7 @@ if (phase === 'signin') {
   let firstRefusal = 0;
   let lastRefusal = 0;
   let lastGood = false;
+  let longest = 0;
   const count = (kind, status) => {
     counts[kind][status] = (counts[kind][status] ?? 0) + 1;
   };
@@ -96,11 +97,13 @@ if (phase === 'signin') {
       ['key', async () => ({ status: await withKey(), open: false })],
     ]) {
       let answer;
+      const asked = Date.now();
       try {
         answer = await call();
       } catch (error) {
         answer = { status: error.name === 'TimeoutError' ? 'timeout' : 'no-answer', open: false };
       }
+      longest = Math.max(longest, Date.now() - asked);
       count(kind, answer.status);
       expect(!answer.open, 'a sign-in got in with the password only while Redis was failing over: the second step was lost');
       expect([200, 503].includes(answer.status), `${kind} answered ${answer.status} during the failover`);
@@ -117,6 +120,7 @@ if (phase === 'signin') {
   const outage = firstRefusal ? ((lastRefusal - firstRefusal) / 1000 + 0.5).toFixed(1) : '0';
   console.log(`answers: ${JSON.stringify(counts)}`);
   console.log(`OUTAGE ${outage}`);
+  console.log(`LONGEST ${(longest / 1000).toFixed(1)}`);
   expect(firstRefusal > 0, 'nothing was refused: the master was not taken away while the probe ran');
 } else if (phase === 'alive') {
   const session = new Session(state.session);

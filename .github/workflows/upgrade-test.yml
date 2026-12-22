@@ -32,6 +32,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: upgrade-test-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   releases:
     name: The published releases

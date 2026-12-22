@@ -73,6 +73,7 @@ failover_seconds=$(($(now) - killed))
 wait "$probe" || { cat "$work/probe.log"; fail "the probe failed"; }
 cat "$work/probe.log"
 outage=$(sed -n 's/^OUTAGE //p' "$work/probe.log")
+longest=$(sed -n 's/^LONGEST //p' "$work/probe.log")
 wait_ready 60
 node_check redis-sentinel-check.mjs alive http://app:8080 /state/state.json
 
@@ -96,6 +97,7 @@ node_check redis-sentinel-check.mjs revived http://app:8080 /state/state.json
   echo "| --- | --- |"
   echo "| Kill of the master to a new master known to Sentinel | $failover_seconds |"
   echo "| Time in which Vinette refused requests (503) | $outage |"
+  echo "| Longest wait for an answer (a request can wait for the new master instead of being refused) | $longest |"
   echo
   echo "Replicated data (session, second factor, label, key for scripts, scheduled mail) survived; no sign-in got in without the second step."
   echo "**Lost, on purpose:** a revocation the replica had not received when the master died: the revoked key worked again (asynchronous replication, ADR-0032)."
