@@ -1,0 +1,409 @@
+[
+  {
+    "file": "outlook-html-cid.eml",
+    "subject": "Отчёт за декабрь",
+    "from": "maria@example.org",
+    "textContains": [
+      "Отчёт во вложении."
+    ],
+    "htmlContains": [
+      "Добрый день!",
+      "cid:image001.png@01DB1234"
+    ],
+    "attachments": [],
+    "inlineContentIds": [
+      "image001.png@01DB1234"
+    ],
+    "blockedExternal": 0,
+    "signature": null,
+    "pgp": null,
+    "invitation": null,
+    "notes": "Outlook: multipart/related around alternative, windows-1251 quoted-printable, Word markup and conditional comments."
+  },
+  {
+    "file": "outlook-winmail-attachment.eml",
+    "subject": "Смета",
+    "from": "ivan@example.org",
+    "textContains": [
+      "Смета во вложении."
+    ],
+    "htmlContains": [],
+    "attachments": [
+      {
+        "name": "winmail.dat",
+        "contentType": "application/ms-tnef"
+      },
+      {
+        "name": "смета декабрь.xlsx",
+        "contentType": "application/octet-stream"
+      }
+    ],
+    "inlineContentIds": [],
+    "blockedExternal": 0,
+    "signature": null,
+    "pgp": null,
+    "invitation": null,
+    "notes": "Outlook: koi8-r 8bit, TNEF winmail.dat (listed as a file, not opened), file name as an RFC 2047 word."
+  },
+  {
+    "file": "thunderbird-flowed-rfc2231.eml",
+    "subject": "Re: Планы на неделю",
+    "from": "oleg@example.net",
+    "textContains": [
+      "Встречаемся в среду",
+      "> Когда встречаемся?"
+    ],
+    "htmlContains": [],
+    "attachments": [
+      {
+        "name": "План работ.pdf",
+        "contentType": "application/pdf"
+      }
+    ],
+    "inlineContentIds": [],
+    "blockedExternal": 0,
+    "signature": null,
+    "pgp": null,
+    "invitation": null,
+    "notes": "Thunderbird: format=flowed, file name split by RFC 2231 continuations."
+  },
+  {
+    "file": "apple-mail-inline-attachment.eml",
+    "subject": "Фото с дачи",
+    "from": "anna@example.org",
+    "textContains": [
+      "Смотри фото."
+    ],
+    "htmlContains": [
+      "Смотри фото."
+    ],
+    "attachments": [
+      {
+        "name": "IMG_0001.png",
+        "contentType": "image/png"
+      }
+    ],
+    "inlineContentIds": [],
+    "blockedExternal": 1,
+    "signature": null,
+    "pgp": null,
+    "invitation": null,
+    "notes": "Apple Mail: alternative around mixed, an inline picture without Content-ID, a tracking picture in the HTML."
+  },
+  {
+    "file": "gmail-quoted-reply.eml",
+    "subject": "Re: Договор",
+    "from": "petr@example.com",
+    "textContains": [
+      "Подписал, спасибо.",
+      "> Посмотри договор."
+    ],
+    "htmlContains": [
+      "gmail_quote",
+      "Посмотри договор."
+    ],
+    "attachments": [],
+    "inlineContentIds": [],
+    "blockedExternal": 0,
+    "signature": null,
+    "pgp": null,
+    "invitation": null,
+    "notes": "Gmail: base64 alternative with its quote markup."
+  },
+  {
+    "file": "charset-gb18030.eml",
+    "subject": "会议通知",
+    "from": "sender@example.org",
+    "textContains": [
+      "明天上午十点开会。"
+    ],
+    "htmlContains": [],
+    "attachments": [],
+    "inlineContentIds": [],
+    "blockedExternal": 0,
+    "signature": null,
+    "pgp": null,
+    "invitation": null,
+    "notes": ""
+  },
+  {
+    "file": "charset-iso-2022-jp.eml",
+    "subject": "打ち合わせ",
+    "from": "sender@example.org",
+    "textContains": [
+      "明日の十時に会いましょう。"
+    ],
+    "htmlContains": [],
+    "attachments": [],
+    "inlineContentIds": [],
+    "blockedExternal": 0,
+    "signature": null,
+    "pgp": null,
+    "invitation": null,
+    "notes": ""
+  },
+  {
+    "file": "charset-shift-jis.eml",
+    "subject": "請求書",
+    "from": "sender@example.org",
+    "textContains": [
+      "請求書を送ります。"
+    ],
+    "htmlContains": [],
+    "attachments": [],
+    "inlineContentIds": [],
+    "blockedExternal": 0,
+    "signature": null,
+    "pgp": null,
+    "invitation": null,
+    "notes": ""
+  },
+  {
+    "file": "charset-euc-kr.eml",
+    "subject": "회의 안내",
+    "from": "sender@example.org",
+    "textContains": [
+      "내일 열 시에 만납시다."
+    ],
+    "htmlContains": [],
+    "attachments": [],
+    "inlineContentIds": [],
+    "blockedExternal": 0,
+    "signature": null,
+    "pgp": null,
+    "invitation": null,
+    "notes": ""
+  },
+  {
+    "file": "charset-big5.eml",
+    "subject": "會議通知",
+    "from": "sender@example.org",
+    "textContains": [
+      "明天上午十點開會。"
+    ],
+    "htmlContains": [],
+    "attachments": [],
+    "inlineContentIds": [],
+    "blockedExternal": 0,
+    "signature": null,
+    "pgp": null,
+    "invitation": null,
+    "notes": ""
+  },
+  {
+    "file": "charset-cp866.eml",
+    "subject": "Старый клиент",
+    "from": "sender@example.org",
+    "textContains": [
+      "Письмо в кодировке DOS."
+    ],
+    "htmlContains": [],
+    "attachments": [],
+    "inlineContentIds": [],
+    "blockedExternal": 0,
+    "signature": null,
+    "pgp": null,
+    "invitation": null,
+    "notes": ""
+  },
+  {
+    "file": "charset-mislabelled.eml",
+    "subject": "Без кодировки",
+    "from": "old@example.org",
+    "textContains": [
+      "Привет из старой программы."
+    ],
+    "htmlContains": [],
+    "attachments": [],
+    "inlineContentIds": [],
+    "blockedExternal": 0,
+    "signature": null,
+    "pgp": null,
+    "invitation": null,
+    "notes": "UTF-8 labelled us-ascii."
+  },
+  {
+    "file": "invite-outlook-request.eml",
+    "subject": "Планёрка",
+    "from": "maria@example.org",
+    "textContains": [
+      "Планёрка"
+    ],
+    "htmlContains": [],
+    "attachments": [
+      {
+        "name": "attachment-1.2",
+        "contentType": "text/calendar"
+      }
+    ],
+    "inlineContentIds": [],
+    "blockedExternal": 0,
+    "signature": null,
+    "pgp": null,
+    "invitation": {
+      "method": "REQUEST",
+      "uid": "040000008200E00074C5B7101A82E0080000000000000001",
+      "summary": "Планёрка",
+      "start": "2026-12-16T09:00:00+00:00",
+      "status": "CONFIRMED"
+    },
+    "notes": "iMIP REQUEST of Outlook: Windows time zone name, VTIMEZONE, VALARM."
+  },
+  {
+    "file": "invite-gmail-reply.eml",
+    "subject": "Принято: Планёрка",
+    "from": "petr@example.com",
+    "textContains": [
+      "Принято"
+    ],
+    "htmlContains": [],
+    "attachments": [
+      {
+        "name": "attachment-1.2",
+        "contentType": "text/calendar"
+      }
+    ],
+    "inlineContentIds": [],
+    "blockedExternal": 0,
+    "signature": null,
+    "pgp": null,
+    "invitation": {
+      "method": "REPLY",
+      "uid": "040000008200E00074C5B7101A82E0080000000000000001",
+      "summary": "Планёрка",
+      "start": "2026-12-16T09:00:00+00:00",
+      "status": "CONFIRMED"
+    },
+    "notes": "iMIP REPLY of Google Calendar."
+  },
+  {
+    "file": "invite-apple-cancel.eml",
+    "subject": "Отменено: Обед",
+    "from": "anna@example.org",
+    "textContains": [
+      "Отменено"
+    ],
+    "htmlContains": [],
+    "attachments": [
+      {
+        "name": "attachment-1.2",
+        "contentType": "text/calendar"
+      }
+    ],
+    "inlineContentIds": [],
+    "blockedExternal": 0,
+    "signature": null,
+    "pgp": null,
+    "invitation": {
+      "method": "CANCEL",
+      "uid": "6F1C2B9E-0000-4000-8000-000000000001",
+      "summary": "Обед",
+      "start": "2026-12-17T12:00:00+00:00",
+      "status": "CANCELLED"
+    },
+    "notes": "iMIP CANCEL of Apple Calendar: IANA zone, DURATION."
+  },
+  {
+    "file": "smime-outlook-signed.eml",
+    "subject": "Подписанное письмо",
+    "from": "maria@example.org",
+    "textContains": [
+      "Согласовано."
+    ],
+    "htmlContains": [],
+    "attachments": [
+      {
+        "name": "smime.p7s",
+        "contentType": "application/pkcs7-signature"
+      }
+    ],
+    "inlineContentIds": [],
+    "blockedExternal": 0,
+    "signature": "Valid",
+    "pgp": null,
+    "invitation": null,
+    "notes": "S/MIME detached signature (multipart/signed)."
+  },
+  {
+    "file": "smime-apple-opaque-signed.eml",
+    "subject": "Подпись внутри конверта",
+    "from": "maria@example.org",
+    "textContains": [],
+    "htmlContains": [],
+    "attachments": [
+      {
+        "name": "smime.p7m",
+        "contentType": "application/pkcs7-mime"
+      }
+    ],
+    "inlineContentIds": [],
+    "blockedExternal": 0,
+    "signature": "Valid",
+    "pgp": null,
+    "invitation": null,
+    "notes": "S/MIME opaque signature (application/pkcs7-mime)."
+  },
+  {
+    "file": "smime-thunderbird-encrypted.eml",
+    "subject": "Зашифрованное письмо",
+    "from": "maria@example.org",
+    "textContains": [],
+    "htmlContains": [],
+    "attachments": [
+      {
+        "name": "smime.p7m",
+        "contentType": "application/pkcs7-mime"
+      }
+    ],
+    "inlineContentIds": [],
+    "blockedExternal": 0,
+    "signature": null,
+    "pgp": "smime-encrypted",
+    "invitation": null,
+    "notes": "S/MIME enveloped data: the server only finds it."
+  },
+  {
+    "file": "pgp-thunderbird-signed.eml",
+    "subject": "Подписано OpenPGP",
+    "from": "oleg@example.net",
+    "textContains": [
+      "Подписано PGP."
+    ],
+    "htmlContains": [],
+    "attachments": [
+      {
+        "name": "OpenPGP_signature.asc",
+        "contentType": "application/pgp-signature"
+      }
+    ],
+    "inlineContentIds": [],
+    "blockedExternal": 0,
+    "signature": null,
+    "pgp": "signed",
+    "invitation": null,
+    "notes": "PGP/MIME multipart/signed."
+  },
+  {
+    "file": "pgp-apple-encrypted.eml",
+    "subject": "...",
+    "from": "anna@example.org",
+    "textContains": [],
+    "htmlContains": [],
+    "attachments": [
+      {
+        "name": "attachment-1.1",
+        "contentType": "application/pgp-encrypted"
+      },
+      {
+        "name": "encrypted.asc",
+        "contentType": "application/octet-stream"
+      }
+    ],
+    "inlineContentIds": [],
+    "blockedExternal": 0,
+    "signature": null,
+    "pgp": "encrypted",
+    "invitation": null,
+    "notes": "PGP/MIME multipart/encrypted."
+  }
+]

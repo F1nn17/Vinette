@@ -1,0 +1,34 @@
+From: anna@example.org
+To: bob@example.com
+Subject: ...
+Date: Mon, 14 Dec 2026 10:15:00 +0100
+X-Mailer: Apple Mail (2.3731)
+MIME-Version: 1.0
+Content-Type: multipart/encrypted; protocol="application/pgp-encrypted";
+ boundary="pgpe"
+
+--pgpe
+Content-Type: application/pgp-encrypted
+
+Version: 1
+
+--pgpe
+Content-Type: application/octet-stream; name="encrypted.asc"
+Content-Disposition: inline; filename="encrypted.asc"
+
+-----BEGIN PGP MESSAGE-----
+Version: BouncyCastle.NET Cryptography (net6.0) v2.7.0+4007498b13
+
+hQEMA81tD4hMgBp4AQf/bEgsGQjjvWc9jRjGsxYo4D/u4mfArnzv2qaG2NCpi65G
+hXQm4jGUC1edMLlX+MXJhHKODMBgC+XU+MFJWAGiQNR5wxgQfyr5XTMe3cWTXSIF
+QvsJ9mdLP7RA03/RF17eDgNf25G6+YufZknRBhCDqfkfw1blcUJ6Nqm8LKLwtI0Q
+TMR3isyOhHcs9K9Lt7XY1dsilzSw2dJA2GzWLscAK4xnEO2DgElPAlxDTu83NXYO
+YuazcdUrt+u4dPyL7cXt14g8A6gICobK/d+IMLcUxd6Ql/xDKzAOklATvVayQ2Y3
+svEf/0y9Ja+Tyk6lWtfRe9L49LohY0mSmeNPqzBcrtKfAVM6Fw9eLlcw1w8RJ1IC
+L39Fast45juJBZwVpEeEB1OnVU6xR2M9LgYjXsB4D/aQQrBLXZe8fThKJoXnYcYU
+UMsM9xAdLisJO/m9Dl8cybP+NT/VPeL2a7WTOQ6DpHepCog/QTkFfbuSFEGYPhTy
+6SeriYelYKoWIcSYuBDcprH2Pd+F6MXlorLz240TPyDXr2Ghj9Uyl2SZdLh9Ed8/
+=8OUP
+-----END PGP MESSAGE-----
+
+--pgpe--

@@ -1,0 +1,26 @@
+From: petr@example.com
+To: maria@example.org
+Subject: =?utf-8?B?0J/RgNC40L3Rj9GC0L46INCf0LvQsNC90ZHRgNC60LA=?=
+Date: Mon, 14 Dec 2026 10:15:00 +0100
+X-Mailer: Gmail
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="inv"
+
+--inv
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+Принято: Планёрка
+--inv
+Content-Type: text/calendar; charset=utf-8; method=REPLY
+Content-Transfer-Encoding: base64
+
+QkVHSU46VkNBTEVOREFSDQpQUk9ESUQ6LS8vR29vZ2xlIEluYy8vR29vZ2xlIENhbGVuZGFyIDcw
+LjkwNTQvL0VODQpWRVJTSU9OOjIuMA0KTUVUSE9EOlJFUExZDQpCRUdJTjpWRVZFTlQNClVJRDow
+NDAwMDAwMDgyMDBFMDAwNzRDNUI3MTAxQTgyRTAwODAwMDAwMDAwMDAwMDAwMDENClNFUVVFTkNF
+OjANClNVTU1BUlk60J/Qu9Cw0L3RkdGA0LrQsA0KRFRTVEFSVDoyMDI2MTIxNlQwOTAwMDBaDQpE
+VEVORDoyMDI2MTIxNlQxMDAwMDBaDQpPUkdBTklaRVI7Q049bWFyaWFAZXhhbXBsZS5vcmc6bWFp
+bHRvOm1hcmlhQGV4YW1wbGUub3JnDQpBVFRFTkRFRTtDVVRZUEU9SU5ESVZJRFVBTDtQQVJUU1RB
+VD1BQ0NFUFRFRDtDTj1wZXRyQGV4YW1wbGUuY29tOm1haWx0bzpwZXRyQGV4YW1wbGUuY29tDQpF
+TkQ6VkVWRU5UDQpFTkQ6VkNBTEVOREFS
+--inv--
