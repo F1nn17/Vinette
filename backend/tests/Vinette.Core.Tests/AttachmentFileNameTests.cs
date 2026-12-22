@@ -78,4 +78,27 @@ public class AttachmentFileNameTests
     {
         Assert.Throws<ArgumentException>(() => AttachmentFileName.Sanitize("a.txt", ""));
     }
+
+    [Theory]
+    [InlineData("/a.txt", "a.txt")]
+    [InlineData("a\u007Fb", "a_b")]
+    [InlineData("a\u0080b\u009Fc", "a_b_c")]
+    [InlineData("a\u00A1b", "a\u00A1b")]
+    [InlineData("a\u061Cb\u200Ec\u200Fd\u202Ae", "a_b_c_d_e")]
+    public void Each_Unwanted_Character_Is_Replaced(string raw, string expected) => Assert.Equal(expected, AttachmentFileName.Sanitize(raw, "fallback"));
+
+    [Fact]
+    public void The_Cut_Is_Exact_And_Keeps_Only_A_Short_Extension()
+    {
+        var full = new string('a', AttachmentFileName.MaxLength);
+        var fifteen = "." + new string('e', 15);
+        var sixteen = "." + new string('e', 16);
+
+        Assert.Equal(full, AttachmentFileName.Sanitize(full, "f"));
+        Assert.Equal(full, AttachmentFileName.Sanitize(full + "b", "f"));
+        Assert.Equal(full[..134] + fifteen, AttachmentFileName.Sanitize(full + fifteen, "f"));
+        Assert.Equal(full, AttachmentFileName.Sanitize(full + sixteen, "f"));
+        Assert.Equal("a." + full[..148], AttachmentFileName.Sanitize("a." + full, "f"));
+        Assert.Equal(full[..149], AttachmentFileName.Sanitize(full[..149] + "\U0001F600", "f"));
+    }
 }

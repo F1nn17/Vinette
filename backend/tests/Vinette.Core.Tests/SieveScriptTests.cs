@@ -153,4 +153,52 @@ public sealed class SieveScriptTests
 
         Assert.NotNull(SieveScript.TryRead(script.Replace("\r\n", "\n", StringComparison.Ordinal).Replace("\n", "\r\n", StringComparison.Ordinal)));
     }
+
+    [Theory]
+    [InlineData(FilterOperator.StartsWith, "header :matches \"subject\" \"abc*\"")]
+    [InlineData(FilterOperator.EndsWith, "header :matches \"subject\" \"*abc\"")]
+    public void A_Start_Or_An_End_Has_Its_Wildcard_On_One_Side_Only(FilterOperator op, string expected)
+    {
+        var settings = With(Rule("R", [new FilterCondition(FilterField.Subject, null, op, "abc")], [new FilterAction(FilterActionType.Discard, null)]));
+
+        Assert.Contains("(" + expected + ")", BodyOf(SieveScript.Build(settings, "me@vinette.test")));
+    }
+
+    [Fact]
+    public void Nothing_Is_Built_Or_Read_From_Nothing()
+    {
+        Assert.Throws<ArgumentNullException>(() => SieveScript.Build(null!, "me@vinette.test"));
+        Assert.Throws<ArgumentNullException>(() => SieveScript.TryRead(null!));
+    }
+
+    [Theory]
+    [InlineData("# vinette:v1:abc")]
+    [InlineData("# vinette:v1:abc\n# settings:e30=")]
+    [InlineData("# other\n# settings:e30=\n")]
+    [InlineData("\n# settings:e30=\n")]
+    public void A_Script_Without_Both_First_Lines_Is_Not_Vinettes(string script) => Assert.Null(SieveScript.TryRead(script));
+
+    // The first line says what the rest is; the settings line is not part of it, so anybody can put anything there.
+    private static string Signed(string settingsLine)
+    {
+        var rest = BodyOf(SieveScript.Build(FilterSettings.Empty, "me@vinette.test"));
+        var first = SieveScript.Build(FilterSettings.Empty, "me@vinette.test").Split('\n')[0];
+        return first + "\n" + settingsLine + "\n" + rest;
+    }
+
+    private static string Settings(string json) => "# settings:" + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(json));
+
+    [Fact]
+    public void Settings_That_Do_Not_Pass_The_Check_Are_Not_Taken()
+    {
+        var good = SieveScript.Build(FilterSettings.Empty, "me@vinette.test").Split('\n')[1];
+
+        Assert.NotNull(SieveScript.TryRead(Signed(good)));
+        Assert.Null(SieveScript.TryRead(Signed("x" + good[1..])));
+        Assert.Null(SieveScript.TryRead(Signed("# settings:not base64!")));
+        Assert.Null(SieveScript.TryRead(Signed(Settings("not json"))));
+        Assert.Null(SieveScript.TryRead(Signed(Settings("{}"))));
+        Assert.Null(SieveScript.TryRead(Signed(Settings("{\"rules\":[],\"vacation\":{\"enabled\":false,\"subject\":\"\",\"text\":\"\",\"days\":99},\"forwarding\":{\"enabled\":false,\"address\":\"\"}}"))));
+        Assert.Null(SieveScript.TryRead(Signed(Settings("{\"rules\":[null],\"vacation\":{\"days\":7},\"forwarding\":{}}"))));
+    }
 }

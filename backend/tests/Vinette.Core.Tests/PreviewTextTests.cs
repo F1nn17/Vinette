@@ -56,4 +56,14 @@ public sealed class PreviewTextTests
 
         Assert.Equal(family, PreviewText.Normalize(family));
     }
+
+    [Fact]
+    public void A_Space_Counts_Towards_The_Limit()
+    {
+        var words = new string('x', PreviewText.MaxLength - 2) + " y";
+
+        Assert.Equal(words, PreviewText.Normalize(words));
+        Assert.Equal(words + "…", PreviewText.Normalize(words + "z"));
+        Assert.Equal(new string('x', PreviewText.MaxLength - 1) + "…", PreviewText.Normalize(new string('x', PreviewText.MaxLength - 1) + " y"));
+    }
 }

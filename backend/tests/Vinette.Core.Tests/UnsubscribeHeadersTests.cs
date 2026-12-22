@@ -76,4 +76,41 @@ public sealed class UnsubscribeHeadersTests
 
         Assert.Equal("one@b.example", info?.Mail?.Address);
     }
+
+    [Fact]
+    public void The_Header_And_The_Parts_Of_A_Mail_Are_Taken_Up_To_Their_Limits()
+    {
+        var link = "<https://a.example/" + new string('x', UnsubscribeHeaders.MaxLinkLength - "https://a.example/".Length) + ">";
+        var header = "<https://a.example/u>" + new string(' ', 8000 - "<https://a.example/u>".Length);
+        var address = new string('a', 254 - "@b.example".Length) + "@b.example";
+        var mail = UnsubscribeHeaders.Parse($"<mailto:{address}?subject={new string('s', 200)}&body={new string('b', 1000)}>", null)!.Mail!;
+
+        Assert.NotNull(UnsubscribeHeaders.Parse(link, null));
+        Assert.NotNull(UnsubscribeHeaders.Parse(header, null));
+        Assert.Null(UnsubscribeHeaders.Parse(header + " ", null));
+        Assert.Equal((address, 200, 1000), (mail.Address, mail.Subject!.Length, mail.Body!.Length));
+        Assert.Null(UnsubscribeHeaders.Parse("<mailto:a" + address + ">", null));
+        var longer = UnsubscribeHeaders.Parse($"<mailto:a@b.example?subject={new string('s', 201)}&body={new string('b', 1001)}>", null)!.Mail!;
+        Assert.Equal(new UnsubscribeMail("a@b.example", null, null), longer);
+    }
+
+    [Theory]
+    [InlineData("<mailto:a;b@c.example>")]
+    [InlineData("<mailto:a%3Cb@c.example>")]
+    [InlineData("<mailto:a%3E@c.example>")]
+    [InlineData("<mailto:a%22@c.example>")]
+    [InlineData("<mailto:a@>")]
+    [InlineData("<mailto:?subject=x>")]
+    public void An_Address_With_A_Separator_Or_Without_A_Side_Is_Refused(string value) => Assert.Null(UnsubscribeHeaders.Parse(value, null));
+
+    [Fact]
+    public void Odd_Parameters_Are_Passed_Over()
+    {
+        var mail = UnsubscribeHeaders.Parse("<mailto:a@b.example?=x&subject&&other=1&Subject=yes&Body=a%09b%01c>", null)!.Mail!;
+
+        Assert.Equal(new UnsubscribeMail("a@b.example", "yes", "a\tbc"), mail);
+    }
+
+    [Fact]
+    public void A_Link_With_A_Control_Character_Is_Left_Out() => Assert.Null(UnsubscribeHeaders.Parse("<https://a.example/u\u0001v>", null));
 }

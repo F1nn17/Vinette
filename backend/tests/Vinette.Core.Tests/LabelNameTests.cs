@@ -147,4 +147,36 @@ public sealed class LabelNameTests
     {
         Assert.Equal(["work", "bills", "personal"], UserSettings.LabelPalette);
     }
+
+    [Theory]
+    [InlineData("a b", "vl-meqge")]
+    [InlineData("Я", "vl-2cxq")]
+    [InlineData("é é é", "vl-yousbq5jedb2s")]
+    public void The_Code_Of_A_Name_Is_Fixed(string name, string keyword)
+    {
+        // The keywords are on the server: another way of coding them would lose every label.
+        Assert.Equal(keyword, LabelName.ToKeyword(name));
+        Assert.Equal(name, LabelName.FromKeyword(keyword));
+    }
+
+    [Theory]
+    [InlineData("vl-")]
+    [InlineData("vl-a")] // too short to hold a byte
+    [InlineData("vl-77")] // not UTF-8
+    [InlineData("vl-a1")]
+    public void A_Keyword_That_Holds_No_Name_Is_Its_Own_Name(string keyword) => Assert.Equal(keyword, LabelName.FromKeyword(keyword));
+
+    [Fact]
+    public void There_Is_No_Name_For_No_Keyword() => Assert.Throws<ArgumentNullException>(() => LabelName.FromKeyword(null!));
+
+    [Fact]
+    public void A_Name_Is_Checked_With_Its_Reason()
+    {
+        Assert.True(LabelName.IsValid(new string('a', LabelName.MaxKeywordLength), out var none));
+        Assert.Null(none);
+        Assert.False(LabelName.IsValid(new string('a', LabelName.MaxKeywordLength + 1), out var tooLong));
+        Assert.Contains("long", tooLong, StringComparison.Ordinal);
+        Assert.False(LabelName.IsValid(null, out var empty));
+        Assert.Contains("needs a name", empty, StringComparison.Ordinal);
+    }
 }

@@ -115,4 +115,32 @@ public sealed class MessageIdTests
         Assert.Equal((100u, 101u, "INBOX"), (error.Requested, error.Current, error.Folder));
         Assert.DoesNotContain("INBOX", error.Message, StringComparison.Ordinal); // the name is the user's data
     }
+
+    [Theory]
+    [InlineData("SU5CT1g.1.1", true)]
+    [InlineData("SU5CT1g.4294967295.10", true)]
+    [InlineData("SU5CT1g.01.1", false)]
+    [InlineData("SU5CT1g.1.0", false)]
+    [InlineData("SU5CT1g.+1.1", false)]
+    [InlineData("SU5CT1g..1", false)]
+    [InlineData("SU5CT1g.00000000001.1", false)]
+    [InlineData("SU5CT1g.1a.1", false)]
+    [InlineData(".1.1", false)]
+    [InlineData("A.1.1", false)] // one character of base64 holds no byte
+    [InlineData("SU5C T1g.1.1", false)]
+    [InlineData("YR.1.1", false)] // the unused bits are not zero: a second spelling of "a"
+    [InlineData("_w.1.1", false)] // not UTF-8
+    public void Only_The_One_Spelling_Of_An_Id_Is_Read(string text, bool read) => Assert.Equal(read, MessageId.TryParse(text, out _));
+
+    [Fact]
+    public void An_Id_Is_Read_Up_To_Its_Length_Limit()
+    {
+        var longest = new MessageId(new string('a', 807), 1000000000, 1000000000).ToString();
+        Assert.Equal(1098, longest.Length);
+        var atLimit = new MessageId(new string('a', 808), 1000000000, 1000000000).ToString();
+        Assert.Equal(1100, atLimit.Length);
+
+        Assert.True(MessageId.TryParse(atLimit, out _));
+        Assert.False(MessageId.TryParse(new MessageId(new string('a', 809), 1000000000, 1000000000).ToString(), out _));
+    }
 }
