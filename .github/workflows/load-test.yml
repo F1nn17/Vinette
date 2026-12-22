@@ -11,6 +11,9 @@ on:
       duration:
         description: Seconds of load after the ramp-up
         default: "120"
+      profile:
+        description: What the users do (VIN-291) - mixed, reader, writer or transfer (docs/performance.md)
+        default: mixed
 
 permissions:
   contents: read
@@ -69,9 +72,10 @@ jobs:
         env:
           USERS: ${{ inputs.users }}
           DURATION: ${{ inputs.duration }}
+          PROFILE: ${{ inputs.profile }}
         run: |
           dotnet run --no-build -c Release --project tests/Vinette.LoadTest -- \
-            --url http://localhost:5080 --users "$USERS" --duration "$DURATION" \
+            --url http://localhost:5080 --users "$USERS" --duration "$DURATION" --profile "$PROFILE" \
             --out "$RUNNER_TEMP/load-summary.json"
 
       - name: Keep the summary
