@@ -456,7 +456,15 @@
       "passphrase": "Schlüsselpasswort",
       "passphraseAgain": "Passwort noch einmal",
       "passphraseMismatch": "Die Passwörter stimmen nicht überein.",
-      "passphraseShort": "Das Passwort ist zu kurz: mindestens 8 Zeichen.",
+      "passphraseShort": "Das Passwort ist zu kurz: mindestens {{count}} Zeichen.",
+      "passphraseHint": "Mindestens {{count}} Zeichen. Mehrere Wörter hintereinander sind stärker.",
+      "strength": {
+        "short": "Noch kürzer als {{count}} Zeichen.",
+        "weak": "Schwaches Passwort: Fügen Sie verschiedene Zeichen oder Wörter hinzu.",
+        "fair": "Mittleres Passwort: Länger ist stärker.",
+        "good": "Starkes Passwort."
+      },
+      "importShortNote": "Hat der Schlüssel schon ein Passwort, bleibt es wie es ist. Ein Schlüssel ohne Passwort braucht mindestens {{count}} Zeichen.",
       "importTitle": "Eigenen Schlüssel hinzufügen",
       "importText": "Fügen Sie den privaten Schlüssel ein (der Text, der mit „-----BEGIN PGP PRIVATE KEY BLOCK-----“ beginnt). Hat er kein Passwort, sperren wir ihn mit dem, das Sie unten eingeben.",
       "privateKeyText": "Privater Schlüssel",

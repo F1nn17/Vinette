@@ -456,7 +456,15 @@
       "passphrase": "Key password",
       "passphraseAgain": "Password again",
       "passphraseMismatch": "The passwords do not match.",
-      "passphraseShort": "The password is too short: at least 8 characters.",
+      "passphraseShort": "The password is too short: at least {{count}} characters.",
+      "passphraseHint": "At least {{count}} characters. Several words in a row are stronger.",
+      "strength": {
+        "short": "Still shorter than {{count}} characters.",
+        "weak": "Weak password: add different characters or words.",
+        "fair": "Fair password: longer is stronger.",
+        "good": "Strong password."
+      },
+      "importShortNote": "If the key already has a password, it stays as it is. A key without one needs at least {{count}} characters.",
       "importTitle": "Add your own key",
       "importText": "Paste the private key (the text that starts with “-----BEGIN PGP PRIVATE KEY BLOCK-----”). If it has no password, we lock it with the one you enter below.",
       "privateKeyText": "Private key",

@@ -459,7 +459,15 @@
       "passphrase": "Contraseña de la clave",
       "passphraseAgain": "Repite la contraseña",
       "passphraseMismatch": "Las contraseñas no coinciden.",
-      "passphraseShort": "La contraseña es demasiado corta: al menos 8 caracteres.",
+      "passphraseShort": "La contraseña es demasiado corta: al menos {{count}} caracteres.",
+      "passphraseHint": "Al menos {{count}} caracteres. Varias palabras seguidas son más seguras.",
+      "strength": {
+        "short": "Aún más corta que {{count}} caracteres.",
+        "weak": "Contraseña débil: añada caracteres o palabras distintos.",
+        "fair": "Contraseña media: cuanto más larga, más segura.",
+        "good": "Contraseña segura."
+      },
+      "importShortNote": "Si la clave ya tiene contraseña, se queda como está. Una clave sin contraseña necesita al menos {{count}} caracteres.",
       "importTitle": "Añadir tu propia clave",
       "importText": "Pega la clave privada (el texto que empieza por «-----BEGIN PGP PRIVATE KEY BLOCK-----»). Si no tiene contraseña, la bloqueamos con la que introduzcas abajo.",
       "privateKeyText": "Clave privada",

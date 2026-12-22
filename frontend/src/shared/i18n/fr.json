@@ -459,7 +459,15 @@
       "passphrase": "Mot de passe de la clé",
       "passphraseAgain": "Mot de passe à nouveau",
       "passphraseMismatch": "Les mots de passe ne correspondent pas.",
-      "passphraseShort": "Le mot de passe est trop court : au moins 8 caractères.",
+      "passphraseShort": "Le mot de passe est trop court : au moins {{count}} caractères.",
+      "passphraseHint": "Au moins {{count}} caractères. Plusieurs mots à la suite sont plus sûrs.",
+      "strength": {
+        "short": "Encore plus court que {{count}} caractères.",
+        "weak": "Mot de passe faible : ajoutez des caractères ou des mots différents.",
+        "fair": "Mot de passe moyen : plus long, c’est plus sûr.",
+        "good": "Mot de passe solide."
+      },
+      "importShortNote": "Si la clé a déjà un mot de passe, il reste inchangé. Une clé sans mot de passe en demande un d’au moins {{count}} caractères.",
       "importTitle": "Ajouter votre propre clé",
       "importText": "Collez la clé privée (le texte qui commence par « -----BEGIN PGP PRIVATE KEY BLOCK----- »). Si elle n’a pas de mot de passe, nous la verrouillons avec celui que vous saisissez ci-dessous.",
       "privateKeyText": "Clé privée",
