@@ -5,6 +5,34 @@
   "properties": {
     "replicaCount": { "type": "integer", "minimum": 0 },
     "acceptMultipleReplicas": { "type": "boolean" },
+    "ha": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "replicas": { "type": "integer", "minimum": 2 },
+        "acceptReadWriteOnce": { "type": "boolean" },
+        "minReadySeconds": { "type": "integer", "minimum": 0 },
+        "podDisruptionBudget": {
+          "type": "object",
+          "properties": { "maxUnavailable": { "type": ["integer", "string"] } }
+        },
+        "spread": {
+          "type": "object",
+          "properties": { "zones": { "type": "boolean" } }
+        },
+        "preStopSleepSeconds": { "type": "integer", "minimum": 0 },
+        "terminationGracePeriodSeconds": { "type": "integer", "minimum": 0 },
+        "autoscaling": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "minReplicas": { "type": "integer", "minimum": 2 },
+            "maxReplicas": { "type": "integer", "minimum": 2 },
+            "targetCPUUtilizationPercentage": { "type": "integer", "minimum": 1, "maximum": 100 }
+          }
+        }
+      }
+    },
     "dataProtection": {
       "type": "object",
       "properties": {

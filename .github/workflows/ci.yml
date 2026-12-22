@@ -368,6 +368,7 @@ jobs:
         run: |
           helm lint deploy/helm/vinette --strict
           helm lint deploy/helm/vinette --strict -f deploy/helm/values-pilot.example.yaml
+          helm lint deploy/helm/vinette --strict -f deploy/helm/values-ha.example.yaml
 
       # An ingress without security.trustedProxies makes all users one client for the limit on wrong passwords: the chart refuses it.
       - name: An ingress needs the trusted proxies
@@ -407,6 +408,27 @@ jobs:
           $base --set-string config.Scheduling__Store=File | grep -q 'VINETTE_Scheduling__Store'
           $base --set replicaCount=2 --set acceptMultipleReplicas=true --set-string config.Shared__Store=Redis --set-string config.Scheduling__Store=Redis | grep -q 'VINETTE_Scheduling__Store'
 
+      # The profile of high availability (VIN-287) installs only when what several pods need is set: Redis for the sessions and the shared state, the second step of sign-in in Redis,
+      # a volume that every pod can write. Each refusal below names one missing piece; the full set renders a rolling update, a budget for disruptions and spread over nodes.
+      - name: High availability needs Redis and a shared volume
+        run: |
+          base="helm template vinette deploy/helm/vinette --set mail.imap.host=mail.invalid --set ha.enabled=true --set secret.values.Redis__ConnectionString=redis:6379 --set-string config.Session__Store=Redis --set-string config.Shared__Store=Redis --set-string config.TwoFactor__Store=Redis --set persistence.accessModes[0]=ReadWriteMany"
+          out=$($base)
+          echo "$out" | grep -q 'kind: PodDisruptionBudget'
+          echo "$out" | grep -q 'type: RollingUpdate'
+          echo "$out" | grep -q 'topologyKey: kubernetes.io/hostname'
+          if $base --set ha.replicas=1 >/dev/null 2>&1; then echo "ha.replicas=1 was accepted" >&2; exit 1; fi
+          if $base --set-string config.Session__Store=InMemory >/dev/null 2>&1; then echo "ha.enabled was accepted with the sessions in memory" >&2; exit 1; fi
+          if $base --set-string config.Shared__Store=InMemory >/dev/null 2>&1; then echo "ha.enabled was accepted without Shared__Store=Redis" >&2; exit 1; fi
+          if $base --set secret.values.Redis__ConnectionString= >/dev/null 2>&1; then echo "ha.enabled was accepted without the Redis connection" >&2; exit 1; fi
+          if $base --set-string config.TwoFactor__Store=File >/dev/null 2>&1; then echo "ha.enabled was accepted with the second step of sign-in in files" >&2; exit 1; fi
+          if $base --set persistence.enabled=false >/dev/null 2>&1; then echo "ha.enabled was accepted without a volume" >&2; exit 1; fi
+          if $base --set persistence.accessModes[0]=ReadWriteOnce >/dev/null 2>&1; then echo "ha.enabled was accepted with a ReadWriteOnce volume" >&2; exit 1; fi
+          if $base --set-string config.AppTokens__Enabled=true >/dev/null 2>&1; then echo "ha.enabled was accepted with keys for scripts in files" >&2; exit 1; fi
+          $base --set persistence.accessModes[0]=ReadWriteOnce --set ha.acceptReadWriteOnce=true >/dev/null
+          $base --set-string config.AppTokens__Enabled=true --set-string config.AppTokens__Store=Redis | grep -q 'VINETTE_AppTokens__Store'
+          $base --set ha.autoscaling.enabled=true | grep -q 'kind: HorizontalPodAutoscaler'
+
       # Keys that must be encrypted need the certificate; with the Secret named the chart installs and passes the setting on.
       - name: Required key protection needs the certificate
         run: |
@@ -433,10 +455,16 @@ jobs:
       - name: Test the installation
         run: helm test vinette --namespace mail --logs
 
+      # The profile of high availability in a real cluster (VIN-287): two pods and Redis; a rolling update and the loss of a pod cost no request, the loss of Redis
+      # takes the pods out of the balancing without restarting them (scripts/helm-ha-check.sh).
+      - name: High availability in kind
+        run: scripts/helm-ha-check.sh
+
       - name: Show what happened when something failed
         if: failure()
         run: |
           kubectl --namespace mail get all,pvc
+          kubectl --namespace mail-ha get all,pvc,pdb || true
           kubectl --namespace mail describe pods
           kubectl --namespace mail logs deployment/vinette || true
 

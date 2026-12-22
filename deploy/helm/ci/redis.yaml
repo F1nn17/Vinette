@@ -1,0 +1,34 @@
+# Redis for the CI of the Helm chart ONLY (VIN-287): one pod, no password, AOF on. It lets the profile of high availability be installed and tried in kind.
+# It is not an example for production: use a managed Redis or Redis with a replica and Sentinel, with a password and TLS (docs/admin-guide.md, ADR-0032).
+# The image is pinned by digest; Dependabot (docker, /deploy/helm/ci) moves it forward.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: redis}
+  template:
+    metadata:
+      labels: {app: redis}
+    spec:
+      containers:
+        - name: redis
+          image: redis:7.4.7-alpine@sha256:02f2cc4882f8bf87c79a220ac958f58c700bdec0dfb9b9ea61b62fb0e8f1bfcf
+          args: ["--appendonly", "yes", "--save", ""]
+          ports:
+            - {name: redis, containerPort: 6379}
+          readinessProbe:
+            exec:
+              command: ["redis-cli", "ping"]
+            periodSeconds: 3
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis
+spec:
+  selector: {app: redis}
+  ports:
+    - {name: redis, port: 6379, targetPort: redis}
