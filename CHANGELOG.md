@@ -92,6 +92,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The "Show as it is" button under a message in the dark theme.
 
 ### Changed
+- New message: the line with the cursor is shown by its label in the accent colour instead of a frame around the whole line.
 - The password of a new PGP key must be at least 12 characters (it was 8), and the screens for creating and importing a key say how strong it is in words. A key without a password that you import needs one too; keys you already have open as before.
 - Calendar: the "Not all events are shown" note now also appears when the server stopped opening repeating events because the shared budget of work for the view (`Calendar:MaxExpansionSteps`) or the number of events read for one view was used up. Before, such a view silently showed less. The field `truncated` of `GET /api/v1/calendar/events` already existed; it is now also `true` in these cases (nothing is added to the API).
 - The first screen loads about 7 % less code: settings, filters, scheduled messages and contacts are fetched when you first open them.
