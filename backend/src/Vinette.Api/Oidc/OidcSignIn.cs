@@ -41,14 +41,12 @@ internal static partial class OidcSignIn
 
     internal const string RefreshExpiresInKey = "vinette.refresh_expires_in";
 
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1502", Justification = "Complexity 36 when the limit of 25 was introduced (VIN-316).")]
     internal static async Task CompleteAsync(TicketReceivedContext context)
     {
         var http = context.HttpContext;
         var services = http.RequestServices;
         var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger("Vinette.Api.Auth.Oidc");
         var options = services.GetRequiredService<IOptions<AuthOptions>>().Value.Oidc;
-        var time = services.GetRequiredService<TimeProvider>();
         var audit = services.GetRequiredService<Vinette.Api.Audit.IAuditLog>();
         var ip = http.Connection.RemoteIpAddress?.ToString();
         context.HandleResponse(); // from here the answer is ours: a redirect to the web client, never the handler's own sign-in
@@ -64,121 +62,183 @@ internal static partial class OidcSignIn
             return;
         }
 
-        // The address names the mailbox, and the mail server trusts the same claim: it must be one the person cannot have written themselves (VIN-178).
-        var subject = context.Principal?.FindFirst("sub")?.Value ?? "unknown";
-        if (VerifiedEmailRequired(options) && !IsTrue(context.Principal?.FindFirst("email_verified")?.Value))
-        {
-            EmailNotVerified(logger, subject);
-            audit.Record(new Vinette.Api.Audit.AuditEvent("auth.sso", "refused", address, ip, new Dictionary<string, string> { ["reason"] = "email_not_verified", ["subject"] = subject }));
-            http.Response.Redirect(UnverifiedLocation);
-            return;
-        }
-
-        if (!DomainAllowed(address, options))
-        {
-            DomainNotAllowed(logger, subject);
-            audit.Record(new Vinette.Api.Audit.AuditEvent("auth.sso", "refused", address, ip, new Dictionary<string, string> { ["reason"] = "domain_not_allowed", ["subject"] = subject }));
-            http.Response.Redirect(DeniedLocation);
-            return;
-        }
-
-        // How the person proved who they are (VIN-308): when the administrator names the levels or methods that count, a token without one of them does not sign in.
+        var attempt = new Attempt(http, logger, audit, options, address, context.Principal?.FindFirst("sub")?.Value ?? "unknown", ip);
         var idToken = ReadIdToken(properties.GetTokenValue("id_token"));
-        if (!AssuranceMet(idToken?.Claims, options))
+        if (!ClaimsAccepted(attempt, context.Principal, idToken) || !SubjectNamed(attempt, idToken?.Issuer))
         {
-            AssuranceInsufficient(logger, subject);
-            audit.Record(new Vinette.Api.Audit.AuditEvent("auth.sso", "refused", address, ip, new Dictionary<string, string> { ["reason"] = AssuranceReason, ["subject"] = subject }));
-            http.Response.Redirect(AssuranceLocation);
             return;
         }
 
-        // How long ago the person proved who they are (VIN-318): with the hardened profile it must be recent; max_age asked the provider for that, and this checks it did.
-        var hardening = services.GetRequiredService<IOptions<HardeningOptions>>().Value;
-        if (hardening.Enabled && !AuthenticationFresh(idToken?.Claims, time.GetUtcNow(), hardening.MaxAuthenticationAge))
-        {
-            AuthenticationStale(logger, subject);
-            audit.Record(new Vinette.Api.Audit.AuditEvent("auth.sso", "refused", address, ip, new Dictionary<string, string> { ["reason"] = StaleReason, ["subject"] = subject }));
-            http.Response.Redirect(StaleLocation);
-            return;
-        }
-
-        var issuer = idToken?.Issuer;
-        if (string.IsNullOrEmpty(issuer) || subject == "unknown" || issuer.Length > 512 || subject.Length > 512)
-        {
-            NoSubject(logger);
-            audit.Record(new Vinette.Api.Audit.AuditEvent("auth.sso", "failed", address, ip, new Dictionary<string, string> { ["reason"] = "no_subject" }));
-            http.Response.Redirect(FailedLocation);
-            return;
-        }
-
+        var time = services.GetRequiredService<TimeProvider>();
         var now = time.GetUtcNow();
         var expiresAt = DateTimeOffset.TryParse(properties.GetTokenValue("expires_at"), CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed)
             ? parsed
             : now + TimeSpan.FromMinutes(5);
         var refresh = properties.GetTokenValue("refresh_token");
-        var refreshLifetime = properties.Items.TryGetValue(RefreshExpiresInKey, out var given)
-            && long.TryParse(given, NumberStyles.None, CultureInfo.InvariantCulture, out var seconds) && seconds > 0
+        var validUntil = now + RefreshLifetime(properties, options);
+
+        var userAgent = http.Request.Headers.UserAgent.ToString();
+
+        // The mailbox is tied to the person only after the mail server has taken the token, so that a person it refuses ties nothing.
+        if (!await MailServerAcceptsAsync(attempt, access, userAgent) || !await BoundToPersonAsync(attempt, idToken!.Issuer, now))
+        {
+            return;
+        }
+
+        await StartSessionAsync(attempt, userAgent, new OAuthGrant(access, expiresAt, refresh, validUntil, properties.GetTokenValue("id_token")));
+        http.Response.Redirect(properties.RedirectUri is { Length: > 0 } target && target.StartsWith('/') && !target.StartsWith("//", StringComparison.Ordinal) ? target : "/");
+    }
+
+    /// <summary>One sign-in that names a mailbox: who it is for and where its refusals are written.</summary>
+    private sealed record Attempt(HttpContext Http, ILogger Logger, Vinette.Api.Audit.IAuditLog Audit, OidcOptions Options, string Address, string Subject, string? Ip)
+    {
+        /// <summary>No session: the reason goes to the audit log, with the subject for a refusal of the person, and the browser to <paramref name="location"/>.</summary>
+        public void Refuse(string location, string outcome, string? reason, bool withSubject = false)
+        {
+            Dictionary<string, string>? details = null;
+            if (reason is not null)
+            {
+                details = new Dictionary<string, string> { ["reason"] = reason };
+                if (withSubject)
+                {
+                    details["subject"] = Subject;
+                }
+            }
+
+            Audit.Record(new Vinette.Api.Audit.AuditEvent("auth.sso", outcome, Address, Ip, details));
+            Http.Response.Redirect(location);
+        }
+    }
+
+    /// <summary>What the provider handed out at the end of the sign-in.</summary>
+    private sealed record OAuthGrant(string Access, DateTimeOffset ExpiresAt, string? Refresh, DateTimeOffset RefreshValidUntil, string? IdToken);
+
+    /// <summary>Whether the claims of the tokens let this person in: a verified address of an allowed domain, proved strongly and recently enough.</summary>
+    private static bool ClaimsAccepted(Attempt attempt, System.Security.Claims.ClaimsPrincipal? principal, Microsoft.IdentityModel.JsonWebTokens.JsonWebToken? idToken)
+    {
+        // The address names the mailbox, and the mail server trusts the same claim: it must be one the person cannot have written themselves (VIN-178).
+        if (VerifiedEmailRequired(attempt.Options) && !IsTrue(principal?.FindFirst("email_verified")?.Value))
+        {
+            EmailNotVerified(attempt.Logger, attempt.Subject);
+            attempt.Refuse(UnverifiedLocation, "refused", "email_not_verified", withSubject: true);
+            return false;
+        }
+
+        if (!DomainAllowed(attempt.Address, attempt.Options))
+        {
+            DomainNotAllowed(attempt.Logger, attempt.Subject);
+            attempt.Refuse(DeniedLocation, "refused", "domain_not_allowed", withSubject: true);
+            return false;
+        }
+
+        // How the person proved who they are (VIN-308): when the administrator names the levels or methods that count, a token without one of them does not sign in.
+        if (!AssuranceMet(idToken?.Claims, attempt.Options))
+        {
+            AssuranceInsufficient(attempt.Logger, attempt.Subject);
+            attempt.Refuse(AssuranceLocation, "refused", AssuranceReason, withSubject: true);
+            return false;
+        }
+
+        // How long ago the person proved who they are (VIN-318): with the hardened profile it must be recent; max_age asked the provider for that, and this checks it did.
+        var services = attempt.Http.RequestServices;
+        var hardening = services.GetRequiredService<IOptions<HardeningOptions>>().Value;
+        if (hardening.Enabled && !AuthenticationFresh(idToken?.Claims, services.GetRequiredService<TimeProvider>().GetUtcNow(), hardening.MaxAuthenticationAge))
+        {
+            AuthenticationStale(attempt.Logger, attempt.Subject);
+            attempt.Refuse(StaleLocation, "refused", StaleReason, withSubject: true);
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>Whether the token says which person of which provider this is, in a size that can be kept.</summary>
+    private static bool SubjectNamed(Attempt attempt, string? issuer)
+    {
+        if (string.IsNullOrEmpty(issuer) || attempt.Subject == "unknown" || issuer.Length > 512 || attempt.Subject.Length > 512)
+        {
+            NoSubject(attempt.Logger);
+            attempt.Refuse(FailedLocation, "failed", "no_subject");
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>How long the refresh token is good for: what the provider said, at most ten years, else the configured time.</summary>
+    private static TimeSpan RefreshLifetime(AuthenticationProperties properties, OidcOptions options) =>
+        properties.Items.TryGetValue(RefreshExpiresInKey, out var given)
+        && long.TryParse(given, NumberStyles.None, CultureInfo.InvariantCulture, out var seconds) && seconds > 0
             ? TimeSpan.FromSeconds(Math.Min(seconds, 10L * 365 * 24 * 3600))
             : options.RefreshTokenLifetime;
-        var validUntil = now + refreshLifetime;
 
-        var clientIp = http.Connection.RemoteIpAddress?.ToString();
-        var userAgent = http.Request.Headers.UserAgent.ToString();
-        var client = new ClientInfo(clientIp, userAgent.Length > 256 ? userAgent[..256] : userAgent);
-        var result = await services.GetRequiredService<IAuthenticator>()
-            .AuthenticateAsync(new LoginRequest(address, access, MailAuthKind.OAuth), client, http.RequestAborted);
+    private static ClientInfo ClientOf(string? ip, string userAgent) => new(ip, userAgent.Length > 256 ? userAgent[..256] : userAgent);
+
+    private static async Task<bool> MailServerAcceptsAsync(Attempt attempt, string access, string userAgent)
+    {
+        var http = attempt.Http;
+        var result = await http.RequestServices.GetRequiredService<IAuthenticator>()
+            .AuthenticateAsync(new LoginRequest(attempt.Address, access, MailAuthKind.OAuth), ClientOf(attempt.Ip, userAgent), http.RequestAborted);
         switch (result.Outcome)
         {
             case AuthenticationOutcome.InvalidCredentials:
-                MailServerRefused(logger, address, clientIp);
-                audit.Record(new Vinette.Api.Audit.AuditEvent("auth.sso", "refused", address, clientIp, new Dictionary<string, string> { ["reason"] = "mail_server_refused", ["subject"] = subject }));
-                http.Response.Redirect(DeniedLocation);
-                return;
+                MailServerRefused(attempt.Logger, attempt.Address, attempt.Ip);
+                attempt.Refuse(DeniedLocation, "refused", "mail_server_refused", withSubject: true);
+                return false;
             case AuthenticationOutcome.ServerUnavailable:
-                MailServerUnavailable(logger, address, result.Diagnostic);
-                audit.Record(new Vinette.Api.Audit.AuditEvent("auth.sso", "unavailable", address, clientIp));
-                http.Response.Redirect(UnavailableLocation);
-                return;
+                MailServerUnavailable(attempt.Logger, attempt.Address, result.Diagnostic);
+                attempt.Refuse(UnavailableLocation, "unavailable", reason: null);
+                return false;
+            default:
+                return true;
         }
+    }
 
-        // The mailbox is tied to the person at the first sign-in; later the same person (issuer and sub) must come (VIN-308). After the mail server has taken the token, so that a person it refuses ties nothing.
+    /// <summary>The mailbox is tied to the person at the first sign-in; later the same person (issuer and sub) must come (VIN-308).</summary>
+    private static async Task<bool> BoundToPersonAsync(Attempt attempt, string issuer, DateTimeOffset now)
+    {
+        var http = attempt.Http;
+
         // VIN-313: a binding that was lost would be made anew for whoever signs in now. Looked at before (nothing is bound while the state is reset) and after the read.
-        var epoch = services.GetRequiredService<SharedState.SharedStateEpoch>();
+        var epoch = http.RequestServices.GetRequiredService<SharedState.SharedStateEpoch>();
         SubjectCheck check;
         try
         {
             await epoch.EnsureIntactAsync(http.RequestAborted);
-            check = await services.GetRequiredService<IOidcSubjectBindings>().CheckOrBindAsync(address, issuer, subject, now, http.RequestAborted);
+            check = await http.RequestServices.GetRequiredService<IOidcSubjectBindings>().CheckOrBindAsync(attempt.Address, issuer, attempt.Subject, now, http.RequestAborted);
             await epoch.EnsureIntactAsync(http.RequestAborted);
         }
         catch (SharedState.SharedStateResetException)
         {
-            audit.Record(new Vinette.Api.Audit.AuditEvent("auth.sso", "unavailable", address, clientIp, new Dictionary<string, string> { ["reason"] = "shared_state_reset" }));
-            http.Response.Redirect(ResetLocation);
-            return;
+            attempt.Refuse(ResetLocation, "unavailable", "shared_state_reset");
+            return false;
         }
         catch (SharedState.SharedStateUnavailableException)
         {
-            audit.Record(new Vinette.Api.Audit.AuditEvent("auth.sso", "unavailable", address, clientIp, new Dictionary<string, string> { ["reason"] = "shared_state" }));
-            http.Response.Redirect(UnavailableLocation);
-            return;
+            attempt.Refuse(UnavailableLocation, "unavailable", "shared_state");
+            return false;
         }
         catch (OidcBindingUnavailableException exception)
         {
-            BindingUnavailable(logger, exception.Message);
-            audit.Record(new Vinette.Api.Audit.AuditEvent("auth.sso", "unavailable", address, clientIp, new Dictionary<string, string> { ["reason"] = "binding_store" }));
-            http.Response.Redirect(UnavailableLocation);
-            return;
+            BindingUnavailable(attempt.Logger, exception.Message);
+            attempt.Refuse(UnavailableLocation, "unavailable", "binding_store");
+            return false;
         }
 
         if (check == SubjectCheck.Mismatch)
         {
-            SubjectMismatch(logger, subject);
-            audit.Record(new Vinette.Api.Audit.AuditEvent("auth.sso", "refused", address, clientIp, new Dictionary<string, string> { ["reason"] = SubjectMismatchReason, ["subject"] = subject }));
-            http.Response.Redirect(SubjectMismatchLocation);
-            return;
+            SubjectMismatch(attempt.Logger, attempt.Subject);
+            attempt.Refuse(SubjectMismatchLocation, "refused", SubjectMismatchReason, withSubject: true);
+            return false;
         }
 
+        return true;
+    }
+
+    private static async Task StartSessionAsync(Attempt attempt, string userAgent, OAuthGrant grant)
+    {
+        var http = attempt.Http;
+        var services = http.RequestServices;
         var sessions = services.GetRequiredService<SessionService>();
         var previous = SessionCookie.Read(http.Request);
         if (previous is not null)
@@ -187,14 +247,15 @@ internal static partial class OidcSignIn
         }
 
         // The refresh token goes to a chain of its own, and the session refers to it (ADR-0015): the sessions and the scheduled messages of this sign-in share one line of uses.
-        var chainId = string.IsNullOrEmpty(refresh) ? null : await services.GetRequiredService<IRefreshChains>().CreateAsync(new RefreshGrant(refresh, validUntil), http.RequestAborted);
-        var tokens = new OAuthTokens(access, null, expiresAt, chainId is null ? null : validUntil, properties.GetTokenValue("id_token"), chainId);
-        var session = await sessions.CreateAsync(address, tokens, rememberMe: false, clientIp, http.RequestAborted, SessionDevice.FromUserAgent(userAgent));
-        SessionCookie.Write(http.Response, session.Id, rememberMe: false, services.GetRequiredService<IOptions<SessionLifetimeOptions>>().Value, time);
+        var chainId = string.IsNullOrEmpty(grant.Refresh)
+            ? null
+            : await services.GetRequiredService<IRefreshChains>().CreateAsync(new RefreshGrant(grant.Refresh, grant.RefreshValidUntil), http.RequestAborted);
+        var tokens = new OAuthTokens(grant.Access, null, grant.ExpiresAt, chainId is null ? null : grant.RefreshValidUntil, grant.IdToken, chainId);
+        var session = await sessions.CreateAsync(attempt.Address, tokens, rememberMe: false, attempt.Ip, http.RequestAborted, SessionDevice.FromUserAgent(userAgent));
+        SessionCookie.Write(http.Response, session.Id, rememberMe: false, services.GetRequiredService<IOptions<SessionLifetimeOptions>>().Value, services.GetRequiredService<TimeProvider>());
         _ = await Vinette.Api.Sessions.SessionLimit.EnforceAsync(http, session, http.RequestAborted);
-        SignedIn(logger, address, clientIp);
-        audit.Record(new Vinette.Api.Audit.AuditEvent("auth.login", "succeeded", address, clientIp, new Dictionary<string, string> { ["method"] = "sso", ["subject"] = subject }));
-        http.Response.Redirect(properties.RedirectUri is { Length: > 0 } target && target.StartsWith('/') && !target.StartsWith("//", StringComparison.Ordinal) ? target : "/");
+        SignedIn(attempt.Logger, attempt.Address, attempt.Ip);
+        attempt.Audit.Record(new Vinette.Api.Audit.AuditEvent("auth.login", "succeeded", attempt.Address, attempt.Ip, new Dictionary<string, string> { ["method"] = "sso", ["subject"] = attempt.Subject }));
     }
 
     /// <summary>
