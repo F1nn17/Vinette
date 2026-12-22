@@ -69,7 +69,7 @@ public sealed class InvitationApiTests(DovecotFixture dovecot) : IDisposable
 
         public List<string> Removed { get; } = [];
 
-        public Task<IReadOnlyList<CalendarEntry>> RangeAsync(MailCredentials credentials, DateTimeOffset rangeStart, DateTimeOffset rangeEnd, TimeZoneInfo zone, int max, IReadOnlyCollection<string>? calendars, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<CalendarRange> RangeAsync(MailCredentials credentials, DateTimeOffset rangeStart, DateTimeOffset rangeEnd, TimeZoneInfo zone, int max, IReadOnlyCollection<string>? calendars, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task<IReadOnlyList<CalendarInfo>> CalendarsAsync(MailCredentials credentials, CancellationToken cancellationToken) => throw new NotSupportedException();
 

@@ -42,7 +42,7 @@ public sealed record CalendarGuestDto(string Address, string Name, string Respon
 
 /// <summary>The events of a range, earliest first.</summary>
 /// <param name="Items">The times events happen.</param>
-/// <param name="Truncated">There were more than the most that one answer holds; narrow the range.</param>
+/// <param name="Truncated">The answer is not all there is: there were more than the most that one answer holds, or more events than the server reads for one request, or the steps for opening repeating events ran out; narrow the range.</param>
 public sealed record CalendarRangeResponse(IReadOnlyList<CalendarItemDto> Items, bool Truncated);
 
 /// <summary>An event, to read or to edit.</summary>
@@ -283,8 +283,8 @@ public static class CalendarEndpoints
         try
         {
             var chosen = string.IsNullOrEmpty(calendars) ? null : calendars.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Take(60).ToList();
-            var entries = await book.RangeAsync(credentials, start.Value, end.Value, ZoneOf(timeZone), MaxItems + 1, chosen, cancellationToken);
-            return Results.Ok(new CalendarRangeResponse([.. entries.Take(MaxItems).Select(ToItem)], entries.Count > MaxItems));
+            var range = await book.RangeAsync(credentials, start.Value, end.Value, ZoneOf(timeZone), MaxItems + 1, chosen, cancellationToken);
+            return Results.Ok(new CalendarRangeResponse([.. range.Entries.Take(MaxItems).Select(ToItem)], range.Truncated || range.Entries.Count > MaxItems));
         }
         catch (CalendarUnavailableException)
         {

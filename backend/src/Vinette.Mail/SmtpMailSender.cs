@@ -49,8 +49,22 @@ public sealed class SmtpMailSender(SmtpConnectionSettings configured) : IMailSen
             ? configured with { Host = route.SmtpHost, Port = route.SmtpPort, Security = route.SmtpSecurity }
             : configured;
 
-        var sender = MailboxAddress.Parse(envelope.From);
-        var recipients = envelope.Recipients.Select(MailboxAddress.Parse).ToList();
+        // Not an address (a login without a domain, or a malformed one): nothing is sent, and the caller is told which of the two it is instead of a parser's error.
+        if (!MailboxAddress.TryParse(envelope.From, out var sender))
+        {
+            throw new MailRejectedException(SendRejection.Sender, "The address to send from is not an address.");
+        }
+
+        var recipients = new List<MailboxAddress>(envelope.Recipients.Count);
+        foreach (var to in envelope.Recipients)
+        {
+            if (!MailboxAddress.TryParse(to, out var parsedTo))
+            {
+                throw new MailRejectedException(SendRejection.Recipient, "A recipient is not an address.") { Address = to };
+            }
+
+            recipients.Add(parsedTo);
+        }
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(settings.Timeout);
