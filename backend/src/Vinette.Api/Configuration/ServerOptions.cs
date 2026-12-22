@@ -43,6 +43,15 @@ public sealed class ImapOptions : IValidatableObject
     public int MaxConnections { get; set; } = 200;
 
     /// <summary>
+    /// Connections opened at the same moment only to check a password (a sign-in, connecting another mailbox), per instance. They are short, and the limits above do not count
+    /// them: this is what keeps a crowd of sign-ins from opening as many connections as people come, on top of the open ones (VIN-292). A sign-in that finds no place within
+    /// <see cref="ConnectionWaitTimeout"/> is answered with 503 <c>mail_busy</c> and <c>Retry-After</c>, and nothing is opened. With several instances the worst case is this number
+    /// times the instances.
+    /// </summary>
+    [Range(1, 10000)]
+    public int MaxConcurrentSignIns { get; set; } = 32;
+
+    /// <summary>
     /// The biggest mail, in bytes, that is loaded to be shown or to have an attachment downloaded: the application takes a mail
     /// apart in memory, so this bounds what one request can use. A bigger mail is refused without being downloaded (the
     /// user sees "too large to be shown"). Raise it only if your mail server accepts bigger mails and the application has

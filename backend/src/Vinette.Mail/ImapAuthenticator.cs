@@ -13,7 +13,7 @@ namespace Vinette.Mail;
 /// Checks credentials with IMAP LOGIN. A short-lived connection: connect, send the client identity (ID),
 /// authenticate, disconnect. TLS certificates are validated unless the settings explicitly say otherwise.
 /// </summary>
-public sealed class ImapAuthenticator(ImapConnectionSettings settings) : IAuthenticator
+public sealed class ImapAuthenticator(ImapConnectionSettings settings, ShortConnectionGate? gate = null) : IAuthenticator
 {
     private const string ClientName = "Vinette";
 
@@ -29,6 +29,9 @@ public sealed class ImapAuthenticator(ImapConnectionSettings settings) : IAuthen
         {
             return AuthenticationResult.InvalidCredentials;
         }
+
+        // A place for the connection (VIN-292): a sign-in is a connection too, and the manager does not count it. Taken after the input is checked, so that nonsense costs none.
+        using var place = gate is null ? null : await gate.EnterAsync(cancellationToken).ConfigureAwait(false);
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(settings.Timeout);

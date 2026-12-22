@@ -12,11 +12,17 @@ public static class MailServices
     /// <summary>Wires the mail server access from Vinette.Mail to the validated Imap options.</summary>
     public static IServiceCollection AddVinetteMail(this IServiceCollection services)
     {
+        services.AddSingleton(provider =>
+        {
+            var imap = provider.GetRequiredService<IOptions<ImapOptions>>().Value;
+            return new ShortConnectionGate(imap.MaxConcurrentSignIns, imap.ConnectionWaitTimeout);
+        });
         services.AddSingleton<IAuthenticator>(provider =>
         {
             var imap = provider.GetRequiredService<IOptions<ImapOptions>>().Value;
             return new ImapAuthenticator(
-                new ImapConnectionSettings(imap.Host, imap.Port, imap.Security, imap.Timeout, imap.AllowInvalidCertificate, imap.MaxViewableMessageBytes));
+                new ImapConnectionSettings(imap.Host, imap.Port, imap.Security, imap.Timeout, imap.AllowInvalidCertificate, imap.MaxViewableMessageBytes),
+                provider.GetRequiredService<ShortConnectionGate>());
         });
         services.AddSingleton<IMailSessionFactory>(provider =>
         {

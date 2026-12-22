@@ -66,7 +66,10 @@ public sealed class SmtpMailSender(SmtpConnectionSettings configured) : IMailSen
 #pragma warning restore CA5359
         }
 
-        var handedOver = false; // from the moment the message itself goes to the server, a broken connection leaves it unknown
+        // From the moment the server has accepted every recipient the next thing on the wire is the message itself (DATA): a break after that leaves it unknown whether the
+        // server kept it, and sending again could deliver it twice. A break before that (at the greeting, the sender, a recipient) cannot have delivered anything, so the
+        // user may simply try again (VIN-292). Taken from the answers of the server, not from the position in the code: the library may send the commands in a batch.
+        var request = new TrackedSendRequest(parsed, sender, recipients);
         try
         {
             await client.ConnectAsync(settings.Host, settings.Port, ToSocketOptions(settings.Security), timeout.Token).ConfigureAwait(false);
@@ -75,8 +78,7 @@ public sealed class SmtpMailSender(SmtpConnectionSettings configured) : IMailSen
                 await MailAuthentication.AuthenticateAsync(client, credentials, timeout.Token).ConfigureAwait(false);
             }
 
-            handedOver = true;
-            _ = await client.SendAsync(new SendRequest(parsed, sender, recipients), timeout.Token).ConfigureAwait(false);
+            _ = await client.SendAsync(request, timeout.Token).ConfigureAwait(false);
             await client.DisconnectAsync(quit: true, CancellationToken.None).ConfigureAwait(false);
         }
         catch (SmtpCommandException exception) when (IsRefusal(exception))
@@ -89,13 +91,28 @@ public sealed class SmtpMailSender(SmtpConnectionSettings configured) : IMailSen
         }
         catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
         {
-            throw new MailUnavailableException($"Timed out after {settings.Timeout.TotalSeconds:0.#} s", exception, handedOver);
+            throw new MailUnavailableException($"Timed out after {settings.Timeout.TotalSeconds:0.#} s", exception, request.RecipientsAccepted);
         }
         catch (Exception exception) when (exception is IOException or SocketException or ProtocolException or ServiceNotConnectedException
             or ServiceNotAuthenticatedException or CommandException or TimeoutException or SslHandshakeException)
         {
             // Type and message only: neither contains the credentials.
-            throw new MailUnavailableException($"{exception.GetType().Name}: {exception.Message}", exception, handedOver);
+            throw new MailUnavailableException($"{exception.GetType().Name}: {exception.Message}", exception, request.RecipientsAccepted);
+        }
+    }
+
+    /// <summary>A send request that notes when the server has accepted all the recipients: the message is next.</summary>
+    private sealed class TrackedSendRequest(MimeMessage message, MailboxAddress sender, List<MailboxAddress> recipients) : SmtpSendRequest(message, sender, recipients)
+    {
+        private int accepted;
+
+        /// <summary>The server accepted every recipient: the data is what comes next, so from here a broken connection leaves the outcome unknown.</summary>
+        public bool RecipientsAccepted => Volatile.Read(ref accepted) >= recipients.Count;
+
+        public override void OnRecipientAccepted(MailboxAddress mailbox, SmtpResponse response)
+        {
+            base.OnRecipientAccepted(mailbox, response);
+            _ = Interlocked.Increment(ref accepted);
         }
     }
 
