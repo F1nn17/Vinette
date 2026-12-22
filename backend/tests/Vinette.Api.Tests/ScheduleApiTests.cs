@@ -189,6 +189,19 @@ public sealed class ScheduleApiTests : IDisposable
     }
 
     [Fact]
+    public async Task A_Login_Without_A_Domain_Is_Told_To_Add_An_Address_To_Send_From_Not_Failed_Later()
+    {
+        var user = await SignInAsync("alice");
+
+        var (status, body) = await ScheduleAsync(user, Simple(DateTimeOffset.UtcNow.AddHours(2)));
+        var (_, list) = await CallAsync(user, HttpMethod.Get, "/api/v1/scheduled");
+
+        Assert.Equal(HttpStatusCode.BadRequest, status);
+        Assert.Equal("identity_not_allowed", body.GetProperty("code").GetString());
+        Assert.Equal(0, list.GetProperty("items").GetArrayLength()); // nothing waits in the queue to fail at its time
+    }
+
+    [Fact]
     public async Task Once_It_Is_Queued_The_Uploaded_Files_And_The_Draft_It_Was_Written_From_Are_Gone()
     {
         var user = await SignInAsync();

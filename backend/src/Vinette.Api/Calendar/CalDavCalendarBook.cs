@@ -46,29 +46,32 @@ public sealed class CalDavCalendarBook : ICalendarBook
     public async Task<IReadOnlyList<CalendarInfo>> CalendarsAsync(MailCredentials credentials, CancellationToken cancellationToken) =>
         [.. (await CalendarListAsync(credentials, cancellationToken).ConfigureAwait(false)).Select(c => new CalendarInfo(c.Id, c.Name, c.Color))];
 
-    public async Task<IReadOnlyList<CalendarEntry>> RangeAsync(MailCredentials credentials, DateTimeOffset rangeStart, DateTimeOffset rangeEnd, TimeZoneInfo zone, int max, IReadOnlyCollection<string>? calendars, CancellationToken cancellationToken)
+    public async Task<CalendarRange> RangeAsync(MailCredentials credentials, DateTimeOffset rangeStart, DateTimeOffset rangeEnd, TimeZoneInfo zone, int max, IReadOnlyCollection<string>? calendars, CancellationToken cancellationToken)
     {
         var all = await CalendarListAsync(credentials, cancellationToken).ConfigureAwait(false);
         var chosen = calendars is null ? all : [.. all.Where(c => calendars.Contains(c.Id, StringComparer.Ordinal))];
         var entries = new List<CalendarEntry>();
         var read = 0;
+        var cut = false;
         var budget = new ExpansionBudget(settings.MaxExpansionSteps);
         foreach (var calendar in chosen)
         {
             if (read > settings.MaxEvents)
             {
+                cut = true;
                 break;
             }
 
-            read = await ReadRangeAsync(credentials, calendar, rangeStart, rangeEnd, zone, max, entries, read, budget, cancellationToken).ConfigureAwait(false);
+            (read, var stopped) = await ReadRangeAsync(credentials, calendar, rangeStart, rangeEnd, zone, max, entries, read, budget, cancellationToken).ConfigureAwait(false);
+            cut |= stopped;
         }
 
         entries.Sort((a, b) => a.Occurrence.Start.CompareTo(b.Occurrence.Start));
-        return entries.Count > max ? entries[..max] : entries;
+        return new CalendarRange(entries.Count > max ? entries[..max] : entries, cut || budget.Exhausted);
     }
 
-    /// <summary>Reads the times of one calendar into <paramref name="entries"/>; returns how many resources have been read in all.</summary>
-    private async Task<int> ReadRangeAsync(MailCredentials credentials, CalendarRef calendarRef, DateTimeOffset rangeStart, DateTimeOffset rangeEnd, TimeZoneInfo zone, int max, List<CalendarEntry> entries, int read, ExpansionBudget budget, CancellationToken cancellationToken)
+    /// <summary>Reads the times of one calendar into <paramref name="entries"/>; returns how many resources have been read in all and whether reading stopped at the limit of resources.</summary>
+    private async Task<(int Read, bool Stopped)> ReadRangeAsync(MailCredentials credentials, CalendarRef calendarRef, DateTimeOffset rangeStart, DateTimeOffset rangeEnd, TimeZoneInfo zone, int max, List<CalendarEntry> entries, int read, ExpansionBudget budget, CancellationToken cancellationToken)
     {
         var calendar = calendarRef.Url;
         var body = $"""<?xml version="1.0" encoding="utf-8"?><C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><D:getetag/><C:calendar-data/></D:prop><C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"><C:time-range start="{Stamp(rangeStart)}" end="{Stamp(rangeEnd)}"/></C:comp-filter></C:comp-filter></C:filter></C:calendar-query>""";
@@ -87,7 +90,7 @@ public sealed class CalDavCalendarBook : ICalendarBook
 
             if (++read > settings.MaxEvents)
             {
-                break;
+                return (read, true);
             }
 
             if (ICalCodec.Parse(text, zone) is not { } file)
@@ -99,7 +102,7 @@ public sealed class CalDavCalendarBook : ICalendarBook
             entries.AddRange(ICalCodec.Expand(file.Events, rangeStart, rangeEnd, max, budget).Select(o => new CalendarEntry(IdOf(calendarRef, id), etag, o, calendarRef.Id)));
         }
 
-        return read;
+        return (read, false);
     }
 
     public async Task<StoredEvent> GetAsync(MailCredentials credentials, string id, TimeZoneInfo zone, CancellationToken cancellationToken)

@@ -42,6 +42,9 @@ public sealed class CalendarApiTests : IDisposable
 
         public bool Down { get; set; }
 
+        /// <summary>Whether the book says its answer was cut short (the steps for opening series ran out).</summary>
+        public bool Truncate { get; set; }
+
         public Dictionary<string, StoredEvent> Items { get; } = [];
 
         public CalendarEventInput? LastInput { get; private set; }
@@ -68,7 +71,7 @@ public sealed class CalendarApiTests : IDisposable
             return Task.FromResult<IReadOnlyList<CalendarInfo>>([new CalendarInfo("work", "Work", "#2255aa"), new CalendarInfo("home", "Home", string.Empty)]);
         }
 
-        public Task<IReadOnlyList<CalendarEntry>> RangeAsync(MailCredentials credentials, DateTimeOffset rangeStart, DateTimeOffset rangeEnd, TimeZoneInfo zone, int max, IReadOnlyCollection<string>? calendars, CancellationToken cancellationToken)
+        public Task<CalendarRange> RangeAsync(MailCredentials credentials, DateTimeOffset rangeStart, DateTimeOffset rangeEnd, TimeZoneInfo zone, int max, IReadOnlyCollection<string>? calendars, CancellationToken cancellationToken)
         {
             Check();
             LastZone = zone;
@@ -78,7 +81,7 @@ public sealed class CalendarApiTests : IDisposable
                 + "BEGIN:VEVENT\r\nUID:b\r\nSUMMARY:Holiday\r\nSTATUS:TENTATIVE\r\nDTSTART;VALUE=DATE:20261121\r\nDTEND;VALUE=DATE:20261123\r\nEND:VEVENT\r\n"
                 + "BEGIN:VEVENT\r\nUID:c\r\nSUMMARY:Standup\r\nDTSTART:20261120T080000Z\r\nDTEND:20261120T081500Z\r\nRRULE:FREQ=DAILY;COUNT=3\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n")!;
             var entries = ICalCodec.Expand(file.Events, rangeStart, rangeEnd, max).Select(o => new CalendarEntry("work:" + o.Event.Uid + ".ics", "\"1\"", o, "work")).Where(e => calendars is null || calendars.Contains(e.Calendar)).ToList();
-            return Task.FromResult<IReadOnlyList<CalendarEntry>>(entries);
+            return Task.FromResult(new CalendarRange(entries, Truncate));
         }
 
         public Task<StoredEvent> GetAsync(MailCredentials credentials, string id, TimeZoneInfo zone, CancellationToken cancellationToken)
@@ -309,6 +312,19 @@ public sealed class CalendarApiTests : IDisposable
         Assert.Equal(HttpStatusCode.NotFound, list);
         Assert.Equal("calendar_disabled", body.GetProperty("code").GetString());
         Assert.Equal(HttpStatusCode.NotFound, create);
+    }
+
+    [Fact]
+    public async Task A_Range_Says_It_Is_Cut_Short_When_The_Server_Says_So_Though_Few_Items_Come_Back()
+    {
+        book.Truncate = true;
+        var user = await SignInAsync();
+
+        var (status, body) = await CallAsync(user, HttpMethod.Get, Range);
+
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.True(body.GetProperty("truncated").GetBoolean());
+        Assert.NotEmpty(body.GetProperty("items").EnumerateArray());
     }
 
     [Fact]

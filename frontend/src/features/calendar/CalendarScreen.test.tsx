@@ -38,6 +38,7 @@ let invites: { sent?: number; failed?: number };
 let calls: { method: string; url: string; body?: Record<string, unknown> }[];
 let failWith: { status: number; code: string } | null;
 let rangeFails: { status: number; code: string } | null;
+let rangeTruncated: boolean;
 
 // The 14th of December 2026 is a Monday. The clock is set so that "today" is in that week.
 const TODAY = new Date(2026, 11, 16, 12, 0);
@@ -85,6 +86,7 @@ beforeEach(() => {
   calls = [];
   failWith = null;
   rangeFails = null;
+  rangeTruncated = false;
   vi.stubGlobal(
     'fetch',
     vi.fn((input: string, init?: RequestInit) => {
@@ -105,7 +107,7 @@ beforeEach(() => {
           return Promise.resolve(
             json({ code: rangeFails.code, title: 'x' }, { status: rangeFails.status }),
           );
-        return Promise.resolve(json({ items, truncated: false }));
+        return Promise.resolve(json({ items, truncated: rangeTruncated }));
       }
       if (method === 'GET' && input.startsWith('/api/v1/calendar/events/')) {
         const id = decodeURIComponent(input.split('/events/')[1]!.split('?')[0]!);
@@ -224,6 +226,20 @@ describe('CalendarScreen: the week', () => {
     renderScreen();
 
     expect(await screen.findByText('В этом периоде событий нет.')).toBeInTheDocument();
+  });
+  it('says quietly that not all events are shown when the server cut the answer short', async () => {
+    rangeTruncated = true;
+    renderScreen();
+
+    const note = await screen.findByText('Показаны не все события. Выберите период поменьше.');
+    expect(note).toHaveAttribute('role', 'status');
+  });
+
+  it('says nothing about a cut answer when the whole period is shown', async () => {
+    renderScreen();
+
+    await screen.findByText('Планёрка');
+    expect(screen.queryByText(/Показаны не все события/)).not.toBeInTheDocument();
   });
 });
 

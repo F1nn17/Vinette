@@ -59,6 +59,7 @@ GNU Make, .NET SDK (версия в [backend/global.json](backend/global.json)),
 | `make test-integration` | интеграционные тесты бэкенда против настоящего Dovecot в контейнере (Testcontainers; нужен Docker, ~1 мин) |
 | `make lint` | `dotnet format --verify-no-changes`, ESLint, Prettier, `check-version`, `check-licenses` |
 | `make check-version` | версия бэкенда (`Directory.Build.props`) совпадает с `frontend/package.json` и с `version`/`appVersion` Helm-чарта |
+| `make release-check` | что машина может проверить перед тегом релиза (версии, вехи ROADMAP, CHANGELOG) и список того, что отмечает владелец; ничего не меняет, тег не ставит ([docs/releasing.md](docs/releasing.md)) |
 | `make check-bundle` | собранный фронтенд укладывается в бюджет размера (после `make build`; бюджеты и измерения — [docs/performance.md](docs/performance.md)); входит в `make check` |
 | `make third-party-licenses` | переписать `THIRD-PARTY-LICENSES.md` (что входит в поставку и под какими лицензиями); `make check-licenses` падает, если файл устарел: после смены зависимостей запусти и закоммить |
 | `make check-licenses` | лицензии всех зависимостей NuGet и npm совместимы с Apache-2.0 (политика — `scripts/license-policy.mjs`; нужен `make setup`) |

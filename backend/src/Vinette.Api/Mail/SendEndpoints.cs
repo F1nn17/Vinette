@@ -77,7 +77,7 @@ public static partial class SendEndpoints
     /// <summary>The address to send from (VIN-209): the mailbox, or a saved address on an allowed domain; null if the user may not send from the one asked for.</summary>
     internal static async Task<string?> ResolveFromAsync(string? requested, MailCredentials credentials, Vinette.Core.Settings.IUserSettingsStore settings, Vinette.Api.Configuration.IdentityOptions options, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(requested))
+        if (string.IsNullOrWhiteSpace(requested) && Vinette.Api.Settings.SenderIdentity.IsAddress(credentials.Address))
         {
             return credentials.Address;
         }

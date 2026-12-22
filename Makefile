@@ -24,7 +24,7 @@ DOTNET := cd $(BACKEND) && dotnet
 PNPM := cd $(FRONTEND) && corepack pnpm
 
 .DEFAULT_GOAL := help
-.PHONY: help setup dev dev-backend dev-frontend dev-mail dev-mail-check dev-mail-down seed seed-reset load-test build test coverage test-integration e2e e2e-browsers lint check-version check-bundle check-licenses check-pins check-quarantine check-observability check-docs check-openapi helm-ha-check upgrade-test third-party-licenses format check api-types docker scan-image package clean
+.PHONY: help setup dev dev-backend dev-frontend dev-mail dev-mail-check dev-mail-down seed seed-reset load-test build test coverage test-integration e2e e2e-browsers lint check-version release-check check-bundle check-licenses check-pins check-quarantine check-observability check-docs check-openapi helm-ha-check upgrade-test third-party-licenses format check api-types docker scan-image package clean
 
 help: ## Show available targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -131,6 +131,9 @@ check-docs: ## ROADMAP counters, links between the documents and the make target
 
 check-quarantine: ## No unstable e2e scenario is in quarantine without an owner, or past its expiry date
 	node scripts/check-quarantine.mjs
+
+release-check: ## What a machine can check before a release tag (milestones closed, one version, changelog), and what the owner ticks; changes nothing (docs/releasing.md)
+	node scripts/release-checklist.mjs
 
 check-version: ## Backend, frontend and Helm chart versions must match (Directory.Build.props is the source)
 	node scripts/check-version.mjs
