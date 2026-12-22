@@ -191,7 +191,9 @@ export function CalendarScreen() {
       )}
       {empty && <p className="px-4 py-2 text-secondary text-muted">{t('calendar.empty')}</p>}
       {query.data?.truncated && (
-        <p className="px-4 py-2 text-secondary text-warning">{t('calendar.truncated')}</p>
+        <p role="status" className="px-4 py-2 text-secondary text-warning">
+          {t('calendar.truncated')}
+        </p>
       )}
 
       <CalendarLooksProvider value={looks}>
