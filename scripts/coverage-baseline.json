@@ -1,8 +1,13 @@
 {
   "backend": {
-    "Vinette.Api": 66.65,
-    "Vinette.Core": 67.93,
-    "Vinette.Mail": 51.73
+    "Vinette.Api": 67.84,
+    "Vinette.Core": 93.29,
+    "Vinette.Mail": 61.17
+  },
+  "backendWithIntegration": {
+    "Vinette.Api": 82.12,
+    "Vinette.Core": 92.52,
+    "Vinette.Mail": 83.99
   },
   "frontend": {
     "lines": 90.89,
