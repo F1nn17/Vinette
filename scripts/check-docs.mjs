@@ -1,5 +1,5 @@
 // The documents do not drift from the repository (VIN-297, audit N-08). Three checks, no dependencies:
-//  1. the milestone table in ROADMAP.md: "N из M" equals the number of closed ([x]) and counted (everything but [-], dropped) tasks of the listed ids;
+//  1. the milestone table in ROADMAP.md: "N из M" equals the number of closed ([x]) and counted (everything but [-], dropped; an id without a line yet is an open one) tasks of the listed ids;
 //  2. every relative link in the Markdown files points at a file or a folder that exists;
 //  3. every `make <target>` that AGENTS.md and README.md name is a target of the Makefile.
 // The pure functions are tested in check-docs.test.mjs.
@@ -31,9 +31,10 @@ export function checkMilestones(roadmap) {
   for (const line of lines) {
     const row = /^\| (M\d+) [^|]*\| ([^|]*)\| (\d+) из (\d+) \|/.exec(line);
     if (!row) continue;
-    const have = expandIds(row[2]).filter((id) => state.has(id));
-    const done = have.filter((id) => state.get(id)[0] === 'x').length;
-    const total = have.filter((id) => state.get(id)[0] !== '-').length;
+    // An id of the range that has no task line yet (planned, taken by a branch that is not merged) is an open task: it counts in the total, not in the done.
+    const ids = expandIds(row[2]);
+    const done = ids.filter((id) => state.get(id)?.[0] === 'x').length;
+    const total = ids.filter((id) => state.get(id)?.[0] !== '-').length;
     if (done !== Number(row[3]) || total !== Number(row[4])) {
       problems.push(`${row[1]}: the table says ${row[3]} из ${row[4]}, the task lines say ${done} из ${total}`);
     }

@@ -44,9 +44,9 @@
 | Что | Статус | Источник |
 | --- | --- | --- |
 | Redis 7.2 (`redis:7.2-alpine`) — интеграционные тесты общего состояния, Lua-скрипты (ключи для скриптов, второй шаг, очередь отложенных, вебхуки) | Проверяется | `backend/tests/Vinette.TestSupport/RedisFixture.cs` |
-| Redis 7.4.7 — установка HA-профиля в kind | Проверяется | `deploy/helm/ci/redis.yaml` |
+| Redis 8.12.2 — установка HA-профиля в kind | Проверяется | `deploy/helm/ci/redis.yaml` |
 | Redis с Sentinel: переключение на реплику | Проверяется (`RedisFailoverTests`, `RedisSentinelCluster`) | `backend/tests/Vinette.Api.Tests/RedisFailoverTests.cs` |
-| Redis 6, Redis 8, Valkey, Redis Cluster | Не проверялось | — |
+| Redis 6, Valkey, Redis Cluster | Не проверялось | — |
 | Постоянство: AOF и реплика нужны, чтобы отзыв ключа или потраченный код восстановления не вернулись при потере основного узла; репликация асинхронна | Требование к вам; отказ основного узла в тестах хранилищ не воспроизводится | [ADR-0032](adr/0032-redis-cas-for-critical-state.md), [admin-guide.md](admin-guide.md) |
 
 ## Kubernetes и Helm

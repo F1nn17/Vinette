@@ -14,6 +14,12 @@ test('a milestone row that matches its task lines is fine, a dropped task is not
   assert.deepEqual(checkMilestones(text), []);
 });
 
+test('an id of the range without a task line yet is an open task', () => {
+  const text = roadmap('| M1 Тест | VIN-001 … VIN-003 | 1 из 3 |', '- [x] **VIN-001 · a**');
+  assert.deepEqual(checkMilestones(text), []);
+  assert.match(checkMilestones(roadmap('| M1 Тест | VIN-001 … VIN-003 | 1 из 1 |', '- [x] **VIN-001 · a**'))[0], /says 1 из 1, the task lines say 1 из 3/);
+});
+
 test('a wrong count and a task listed twice are problems', () => {
   const wrong = roadmap('| M1 Тест | VIN-001 … VIN-002 | 2 из 2 |', '- [x] **VIN-001 · a**', '- [ ] **VIN-002 · b**');
   assert.match(checkMilestones(wrong)[0], /^M1: the table says 2 из 2, the task lines say 1 из 2/);
