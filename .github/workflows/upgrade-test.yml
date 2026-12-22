@@ -1,0 +1,58 @@
+name: Upgrade test
+
+# The upgrade from the previous release (VIN-290, docs/upgrade.md): the chart and the image of the PREVIOUS release are installed in kind and given data (settings, a label,
+# a scheduled message), then `helm upgrade` to the chart and the image of this branch with the queue moved into Redis; nothing may be lost, and the new version must
+# send the message the old one queued. It runs when something that can change what is on disk or how it is read changes, every week (a release that cannot be
+# upgraded to is found before it is cut) and on request. It is not a condition of merging (a job that is skipped when nothing relevant changed cannot be), the
+# ordinary CI is.
+on:
+  pull_request:
+    paths:
+      - "deploy/helm/**"
+      - "deploy/docker/Dockerfile"
+      - "scripts/upgrade-test.sh"
+      - "scripts/upgrade-check.mjs"
+      - "backend/src/Vinette.Api/SharedState/**"
+      - "backend/src/Vinette.Api/Scheduling/**"
+      - "backend/src/Vinette.Api/Settings/**"
+      - "backend/src/Vinette.Api/Tokens/**"
+      - "backend/src/Vinette.Api/TwoFactor/**"
+      - "backend/src/Vinette.Api/Configuration/DataDirectories.cs"
+      - "backend/src/Vinette.Api/Configuration/DocumentStoreKind.cs"
+      - ".github/workflows/upgrade-test.yml"
+  schedule:
+    - cron: "43 3 * * 1"
+  workflow_dispatch:
+    inputs:
+      from_ref:
+        description: "The git tag of the release to upgrade from (its image is ghcr.io/f1nn17/vinette:<tag without v>); empty: the newest release"
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  upgrade:
+    name: Upgrade from the previous release (kind)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          # The tags: the chart of the previous release is read from its tag.
+          fetch-depth: 0
+
+      - name: Build the image
+        run: make docker
+
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          cluster_name: vinette
+
+      - name: Upgrade
+        env:
+          FROM_REF: ${{ inputs.from_ref }}
+        run: |
+          kind load docker-image vinette:dev --name vinette
+          scripts/upgrade-test.sh
