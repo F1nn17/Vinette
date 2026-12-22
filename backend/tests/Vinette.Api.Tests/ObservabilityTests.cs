@@ -165,7 +165,11 @@ public sealed class ObservabilityTests
         Assert.All(span.TagObjects, tag => Assert.DoesNotContain("secret-capability", tag.Value?.ToString(), StringComparison.Ordinal));
         Assert.DoesNotContain("secret-capability", span.DisplayName, StringComparison.Ordinal);
         Assert.Equal(["vinette.attempts", "vinette.operation", "vinette.outcome", "vinette.target"], span.TagObjects.Select(t => t.Key).Order(StringComparer.Ordinal));
-        Assert.Contains(meters.Seen, m => m.Name == "vinette.external.call.duration" && m.Tags.Contains("target=webpush", StringComparison.Ordinal) && m.Tags.Contains("outcome=refused", StringComparison.Ordinal));
+        // Other tests run in parallel and may record into the same meters at this moment: read under the lock the recorder writes under.
+        lock (meters.Seen)
+        {
+            Assert.Contains(meters.Seen, m => m.Name == "vinette.external.call.duration" && m.Tags.Contains("target=webpush", StringComparison.Ordinal) && m.Tags.Contains("outcome=refused", StringComparison.Ordinal));
+        }
     }
 
     [Fact]
