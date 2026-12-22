@@ -7,7 +7,8 @@ import { eventName, formatTime } from './format';
 import type { Occurrence } from './occurrences';
 
 /**
- * One event as a button (it opens the event). The name starts with the visible title. `block` is the tall form of the week grid (title, time, place);
+ * One event as a button (it opens the event). The name starts with the visible text (WCAG 2.5.3): the title, or for a timed chip the start and the
+ * title, which is the order the chip shows them in. `block` is the tall form of the week grid (title, time, place);
  * `chip` is one line (all-day strip, month cells, the day list).
  */
 export function EventButton({
@@ -26,10 +27,13 @@ export function EventButton({
   const title = item.title || t('calendar.noTitle');
   const place = item.location;
   const look = useCalendarLook(item.calendar);
+  const name = eventName(occurrence, i18n.language, t);
+  const shownStart =
+    form === 'chip' && !occurrence.allDay ? `${formatTime(occurrence.start, i18n.language)} ` : '';
   return (
     <button
       type="button"
-      aria-label={eventName(occurrence, i18n.language, t)}
+      aria-label={shownStart + name}
       title={item.tentative ? t('calendar.tentative') : undefined}
       style={style}
       onClick={(event) => {

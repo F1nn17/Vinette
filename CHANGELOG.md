@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- In the month view and the all-day strip, a screen reader and voice control now hear a timed event as the cell shows it: the start time, then the title.
 - The documented way to restore Redis from an RDB snapshot lost the data: a Redis with `appendonly yes` does not read `dump.rdb` and starts empty. [docs/backup-restore.md](docs/backup-restore.md) and the message of `scripts/restore.sh --redis-rdb` now say to load the snapshot with AOF off, switch AOF on and restart (VIN-321). If you have restored Redis this way, check that the second sign-in step, the keys for scripts and the scheduled mail are there.
 
 ### Added
