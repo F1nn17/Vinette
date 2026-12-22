@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { looseComposeImages, undigestedManifestImages, unpinnedActions, unpinnedFroms } from './check-pins.mjs';
+import { looseComposeImages, notExecutableScripts, undigestedManifestImages, unpinnedActions, unpinnedFroms } from './check-pins.mjs';
 
 const sha = 'a'.repeat(40);
 
@@ -22,4 +22,9 @@ test('a compose image needs an exact tag', () => {
 test('an image of a CI manifest needs a digest', () => {
   const text = `containers:\n  - name: a\n    image: redis:7@sha256:abc\n  - name: b\n    image: redis:7\n`;
   assert.deepEqual(undigestedManifestImages(text), ['redis:7']);
+});
+
+test('a shell script of scripts/ needs mode 100755 in git', () => {
+  const index = ['100755 aaa 0\tscripts/a.sh', '100644 bbb 0\tscripts/b.sh', '100644 ccc 0\tscripts/c.mjs', '100644 ddd 0\tscripts/sub/d.sh', ''].join('\n');
+  assert.deepEqual(notExecutableScripts(index), ['scripts/b.sh']);
 });

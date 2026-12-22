@@ -2,8 +2,10 @@
 //   - every `uses:` in .github/workflows is a commit SHA of 40 hex digits (a tag can be moved); local `./` actions are fine;
 //   - every external `FROM` in a Dockerfile carries `@sha256:` (a stage of the same file does not);
 //   - the images of the development compose files have an exact version tag, not `latest` or no tag;
-//   - the images of the Kubernetes manifests for the CI of the Helm chart (deploy/helm/ci) carry `@sha256:`.
+//   - the images of the Kubernetes manifests for the CI of the Helm chart (deploy/helm/ci) carry `@sha256:`;
+//   - every shell script in scripts/ has the executable bit in git (mode 100755): the workflows and the documents run them directly, and a 100644 script fails with "Permission denied" (exit 126) on Linux.
 // Dependabot (.github/dependabot.yml) moves the pins forward. The pure functions are tested in check-pins.test.mjs.
+import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -47,6 +49,16 @@ export function undigestedManifestImages(text) {
   return bad;
 }
 
+// `gitIndex` is the output of `git ls-files -s scripts`: "<mode> <object> <stage>\t<path>" per line.
+export function notExecutableScripts(gitIndex) {
+  const bad = [];
+  for (const line of gitIndex.split(/\r?\n/)) {
+    const m = /^(\d{6}) \S+ \d\t(scripts\/[^/]+\.sh)$/.exec(line.trim());
+    if (m && m[1] !== '100755') bad.push(m[2]);
+  }
+  return bad;
+}
+
 function main() {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
   const problems = [];
@@ -66,6 +78,12 @@ function main() {
   const manifests = join(root, 'deploy', 'helm', 'ci');
   for (const file of existsSync(manifests) ? readdirSync(manifests).filter((f) => /\.ya?ml$/.test(f)) : []) {
     for (const image of undigestedManifestImages(readFileSync(join(manifests, file), 'utf8'))) problems.push(`deploy/helm/ci/${file}: ${image} has no @sha256 digest`);
+  }
+  try {
+    const index = execFileSync('git', ['ls-files', '-s', 'scripts'], { cwd: root, encoding: 'utf8' });
+    for (const file of notExecutableScripts(index)) problems.push(`${file}: no executable bit in git (run: git update-index --chmod=+x ${file})`);
+  } catch {
+    // not a git checkout (an exported archive): nothing to check
   }
   for (const problem of problems) console.error(`pins: ${problem}`);
   if (problems.length > 0) process.exit(1);
