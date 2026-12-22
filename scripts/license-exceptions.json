@@ -11,6 +11,18 @@
       "name": "openpgp",
       "license": "LGPL-3.0+",
       "reason": "OpenPGP.js, the OpenPGP implementation for mail encryption and signatures in the browser (VIN-226, ADR-0027). LGPL-3.0-or-later: it is used unmodified, as a separate library file (its own lazy-loaded chunk, never bundled into the entry file and never changed), so that a user can replace it; the LGPL text and its notice ship with THIRD-PARTY-LICENSES.md. Chosen by the owner on 2026-12-19 over a WebCrypto wrapper of our own (a home-made OpenPGP is a risk of cryptographic mistakes). Alternatives: Mailvelope (a browser extension, not a dependency), own wrapper (rejected)."
+    },
+    {
+      "ecosystem": "nuget",
+      "name": "NetArchTest.Rules",
+      "license": "UNKNOWN",
+      "reason": "Architecture tests (VIN-293, ADR-0034): module-boundary rules over the compiled assemblies. The package's nuspec carries no license field, but the project's LICENSE file (github.com/BenMorris/NetArchTest) is MIT, and the owner approved this package as a dev/test dependency (MIT/Apache/BSD, 2026-12-20). Referenced only by Vinette.Api.Tests, nothing ships. Alternative: Mono.Cecil by hand (more code to keep)."
+    },
+    {
+      "ecosystem": "nuget",
+      "name": "Mono.Cecil",
+      "license": "url:http://opensource.org/licenses/mit-license.php",
+      "reason": "Brought in by NetArchTest.Rules (VIN-293, ADR-0034), which reads the compiled assemblies with it. The nuspec gives the MIT license only as an address (opensource.org/licenses/mit-license.php), which the policy does not read as an identifier; the project (github.com/jbevain/cecil) is MIT. Test-only, nothing ships."
     }
   ]
 }
