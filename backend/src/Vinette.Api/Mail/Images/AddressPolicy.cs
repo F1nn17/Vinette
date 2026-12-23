@@ -22,25 +22,31 @@ public static class AddressPolicy
         return address.AddressFamily == AddressFamily.InterNetwork && IsPublicV4(address.GetAddressBytes());
     }
 
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1502", Justification = "Complexity 29 when the limit of 25 was introduced (VIN-316).")]
     private static bool IsPublicV4(ReadOnlySpan<byte> b)
     {
         var (a, c, d) = (b[0], b[1], b[2]);
-        return !(a == 0 // "this network", 0.0.0.0
-            || a == 10 // private
-            || (a == 100 && c is >= 64 and <= 127) // carrier-grade NAT
-            || a == 127 // loopback
-            || (a == 169 && c == 254) // link-local, cloud metadata
-            || (a == 172 && c is >= 16 and <= 31) // private
-            || (a == 192 && c == 0 && d == 0) // IETF protocol assignments
-            || (a == 192 && c == 0 && d == 2) // documentation
-            || (a == 192 && c == 88 && d == 99) // 6to4 relay
-            || (a == 192 && c == 168) // private
-            || (a == 198 && c is 18 or 19) // benchmarking
-            || (a == 198 && c == 51 && d == 100) // documentation
-            || (a == 203 && c == 0 && d == 113) // documentation
-            || a >= 224); // multicast, reserved, broadcast
+        return !(IsLocalV4(a, c) || IsAssignedV4(a, c, d));
     }
+
+    /// <summary>Ranges of this machine and of closed networks, and everything from multicast up.</summary>
+    private static bool IsLocalV4(byte a, byte c) =>
+        a == 0 // "this network", 0.0.0.0
+        || a == 10 // private
+        || (a == 100 && c is >= 64 and <= 127) // carrier-grade NAT
+        || a == 127 // loopback
+        || (a == 169 && c == 254) // link-local, cloud metadata
+        || (a == 172 && c is >= 16 and <= 31) // private
+        || (a == 192 && c == 168) // private
+        || a >= 224; // multicast, reserved, broadcast
+
+    /// <summary>Ranges set aside for protocols, tests and documentation.</summary>
+    private static bool IsAssignedV4(byte a, byte c, byte d) =>
+        (a == 192 && c == 0 && d == 0) // IETF protocol assignments
+        || (a == 192 && c == 0 && d == 2) // documentation
+        || (a == 192 && c == 88 && d == 99) // 6to4 relay
+        || (a == 198 && c is 18 or 19) // benchmarking
+        || (a == 198 && c == 51 && d == 100) // documentation
+        || (a == 203 && c == 0 && d == 113); // documentation
 
     private static bool IsPublicV6(IPAddress address)
     {
