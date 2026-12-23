@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { bytesEqual, concat, expectSequence, octets, oidOf, parse } from './asn1';
 import { decryptEnveloped, signDetached } from './cms';
 import { SmimeError } from './errors';
@@ -7,6 +7,9 @@ import { makeEnvelope, makeIdentity, makeP12, random, type Made } from './fixtur
 import { openPkcs12, pkcs12Kdf, type Pkcs12Identity } from './pkcs12';
 import { signMime } from './smime-build';
 import { parseCertificate } from './x509';
+
+// Real RSA keys and thousands of hashes a file: on a loaded machine that takes longer than the default 5 s. The limit only has to catch a hang (VIN-356).
+vi.setConfig({ testTimeout: 60_000 });
 
 const hex = (bytes: Uint8Array) =>
   Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
