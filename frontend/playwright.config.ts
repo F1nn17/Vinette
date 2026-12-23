@@ -48,9 +48,13 @@ export default defineConfig({
     ...(process.env.VINETTE_E2E_BROWSERS === 'all'
       ? [
           { name: 'firefox', use: { ...devices['Desktop Firefox'] }, testMatch: crossBrowser },
-          ...(external?.startsWith('https://')
-            ? [{ name: 'webkit', use: { ...devices['Desktop Safari'] }, testMatch: crossBrowser }]
-            : []),
+          {
+            name: 'webkit',
+            use: { ...devices['Desktop Safari'] },
+            testMatch: crossBrowser,
+            // `e2e:browsers` names this project, so it has to exist; over http it just has no scenarios.
+            testIgnore: external?.startsWith('https://') ? [] : /.*/,
+          },
         ]
       : []),
   ],
