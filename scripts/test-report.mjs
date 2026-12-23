@@ -119,7 +119,7 @@ function main() {
     }
   }
   for (const file of values('--junit')) if (existsSync(file)) suites.push(parseJunit('frontend (vitest)', readFileSync(file, 'utf8')));
-  for (const file of values('--playwright')) if (existsSync(file)) suites.push(parsePlaywright('e2e (playwright)', readFileSync(file, 'utf8')));
+  for (const file of values('--playwright')) if (existsSync(file)) suites.push(parsePlaywright(`e2e (playwright)${label}`, readFileSync(file, 'utf8')));
 
   const baseline = existsSync(baselineFile) ? JSON.parse(readFileSync(baselineFile, 'utf8')) : {};
   // Only the suites this call is about: a call that read no backend report does not ask for the backend floors.
