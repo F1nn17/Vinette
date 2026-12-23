@@ -119,7 +119,7 @@ public sealed class ManageSieveFiltersIntegrationTests(DovecotFixture dovecot)
         var filters = Filters();
         await filters.SaveAsync(Credentials(account), FilterSettings.Empty with { Rules = [MoveRule("a@b.c", "INBOX")] }, Token);
 
-        await using (var client = await ManageSieveClient.ConnectAsync(dovecot.Host, dovecot.ManageSievePort, implicitTls: false, startTls: true, ImapAuthenticator.AcceptAnyCertificate, TimeSpan.FromSeconds(30), Token))
+        await using (var client = await ManageSieveClient.ConnectAsync(dovecot.Host, dovecot.ManageSievePort, implicitTls: false, startTls: true, ImapAuthenticator.AcceptAnyCertificate, checkRevocation: true, TimeSpan.FromSeconds(30), Token))
         {
             await client.AuthenticateAsync(account.Address, account.Password, Token);
             var refused = await Assert.ThrowsAsync<ManageSieveException>(() => client.PutScriptAsync(SieveScript.Name, "this is not sieve;\n", Token));

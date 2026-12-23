@@ -38,7 +38,7 @@ public sealed class HardeningConnectionsValidator(IConfiguration configuration) 
         };
         if (filters.Enabled)
         {
-            servers.Add((FiltersOptions.SectionName, string.IsNullOrWhiteSpace(filters.Host) ? imap.Host : filters.Host, filters.Security, filters.AllowInvalidCertificate, false));
+            servers.Add((FiltersOptions.SectionName, string.IsNullOrWhiteSpace(filters.Host) ? imap.Host : filters.Host, filters.Security, filters.AllowInvalidCertificate, filters.SkipCertificateRevocationCheck));
         }
 
         foreach (var (section, host, security, allowInvalidCertificate, skipRevocationCheck) in servers)

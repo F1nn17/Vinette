@@ -71,7 +71,7 @@ public sealed class ImapOptions : IValidatableObject
     public TimeSpan MaxConnectionAge { get; set; } = TimeSpan.FromMinutes(15);
 
     /// <summary>
-    /// Accept any TLS certificate of the mail server. Dev only (self-signed certificate); keep off in production,
+    /// Accept any TLS certificate of the mail server of <see cref="Host"/>, not of other servers of <c>Accounts:Servers</c> (VIN-355). Dev only (self-signed certificate); keep off in production,
     /// otherwise passwords can be intercepted.
     /// </summary>
     public bool AllowInvalidCertificate { get; set; }
@@ -159,7 +159,7 @@ public sealed class SmtpOptions : IValidatableObject
     public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(30);
 
     /// <summary>
-    /// Accept any TLS certificate of the submission service. Dev only (self-signed certificate); keep off in production,
+    /// Accept any TLS certificate of the submission service of <see cref="Host"/>, not of other servers of <c>Accounts:Servers</c> (VIN-355). Dev only (self-signed certificate); keep off in production,
     /// otherwise passwords can be intercepted.
     /// </summary>
     public bool AllowInvalidCertificate { get; set; }

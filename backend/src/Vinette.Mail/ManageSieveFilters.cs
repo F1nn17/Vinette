@@ -13,7 +13,8 @@ namespace Vinette.Mail;
 /// <param name="Security">Tls = implicit TLS, StartTls = mandatory STARTTLS (the usual one), None = plain (dev only).</param>
 /// <param name="Timeout">Limit for connecting and for every reply.</param>
 /// <param name="AllowInvalidCertificate">Accept any server certificate; off by default, for a dev server with a self-signed certificate only.</param>
-public sealed record ManageSieveSettings(string Host, int Port, ConnectionSecurity Security, TimeSpan Timeout, bool AllowInvalidCertificate = false);
+/// <param name="SkipCertificateRevocationCheck">Do not ask whether the certificate was revoked (VIN-353); chain, name and dates are checked all the same. Off by default.</param>
+public sealed record ManageSieveSettings(string Host, int Port, ConnectionSecurity Security, TimeSpan Timeout, bool AllowInvalidCertificate = false, bool SkipCertificateRevocationCheck = false);
 
 /// <summary>
 /// <see cref="IMailFilters"/> over ManageSieve with MailKit: one short connection per call, signed in as the mailbox, closed afterwards. Vinette's
@@ -119,7 +120,7 @@ public sealed class ManageSieveFilters(ManageSieveSettings? connection) : IMailF
         using var call = ExternalCalls.Start(ExternalCalls.Targets.Sieve, "session");
         try
         {
-            await using var client = await ManageSieveClient.ConnectAsync(s.Host, s.Port, s.Security == ConnectionSecurity.Tls, s.Security == ConnectionSecurity.StartTls, validate, s.Timeout, timeout.Token).ConfigureAwait(false);
+            await using var client = await ManageSieveClient.ConnectAsync(s.Host, s.Port, s.Security == ConnectionSecurity.Tls, s.Security == ConnectionSecurity.StartTls, validate, !s.SkipCertificateRevocationCheck, s.Timeout, timeout.Token).ConfigureAwait(false);
             try
             {
                 await client.AuthenticateAsync(credentials.Address, credentials.Password, timeout.Token).ConfigureAwait(false);

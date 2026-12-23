@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- The connection for the filters (ManageSieve) now asks whether the server's certificate was revoked, as IMAP and submission do; it never did (VIN-353). **With a certificate of your own authority that publishes neither CRL nor OCSP the filters now need `Filters:SkipCertificateRevocationCheck=true`** (off by default; a revoked certificate is then accepted), or publish a revocation list. `Imap:SkipCertificateRevocationCheck` does not apply to the filters.
+- With `Hardening:Enabled` the application no longer starts when `Redis:ConnectionString` turns the revocation check off (`checkCertificateRevocation=false`) for a Redis on another machine (VIN-354).
+- `Imap:AllowInvalidCertificate` and `Smtp:AllowInvalidCertificate` now apply only to the server of `Imap:Host` / `Smtp:Host`: extra mailboxes on other servers of `Accounts:Servers` have their certificate checked (VIN-355).
+
 ### Added
 - `Imap:SkipCertificateRevocationCheck` and `Smtp:SkipCertificateRevocationCheck` (off by default; Helm: `mail.imap.skipCertificateRevocationCheck`, `mail.smtp.skipCertificateRevocationCheck`): for a mail server whose certificate comes from your own authority that publishes neither CRL nor OCSP, where signing in answered 503. Only the revocation check is skipped; chain, name and dates are checked as before, **and a revoked certificate is accepted**. A warning is logged at start, and `Hardening:Enabled` refuses it for a mail server on another machine ([docs/admin-guide.md](docs/admin-guide.md)).
 
