@@ -24,7 +24,7 @@ namespace Vinette.Api.Tokens;
 /// someone else that cannot be read: <see cref="SharedStateUnavailableException"/> / <see cref="AppTokensUnavailableException"/>, nothing is changed.
 /// </para>
 /// </summary>
-public sealed class RedisAppTokenStore(RedisCasDocuments documents) : IAppTokenStore
+public sealed class RedisAppTokenStore(RedisCasDocuments documents, ISecurityJournal? journal = null) : IAppTokenStore, ISecurityReplay
 {
     /// <summary>The kind of document in <see cref="RedisCasDocuments"/>.</summary>
     public const string Kind = "app-tokens";
@@ -81,14 +81,16 @@ public sealed class RedisAppTokenStore(RedisCasDocuments documents) : IAppTokenS
     public async Task<bool> RemoveAsync(string address, string id, CancellationToken cancellationToken)
     {
         var removed = false;
+        var part = MailboxPart(address);
         await ChangeAsync(
-            MailboxPart(address),
+            part,
             document =>
             {
                 removed = document.Tokens.RemoveAll(t => string.Equals(t.Id, id, StringComparison.Ordinal)) > 0;
                 return removed;
             },
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken,
+            () => removed ? [new SecurityRecord(SecurityOps.TokenRevoke, part, id)] : []).ConfigureAwait(false);
         return removed;
     }
 
@@ -96,8 +98,9 @@ public sealed class RedisAppTokenStore(RedisCasDocuments documents) : IAppTokenS
     {
         ArgumentNullException.ThrowIfNull(pick);
         var gone = new List<string>();
+        var part = MailboxPart(address);
         await ChangeAsync(
-            MailboxPart(address),
+            part,
             document =>
             {
                 gone.Clear();
@@ -109,7 +112,8 @@ public sealed class RedisAppTokenStore(RedisCasDocuments documents) : IAppTokenS
 
                 return gone.Count > 0;
             },
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken,
+            () => [.. gone.Select(id => new SecurityRecord(SecurityOps.TokenRevoke, part, id))]).ConfigureAwait(false);
         return gone;
     }
 
@@ -169,6 +173,23 @@ public sealed class RedisAppTokenStore(RedisCasDocuments documents) : IAppTokenS
         return removed;
     }
 
+    bool ISecurityReplay.Covers(string op) => op == SecurityOps.TokenRevoke;
+
+    async Task<ReplayOutcome> ISecurityReplay.ReplayAsync(SecurityRecord record, CancellationToken cancellationToken)
+    {
+        if (!IsPart(record.Subject))
+        {
+            return ReplayOutcome.Unchanged;
+        }
+
+        var removed = false;
+        await ChangeAsync(
+            record.Subject,
+            document => removed = document.Tokens.RemoveAll(t => string.Equals(t.Id, record.Value, StringComparison.Ordinal)) > 0,
+            cancellationToken).ConfigureAwait(false);
+        return removed ? ReplayOutcome.Applied : ReplayOutcome.Unchanged;
+    }
+
     private async Task<(long Version, Document Document)> ReadAsync(string part, CancellationToken cancellationToken)
     {
         var stored = await documents.ReadAsync(Kind, part, cancellationToken).ConfigureAwait(false);
@@ -193,7 +214,7 @@ public sealed class RedisAppTokenStore(RedisCasDocuments documents) : IAppTokenS
     /// made again on the new document, so <paramref name="change"/> must start from scratch each time (it may run several times). A cancelled caller stops before the write; a write
     /// that was sent is decided by Redis alone.
     /// </summary>
-    private async Task ChangeAsync(string part, Func<Document, bool> change, CancellationToken cancellationToken)
+    private async Task ChangeAsync(string part, Func<Document, bool> change, CancellationToken cancellationToken, Func<IReadOnlyList<SecurityRecord>>? narrowed = null)
     {
         for (var attempt = 0; attempt < MaxAttempts; attempt++)
         {
@@ -214,8 +235,27 @@ public sealed class RedisAppTokenStore(RedisCasDocuments documents) : IAppTokenS
                 throw new AppTokensUnavailableException("The document is too large.");
             }
 
-            if (await documents.TryWriteAsync(Kind, part, version, bytes, cancellationToken).ConfigureAwait(false))
+            var records = narrowed?.Invoke() ?? [];
+            var primary = journal?.Primary;
+            bool written;
+            try
             {
+                written = await documents.TryWriteAsync(Kind, part, version, bytes, cancellationToken).ConfigureAwait(false);
+            }
+            catch (SharedStateUnavailableException) when (journal is not null && records.Count > 0)
+            {
+                // The answer was lost, the write may be made: the revocation is journalled all the same (VIN-341).
+                await journal.WrittenAsync(Kind, primary, records).ConfigureAwait(false);
+                throw;
+            }
+
+            if (written)
+            {
+                if (journal is not null && records.Count > 0)
+                {
+                    await journal.WrittenAsync(Kind, primary, records).ConfigureAwait(false);
+                }
+
                 return;
             }
 

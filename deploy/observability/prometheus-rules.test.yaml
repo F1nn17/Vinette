@@ -193,6 +193,50 @@ tests:
         eval_time: 10m
         exp_samples: []
 
+  - name: VinetteSecurityWriteUnconfirmed fires
+    interval: 1m
+    input_series:
+      - series: 'vinette_security_writes_unconfirmed_total{job="vinette",instance="a",reason="timeout"}'
+        values: '0x5 1x10'
+    promql_expr_test:
+      - expr: ALERTS{alertname="VinetteSecurityWriteUnconfirmed", alertstate="firing"}
+        eval_time: 10m
+        exp_samples:
+          - labels: 'ALERTS{alertname="VinetteSecurityWriteUnconfirmed", alertstate="firing", severity="warning"}'
+            value: 1
+
+  - name: VinetteSecurityWriteUnconfirmed silent
+    interval: 1m
+    input_series:
+      - series: 'vinette_security_writes_unconfirmed_total{job="vinette",instance="a",reason="timeout"}'
+        values: '3x20'
+    promql_expr_test:
+      - expr: ALERTS{alertname="VinetteSecurityWriteUnconfirmed", alertstate="firing"}
+        eval_time: 15m
+        exp_samples: []
+
+  - name: VinetteSecurityJournalFailing fires
+    interval: 1m
+    input_series:
+      - series: 'vinette_security_journal_errors_total{job="vinette",instance="a",stage="write"}'
+        values: '0x5 1x10'
+    promql_expr_test:
+      - expr: ALERTS{alertname="VinetteSecurityJournalFailing", alertstate="firing"}
+        eval_time: 10m
+        exp_samples:
+          - labels: 'ALERTS{alertname="VinetteSecurityJournalFailing", alertstate="firing", severity="critical"}'
+            value: 1
+
+  - name: VinetteSecurityJournalFailing silent
+    interval: 1m
+    input_series:
+      - series: 'vinette_security_journal_errors_total{job="vinette",instance="a",stage="write"}'
+        values: '3x20'
+    promql_expr_test:
+      - expr: ALERTS{alertname="VinetteSecurityJournalFailing", alertstate="firing"}
+        eval_time: 15m
+        exp_samples: []
+
   - name: VinetteSecondStepDocumentsDropped fires
     interval: 1m
     input_series:
