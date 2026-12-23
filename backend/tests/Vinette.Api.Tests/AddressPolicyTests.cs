@@ -65,6 +65,32 @@ public sealed class AddressPolicyTests
     public void Private_Local_And_Special_Addresses_Are_Refused(string address) =>
         Assert.False(AddressPolicy.IsPublic(IPAddress.Parse(address)), address);
 
+    /// <summary>Each range of IPv4 addresses that is refused, by its first and last address, with the public neighbours (VIN-336).</summary>
+    [Theory]
+    [InlineData(null, "0.0.0.0", "0.255.255.255", "1.0.0.0")]
+    [InlineData("9.255.255.255", "10.0.0.0", "10.255.255.255", "11.0.0.0")]
+    [InlineData("100.63.255.255", "100.64.0.0", "100.127.255.255", "100.128.0.0")]
+    [InlineData("126.255.255.255", "127.0.0.0", "127.255.255.255", "128.0.0.0")]
+    [InlineData("169.253.255.255", "169.254.0.0", "169.254.255.255", "169.255.0.0")]
+    [InlineData("172.15.255.255", "172.16.0.0", "172.31.255.255", "172.32.0.0")]
+    [InlineData("191.255.255.255", "192.0.0.0", "192.0.0.255", "192.0.1.0")]
+    [InlineData("192.0.1.255", "192.0.2.0", "192.0.2.255", "192.0.3.0")]
+    [InlineData("192.88.98.255", "192.88.99.0", "192.88.99.255", "192.88.100.0")]
+    [InlineData("192.167.255.255", "192.168.0.0", "192.168.255.255", "192.169.0.0")]
+    [InlineData("198.17.255.255", "198.18.0.0", "198.19.255.255", "198.20.0.0")]
+    [InlineData("198.51.99.255", "198.51.100.0", "198.51.100.255", "198.51.101.0")]
+    [InlineData("203.0.112.255", "203.0.113.0", "203.0.113.255", "203.0.114.0")]
+    [InlineData("223.255.255.255", "224.0.0.0", "255.255.255.255", null)]
+    public void A_Refused_Range_Ends_Where_It_Says(string? below, string first, string last, string? above)
+    {
+        Assert.False(AddressPolicy.IsPublic(IPAddress.Parse(first)), first);
+        Assert.False(AddressPolicy.IsPublic(IPAddress.Parse(last)), last);
+        foreach (var neighbour in new[] { below, above }.OfType<string>())
+        {
+            Assert.True(AddressPolicy.IsPublic(IPAddress.Parse(neighbour)), neighbour);
+        }
+    }
+
     [Theory]
     [InlineData("2130706433")] // 127.0.0.1 as one number
     [InlineData("0x7f000001")] // in hex
