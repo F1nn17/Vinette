@@ -193,11 +193,10 @@ test.describe('second step of sign-in', () => {
       await dialog.getByRole('button', { name: 'Включить' }).click();
       await page.getByRole('checkbox', { name: 'Я сохранил(а) коды' }).check();
       await page.getByRole('button', { name: 'Готово' }).click();
-      await page
-        .getByRole('dialog', { name: 'Завершить вход на других устройствах?' })
-        .getByRole('button', { name: 'Завершить' })
-        .click();
-
+      const others = page.getByRole('dialog', { name: 'Завершить вход на других устройствах?' });
+      await others.getByRole('button', { name: 'Завершить' }).click();
+      // The window closes when the server has answered. The card behind it says "Подключено." before that.
+      await expect(others).toHaveCount(0);
       await expect(page.getByText('Подключено.')).toBeVisible();
       expect((await page.request.get('/api/v1/me')).status()).toBe(200); // this device stays
       expect((await otherPage.request.get('/api/v1/me')).status()).toBe(401); // the other one is out

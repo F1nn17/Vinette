@@ -232,7 +232,6 @@ public static partial class ICalCodec
     private static string Utc(DateTime utc) => utc.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture);
 
     /// <summary>Puts the own lines into the master event of an existing text, keeping the rest. False if the text has no master event.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1502", Justification = "Complexity 37 when the limit of 25 was introduced (VIN-316).")]
     private static bool TryReplace(string existing, CalendarEventInput input, List<string> own, string? organizer, out string result)
     {
         result = string.Empty;
@@ -242,55 +241,96 @@ public static partial class ICalCodec
             return false;
         }
 
-        // Find the master VEVENT: the first one without RECURRENCE-ID.
-        int begin = -1, end = -1;
-        for (var i = 0; i < lines.Count && end < 0; i++)
+        if (FindMaster(lines) is not var (begin, end))
+        {
+            return false;
+        }
+
+        var keepRule = input.Repeat == "keep";
+        var (kept, oldSequence) = KeptLines(lines, begin, end, keepRule);
+
+        ApplyGuests(kept, input, organizer);
+
+        // A reminder that was asked for replaces the first plain one; alarms of other kinds are not touched.
+        if (input.ReminderMinutes is not null)
+        {
+            _ = RemovePlainAlarm(kept);
+        }
+
+        // The sequence number goes up with every change, so that other programs take the change for newer.
+        var sequence = own.FindIndex(l => l.StartsWith("SEQUENCE:", StringComparison.Ordinal));
+        own[sequence] = "SEQUENCE:" + (oldSequence + 1).ToString(CultureInfo.InvariantCulture);
+        var sb = new StringBuilder();
+        AppendOthers(sb, lines, 0, begin + 1, keepRule);
+        foreach (var line in own.Concat(kept))
+        {
+            AppendLine(sb, line);
+        }
+
+        AppendOthers(sb, lines, end, lines.Count, keepRule);
+        result = sb.ToString();
+        return true;
+    }
+
+    /// <summary>
+    /// The first and last line of the master <c>VEVENT</c>: the first one without <c>RECURRENCE-ID</c>. Null if there is none, or an event before it is not
+    /// closed.
+    /// </summary>
+    private static (int Begin, int End)? FindMaster(List<string> lines)
+    {
+        for (var i = 0; i < lines.Count; i++)
         {
             if (!lines[i].Equals("BEGIN:VEVENT", StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
 
-            var j = i + 1;
-            var depth = 1;
-            var recurrence = false;
-            for (; j < lines.Count; j++)
+            var (end, occurrence) = ScanEvent(lines, i);
+            if (end >= lines.Count)
             {
-                var name = NameOf(lines[j]);
-                if (name == "BEGIN")
-                {
-                    depth++;
-                }
-                else if (name == "END" && --depth == 0)
-                {
-                    break;
-                }
-                else if (depth == 1 && name == "RECURRENCE-ID")
-                {
-                    recurrence = true;
-                }
+                return null;
             }
 
-            if (j >= lines.Count)
+            if (!occurrence)
             {
-                return false;
+                return (i, end);
             }
 
-            if (!recurrence)
-            {
-                begin = i;
-                end = j;
-            }
-
-            i = j;
+            i = end;
         }
 
-        if (begin < 0)
+        return null;
+    }
+
+    /// <summary>Where the event that begins at <paramref name="begin"/> ends (the number of lines if it does not), and whether it is a changed occurrence.</summary>
+    private static (int End, bool Occurrence) ScanEvent(List<string> lines, int begin)
+    {
+        var depth = 1;
+        var occurrence = false;
+        var j = begin + 1;
+        for (; j < lines.Count; j++)
         {
-            return false;
+            var name = NameOf(lines[j]);
+            if (name == "BEGIN")
+            {
+                depth++;
+            }
+            else if (name == "END" && --depth == 0)
+            {
+                break;
+            }
+            else if (depth == 1 && name == "RECURRENCE-ID")
+            {
+                occurrence = true;
+            }
         }
 
-        var keepRule = input.Repeat == "keep";
+        return (j, occurrence);
+    }
+
+    /// <summary>The lines of the master event that stay as they are, and its sequence number (0 if it has none).</summary>
+    private static (List<string> Kept, int Sequence) KeptLines(List<string> lines, int begin, int end, bool keepRule)
+    {
         var replaced = new HashSet<string>(["UID", "DTSTAMP", "SEQUENCE", "SUMMARY", "DESCRIPTION", "LOCATION", "DTSTART", "DTEND", "DURATION", "LAST-MODIFIED"]);
         if (!keepRule)
         {
@@ -327,27 +367,7 @@ public static partial class ICalCodec
             kept.Add(lines[i]);
         }
 
-        ApplyGuests(kept, input, organizer);
-
-        // A reminder that was asked for replaces the first plain one; alarms of other kinds are not touched.
-        if (input.ReminderMinutes is not null)
-        {
-            _ = RemovePlainAlarm(kept);
-        }
-
-        // The sequence number goes up with every change, so that other programs take the change for newer.
-        var sequence = own.FindIndex(l => l.StartsWith("SEQUENCE:", StringComparison.Ordinal));
-        own[sequence] = "SEQUENCE:" + (oldSequence + 1).ToString(CultureInfo.InvariantCulture);
-        var sb = new StringBuilder();
-        AppendOthers(sb, lines, 0, begin + 1, keepRule);
-        foreach (var line in own.Concat(kept))
-        {
-            AppendLine(sb, line);
-        }
-
-        AppendOthers(sb, lines, end, lines.Count, keepRule);
-        result = sb.ToString();
-        return true;
+        return (kept, oldSequence);
     }
 
     /// <summary>

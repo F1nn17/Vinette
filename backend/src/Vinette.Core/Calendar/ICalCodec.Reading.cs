@@ -11,7 +11,6 @@ public static partial class ICalCodec
     /// Reads an iCalendar text; null if it is not one or holds no event. A time without a zone (a "floating" time) is taken in <paramref name="defaultZone"/> (UTC if
     /// none); a zone this machine does not know is treated the same way. Events without a <c>UID</c> or a start are left out.
     /// </summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1502", Justification = "Complexity 33 when the limit of 25 was introduced (VIN-316).")]
     public static CalendarFile? Parse(string text, TimeZoneInfo? defaultZone = null)
     {
         if (text.Length is 0 or > MaxTextLength)
@@ -19,68 +18,75 @@ public static partial class ICalCodec
             return null;
         }
 
-        var zone = defaultZone ?? TimeZoneInfo.Utc;
         var lines = Lines(text);
         if (lines.Count < 2 || lines[0].Name != "BEGIN" || !lines[0].Value.Equals("VCALENDAR", StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }
 
-        string? method = null;
-        var events = new List<CalendarEvent>();
-        var depth = 0;
-        List<Line>? current = null;
-        List<List<Line>> alarms = [];
-        List<Line>? alarm = null;
+        var reader = new CalendarReader(defaultZone ?? TimeZoneInfo.Utc);
         foreach (var line in lines)
         {
             if (line.Name == "BEGIN")
             {
-                depth++;
-                if (depth == 2 && line.Value.Equals("VEVENT", StringComparison.OrdinalIgnoreCase))
-                {
-                    current = [];
-                    alarms = [];
-                }
-                else if (depth == 3 && current is not null && line.Value.Equals("VALARM", StringComparison.OrdinalIgnoreCase))
-                {
-                    alarm = [];
-                }
-
-                continue;
+                reader.Begin(line);
             }
-
-            if (line.Name == "END")
+            else if (line.Name != "END")
             {
-                if (depth == 3 && alarm is not null && line.Value.Equals("VALARM", StringComparison.OrdinalIgnoreCase))
-                {
-                    if (alarms.Count < MaxAlarms)
-                    {
-                        alarms.Add(alarm);
-                    }
+                reader.Property(line);
+            }
+            else if (!reader.End(line))
+            {
+                break;
+            }
+        }
 
-                    alarm = null;
-                }
+        return reader.File();
+    }
 
-                if (depth == 2 && current is not null && line.Value.Equals("VEVENT", StringComparison.OrdinalIgnoreCase))
-                {
-                    if (events.Count < MaxEvents && BuildEvent(current, zone, alarms) is { } built)
-                    {
-                        events.Add(built);
-                    }
+    /// <summary>Where <see cref="Parse"/> is in the text: the events read so far, and the event and the alarm that are open.</summary>
+    private sealed class CalendarReader(TimeZoneInfo zone)
+    {
+        private readonly List<CalendarEvent> events = [];
+        private string? method;
+        private int depth;
+        private List<Line>? current;
+        private List<List<Line>> alarms = [];
+        private List<Line>? alarm;
 
-                    current = null;
-                }
+        public void Begin(Line line)
+        {
+            depth++;
+            if (depth == 2 && line.Value.Equals("VEVENT", StringComparison.OrdinalIgnoreCase))
+            {
+                current = [];
+                alarms = [];
+            }
+            else if (depth == 3 && current is not null && line.Value.Equals("VALARM", StringComparison.OrdinalIgnoreCase))
+            {
+                alarm = [];
+            }
+        }
 
-                depth--;
-                if (depth <= 0)
-                {
-                    break;
-                }
-
-                continue;
+        /// <summary>Closes what the line ends; false when the calendar itself is closed.</summary>
+        public bool End(Line line)
+        {
+            if (depth == 3 && alarm is not null && line.Value.Equals("VALARM", StringComparison.OrdinalIgnoreCase))
+            {
+                EndAlarm(alarm);
             }
 
+            if (depth == 2 && current is not null && line.Value.Equals("VEVENT", StringComparison.OrdinalIgnoreCase))
+            {
+                EndEvent(current);
+            }
+
+            depth--;
+            return depth > 0;
+        }
+
+        public void Property(Line line)
+        {
             if (depth == 1 && line.Name == "METHOD")
             {
                 method ??= line.Value.Trim().ToUpperInvariant();
@@ -95,109 +101,209 @@ public static partial class ICalCodec
             }
         }
 
-        return events.Count == 0 ? null : new CalendarFile(method is { Length: <= 20 } ? method : null, events);
-    }
+        public CalendarFile? File() => events.Count == 0 ? null : new CalendarFile(method is { Length: <= 20 } ? method : null, events);
 
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1502", Justification = "Complexity 41 when the limit of 25 was introduced (VIN-316).")]
-    private static CalendarEvent? BuildEvent(List<Line> lines, TimeZoneInfo fallback, List<List<Line>> alarms)
-    {
-        string? uid = null;
-        Line? start = null, end = null, duration = null, rule = null, recurrenceId = null, organizer = null;
-        var exdates = new List<Line>();
-        var attendees = new List<Line>();
-        string summary = string.Empty, description = string.Empty, location = string.Empty, status = "CONFIRMED";
-        var sequence = 0;
-        foreach (var line in lines)
+        private void EndAlarm(List<Line> ended)
         {
-            switch (line.Name)
+            if (alarms.Count < MaxAlarms)
             {
-                case "UID":
-                    uid ??= Unescape(line.Value).Trim();
-                    break;
-                case "SUMMARY":
-                    summary = Cut(Unescape(line.Value).Trim(), CalendarEventInput.MaxSummary);
-                    break;
-                case "DESCRIPTION":
-                    description = Cut(Unescape(line.Value), CalendarEventInput.MaxDescription);
-                    break;
-                case "LOCATION":
-                    location = Cut(Unescape(line.Value).Trim(), CalendarEventInput.MaxLocation);
-                    break;
-                case "DTSTART":
-                    start ??= line;
-                    break;
-                case "DTEND":
-                    end ??= line;
-                    break;
-                case "DURATION":
-                    duration ??= line;
-                    break;
-                case "RRULE":
-                    rule ??= line;
-                    break;
-                case "RECURRENCE-ID":
-                    recurrenceId ??= line;
-                    break;
-                case "EXDATE":
-                    exdates.Add(line);
-                    break;
-                case "ORGANIZER":
-                    organizer ??= line;
-                    break;
-                case "ATTENDEE" when attendees.Count < MaxAttendees:
-                    attendees.Add(line);
-                    break;
-                case "STATUS":
-                    if (line.Value.Trim().ToUpperInvariant() is "CONFIRMED" or "TENTATIVE" or "CANCELLED")
-                    {
-                        status = line.Value.Trim().ToUpperInvariant();
-                    }
-
-                    break;
-                case "SEQUENCE" when int.TryParse(line.Value.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var n):
-                    sequence = n;
-                    break;
+                alarms.Add(ended);
             }
+
+            alarm = null;
         }
 
-        if (string.IsNullOrEmpty(uid) || uid.Length > 500 || start is null || ReadMoment(start, fallback) is not { } first)
+        private void EndEvent(List<Line> ended)
+        {
+            if (events.Count < MaxEvents && BuildEvent(ended, zone, alarms) is { } built)
+            {
+                events.Add(built);
+            }
+
+            current = null;
+        }
+    }
+
+    private static CalendarEvent? BuildEvent(List<Line> lines, TimeZoneInfo fallback, List<List<Line>> alarms)
+    {
+        var read = new EventLines();
+        foreach (var line in lines)
+        {
+            read.Take(line);
+        }
+
+        var uid = read.Uid;
+        if (string.IsNullOrEmpty(uid) || uid.Length > 500 || read.Start is null || ReadMoment(read.Start, fallback) is not { } first)
         {
             return null;
         }
 
         var startInstant = first.Instant;
-        DateTimeOffset endInstant;
-        if (end is not null && ReadMoment(end, fallback) is { } last && last.Instant >= startInstant)
-        {
-            endInstant = last.Instant;
-        }
-        else if (duration is not null && ReadDuration(duration.Value) is { } span && span >= TimeSpan.Zero)
-        {
-            endInstant = Later(startInstant, span);
-        }
-        else
-        {
-            endInstant = first.AllDay ? Later(startInstant, TimeSpan.FromDays(1)) : startInstant;
-        }
-
-        if (first.AllDay && endInstant <= startInstant)
-        {
-            endInstant = Later(startInstant, TimeSpan.FromDays(1));
-        }
+        var endInstant = EndInstant(read, first.AllDay, startInstant, fallback);
 
         RecurrenceRule? recurrence = null;
         var unsupported = false;
         string? ruleText = null;
-        if (rule is not null)
+        if (read.Rule is not null)
         {
-            ruleText = CleanRule(rule.Value);
+            ruleText = CleanRule(read.Rule.Value);
             recurrence = ParseRule(ruleText);
             unsupported = recurrence is null;
         }
 
         int? reminder = alarms.Select(PlainReminder).FirstOrDefault(m => m is not null);
+        var skipped = ExceptionInstants(read.ExceptionLines, fallback);
+        DateTimeOffset? recurrenceInstant = read.RecurrenceId is not null && ReadMoment(read.RecurrenceId, fallback) is { } rid ? rid.Instant : null;
+        return new CalendarEvent(
+            uid,
+            read.Sequence,
+            read.Summary,
+            read.Description,
+            read.Location,
+            startInstant,
+            endInstant,
+            first.AllDay,
+            first.AllDay || first.IsUtc ? null : ZoneName(first.Zone!),
+            recurrence,
+            unsupported,
+            ruleText,
+            skipped,
+            recurrenceInstant,
+            read.Status,
+            read.Organizer is null ? null : Person(read.Organizer, attendee: false),
+            [.. read.Attendees.Select(a => Person(a, attendee: true))],
+            reminder,
+            alarms.Count > (reminder is null ? 0 : 1));
+    }
+
+    /// <summary>The lines of one event sorted by property: of most the first one counts, of the texts, the status and the sequence number the last one.</summary>
+    private sealed class EventLines
+    {
+        public string? Uid { get; private set; }
+
+        public string Summary { get; private set; } = string.Empty;
+
+        public string Description { get; private set; } = string.Empty;
+
+        public string Location { get; private set; } = string.Empty;
+
+        public string Status { get; private set; } = "CONFIRMED";
+
+        public int Sequence { get; private set; }
+
+        public Line? Start { get; private set; }
+
+        public Line? End { get; private set; }
+
+        public Line? Duration { get; private set; }
+
+        public Line? Rule { get; private set; }
+
+        public Line? RecurrenceId { get; private set; }
+
+        public Line? Organizer { get; private set; }
+
+        public List<Line> ExceptionLines { get; } = [];
+
+        public List<Line> Attendees { get; } = [];
+
+        public void Take(Line line)
+        {
+            if (!TakeValue(line))
+            {
+                TakeLine(line);
+            }
+        }
+
+        /// <summary>A property read from its value alone; false if the line is not one.</summary>
+        private bool TakeValue(Line line)
+        {
+            switch (line.Name)
+            {
+                case "UID":
+                    Uid ??= Unescape(line.Value).Trim();
+                    return true;
+                case "SUMMARY":
+                    Summary = Cut(Unescape(line.Value).Trim(), CalendarEventInput.MaxSummary);
+                    return true;
+                case "DESCRIPTION":
+                    Description = Cut(Unescape(line.Value), CalendarEventInput.MaxDescription);
+                    return true;
+                case "LOCATION":
+                    Location = Cut(Unescape(line.Value).Trim(), CalendarEventInput.MaxLocation);
+                    return true;
+                case "STATUS":
+                    if (line.Value.Trim().ToUpperInvariant() is "CONFIRMED" or "TENTATIVE" or "CANCELLED")
+                    {
+                        Status = line.Value.Trim().ToUpperInvariant();
+                    }
+
+                    return true;
+                case "SEQUENCE" when int.TryParse(line.Value.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var n):
+                    Sequence = n;
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        /// <summary>A property kept as the line it is, to be read with its parameters.</summary>
+        private void TakeLine(Line line)
+        {
+            switch (line.Name)
+            {
+                case "DTSTART":
+                    Start ??= line;
+                    break;
+                case "DTEND":
+                    End ??= line;
+                    break;
+                case "DURATION":
+                    Duration ??= line;
+                    break;
+                case "RRULE":
+                    Rule ??= line;
+                    break;
+                case "RECURRENCE-ID":
+                    RecurrenceId ??= line;
+                    break;
+                case "EXDATE":
+                    ExceptionLines.Add(line);
+                    break;
+                case "ORGANIZER":
+                    Organizer ??= line;
+                    break;
+                case "ATTENDEE" when Attendees.Count < MaxAttendees:
+                    Attendees.Add(line);
+                    break;
+            }
+        }
+    }
+
+    /// <summary>The end of an event: its <c>DTEND</c> if that is not before the start, else the start plus its <c>DURATION</c>, else a day or nothing; a whole day is at least a day.</summary>
+    private static DateTimeOffset EndInstant(EventLines read, bool allDay, DateTimeOffset start, TimeZoneInfo fallback)
+    {
+        DateTimeOffset end;
+        if (read.End is not null && ReadMoment(read.End, fallback) is { } last && last.Instant >= start)
+        {
+            end = last.Instant;
+        }
+        else if (read.Duration is not null && ReadDuration(read.Duration.Value) is { } span && span >= TimeSpan.Zero)
+        {
+            end = Later(start, span);
+        }
+        else
+        {
+            end = allDay ? Later(start, TimeSpan.FromDays(1)) : start;
+        }
+
+        return allDay && end <= start ? Later(start, TimeSpan.FromDays(1)) : end;
+    }
+
+    private static List<DateTimeOffset> ExceptionInstants(List<Line> lines, TimeZoneInfo fallback)
+    {
         var skipped = new List<DateTimeOffset>();
-        foreach (var line in exdates)
+        foreach (var line in lines)
         {
             foreach (var piece in line.Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             {
@@ -208,27 +314,7 @@ public static partial class ICalCodec
             }
         }
 
-        DateTimeOffset? recurrenceInstant = recurrenceId is not null && ReadMoment(recurrenceId, fallback) is { } rid ? rid.Instant : null;
-        return new CalendarEvent(
-            uid,
-            sequence,
-            summary,
-            description,
-            location,
-            startInstant,
-            endInstant,
-            first.AllDay,
-            first.AllDay || first.IsUtc ? null : ZoneName(first.Zone!),
-            recurrence,
-            unsupported,
-            ruleText,
-            skipped,
-            recurrenceInstant,
-            status,
-            organizer is null ? null : Person(organizer, attendee: false),
-            [.. attendees.Select(a => Person(a, attendee: true))],
-            reminder,
-            alarms.Count > (reminder is null ? 0 : 1));
+        return skipped;
     }
 
     /// <summary>

@@ -232,7 +232,6 @@ public static partial class ICalCodec
     /// (the rest of the series' event — people, alarms — is copied into it; a reminder in the input changes its plain alarm). Null if the text holds no series, the time is not
     /// one of its times, or the input is a whole-day event where the series is timed (or the other way round).
     /// </summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1502", Justification = "Complexity 26 when the limit of 25 was introduced (VIN-316).")]
     public static string? ChangeOccurrence(string existing, DateTimeOffset at, CalendarEventInput input, TimeZoneInfo zone, DateTimeOffset? now = null)
     {
         if (Parts(existing) is not { } parts || MasterIndex(parts) is var m && m < 0 || MasterOf(existing, zone) is not { } master || !IsInstance(master, at) || master.AllDay != input.AllDay)
@@ -249,72 +248,11 @@ public static partial class ICalCodec
 
         var existingAt = parts.FindIndex(p => p.IsEvent && IsOverride(p.Lines) && RecurrenceIdOf(p.Lines, zone) == at);
         var basis = existingAt >= 0 ? parts[existingAt].Lines : masterLines;
-        var oldSequence = 0;
-        if (TopLine(basis, "SEQUENCE") is { } sequenceLine && int.TryParse(sequenceLine[(sequenceLine.IndexOf(':', StringComparison.Ordinal) + 1)..].Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var n))
-        {
-            oldSequence = n;
-        }
 
-        var own = new List<string>
-        {
-            "UID:" + Escape(master.Uid),
-            "DTSTAMP:" + Utc((now ?? DateTimeOffset.UtcNow).UtcDateTime),
-            "SEQUENCE:" + (oldSequence + 1).ToString(CultureInfo.InvariantCulture),
-            TimeLike("RECURRENCE-ID", like, at, zone),
-            "SUMMARY:" + Escape(input.Summary.Trim()),
-        };
-        if (input.Description.Length > 0)
-        {
-            own.Add("DESCRIPTION:" + Escape(input.Description));
-        }
-
-        if (input.Location.Length > 0)
-        {
-            own.Add("LOCATION:" + Escape(input.Location.Trim()));
-        }
-
-        var start = input.Start;
-        var end = input.End;
-        if (input.AllDay)
-        {
-            start = new DateTimeOffset(input.Start.UtcDateTime.Date, TimeSpan.Zero);
-            end = new DateTimeOffset(input.End.UtcDateTime.Date, TimeSpan.Zero);
-            if (end <= start)
-            {
-                end = Later(start, TimeSpan.FromDays(1));
-            }
-        }
-
-        own.Add(TimeLike("DTSTART", like, start, zone));
-        own.Add(TimeLike("DTEND", like, end, zone));
+        var own = OccurrenceLines(master.Uid, basis, like, at, input, zone, now);
 
         // What the series' event holds besides: copied from the series, or kept from the changed occurrence that is there.
-        var rest = new List<string>();
-        var skip = new HashSet<string> { "UID", "DTSTAMP", "SEQUENCE", "RECURRENCE-ID", "SUMMARY", "DESCRIPTION", "LOCATION", "DTSTART", "DTEND", "DURATION", "LAST-MODIFIED", "RRULE", "EXDATE", "RDATE", "RANGE" };
-        var level = 1;
-        for (var i = 1; i < basis.Count - 1; i++)
-        {
-            var name = NameOf(basis[i]);
-            if (name == "BEGIN")
-            {
-                level++;
-                rest.Add(basis[i]);
-                continue;
-            }
-
-            if (name == "END")
-            {
-                level--;
-                rest.Add(basis[i]);
-                continue;
-            }
-
-            if (level > 1 || !skip.Contains(name))
-            {
-                rest.Add(basis[i]);
-            }
-        }
-
+        var rest = BesidesOwnLines(basis);
         if (input.ReminderMinutes is not null)
         {
             _ = RemovePlainAlarm(rest);
@@ -339,6 +277,80 @@ public static partial class ICalCodec
         }
 
         return Join(parts);
+    }
+
+    /// <summary>The lines of a changed occurrence that are its own: who and when, the texts and the times of <paramref name="input"/>; the sequence number is one above that of <paramref name="basis"/>.</summary>
+    private static List<string> OccurrenceLines(string uid, List<string> basis, string like, DateTimeOffset at, CalendarEventInput input, TimeZoneInfo zone, DateTimeOffset? now)
+    {
+        var oldSequence = 0;
+        if (TopLine(basis, "SEQUENCE") is { } sequenceLine && int.TryParse(sequenceLine[(sequenceLine.IndexOf(':', StringComparison.Ordinal) + 1)..].Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var n))
+        {
+            oldSequence = n;
+        }
+
+        var own = new List<string>
+        {
+            "UID:" + Escape(uid),
+            "DTSTAMP:" + Utc((now ?? DateTimeOffset.UtcNow).UtcDateTime),
+            "SEQUENCE:" + (oldSequence + 1).ToString(CultureInfo.InvariantCulture),
+            TimeLike("RECURRENCE-ID", like, at, zone),
+            "SUMMARY:" + Escape(input.Summary.Trim()),
+        };
+        if (input.Description.Length > 0)
+        {
+            own.Add("DESCRIPTION:" + Escape(input.Description));
+        }
+
+        if (input.Location.Length > 0)
+        {
+            own.Add("LOCATION:" + Escape(input.Location.Trim()));
+        }
+
+        var (start, end) = OccurrenceTimes(input);
+        own.Add(TimeLike("DTSTART", like, start, zone));
+        own.Add(TimeLike("DTEND", like, end, zone));
+        return own;
+    }
+
+    /// <summary>The start and end of the input; of a whole-day one, midnights (UTC) with at least a day between them.</summary>
+    private static (DateTimeOffset Start, DateTimeOffset End) OccurrenceTimes(CalendarEventInput input)
+    {
+        if (!input.AllDay)
+        {
+            return (input.Start, input.End);
+        }
+
+        var start = new DateTimeOffset(input.Start.UtcDateTime.Date, TimeSpan.Zero);
+        var end = new DateTimeOffset(input.End.UtcDateTime.Date, TimeSpan.Zero);
+        return (start, end <= start ? Later(start, TimeSpan.FromDays(1)) : end);
+    }
+
+    /// <summary>The lines of an event, without its <c>BEGIN</c> and <c>END</c>, that a changed occurrence takes over: all but the properties it writes itself or must not have; the blocks inside are kept whole.</summary>
+    private static List<string> BesidesOwnLines(List<string> basis)
+    {
+        var rest = new List<string>();
+        var skip = new HashSet<string> { "UID", "DTSTAMP", "SEQUENCE", "RECURRENCE-ID", "SUMMARY", "DESCRIPTION", "LOCATION", "DTSTART", "DTEND", "DURATION", "LAST-MODIFIED", "RRULE", "EXDATE", "RDATE", "RANGE" };
+        var level = 1;
+        for (var i = 1; i < basis.Count - 1; i++)
+        {
+            var name = NameOf(basis[i]);
+            if (name == "BEGIN")
+            {
+                level++;
+                rest.Add(basis[i]);
+            }
+            else if (name == "END")
+            {
+                level--;
+                rest.Add(basis[i]);
+            }
+            else if (level > 1 || !skip.Contains(name))
+            {
+                rest.Add(basis[i]);
+            }
+        }
+
+        return rest;
     }
 
     /// <summary>

@@ -58,29 +58,12 @@ public static class MessageBatchEndpoints
     }
 
     /// <summary>Archives, marks as spam, trashes, moves or marks several messages of one folder at once.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1502", Justification = "Complexity 26 when the limit of 25 was introduced (VIN-316).")]
     private static async Task<IResult> BatchAsync(MessageBatchRequest? request, HttpContext http, IMailGateway gateway, SessionService sessions, CancellationToken cancellationToken)
     {
-        if ((request?.Ids?.Count ?? 0) > MessageBatch.MaxMessages)
+        var (ids, refusal) = ReadIds(request);
+        if (refusal is not null)
         {
-            // Before any of them is parsed: a request of a hundred thousand ids costs no more than one of a hundred and one.
-            return Problem(StatusCodes.Status400BadRequest, $"At most {MessageBatch.MaxMessages} messages can be changed at once.", ErrorCodes.BadRequest);
-        }
-
-        var ids = new List<MessageId>();
-        foreach (var text in request?.Ids ?? [])
-        {
-            if (!MessageId.TryParse(text, null, out var id))
-            {
-                return Problem(StatusCodes.Status400BadRequest, "An id is not a message id.", ErrorCodes.BadRequest);
-            }
-
-            ids.Add(id);
-        }
-
-        if (!MessageBatch.IsValid(ids, out var problem))
-        {
-            return Problem(StatusCodes.Status400BadRequest, problem!, ErrorCodes.BadRequest);
+            return refusal;
         }
 
         var action = request!.Action ?? string.Empty;
@@ -94,44 +77,79 @@ public static class MessageBatchEndpoints
 
         if (action == "delete")
         {
-            // For good, and only from the trash: anything else is first moved there, from where it can still be brought back.
-            var deleted = await gateway.ExecuteAsync(
-                credentials,
-                async (session, token) =>
-                {
-                    var folders = FolderRoleGuesser.Complete(await session.GetFoldersAsync(token));
-                    return folders.Any(f => f.Role == FolderRole.Trash && SameFolder(f.Path, ids[0].Folder))
-                        ? await session.DeleteMessagesPermanentlyAsync(ids, token)
-                        : (int?)null;
-                },
-                cancellationToken);
-            return deleted is null
-                ? Problem(StatusCodes.Status409Conflict, "Only messages in the trash can be deleted for good; move them to the trash first.", ErrorCodes.NotInTrash)
-                : Results.Ok(new MessageBatchResultDto(deleted.Value, null, []));
+            return await DeleteForGoodAsync(ids, credentials, gateway, cancellationToken);
         }
 
         if (action == "move")
         {
-            if (string.IsNullOrWhiteSpace(request.To) || request.To.Length > 1024 || request.To.Any(char.IsControl))
-            {
-                return Problem(StatusCodes.Status400BadRequest, "A move must say the folder to move to (to).", ErrorCodes.BadRequest);
-            }
-
-            if (SameFolder(ids[0].Folder, request.To))
-            {
-                return Problem(StatusCodes.Status400BadRequest, "The messages are already in that folder.", ErrorCodes.BadRequest);
-            }
-
-            var target = request.To;
-            var moved = await gateway.ExecuteAsync(credentials, (session, token) => session.MoveMessagesAsync(ids, target, token), cancellationToken);
-            return Results.Ok(Result(moved, target));
+            return await MoveToFolderAsync(ids, request.To, credentials, gateway, cancellationToken);
         }
 
-        if (!RoleActions.TryGetValue(action, out var role))
+        return RoleActions.TryGetValue(action, out var role)
+            ? await MoveToRoleAsync(ids, role, credentials, gateway, cancellationToken)
+            : Problem(StatusCodes.Status400BadRequest, "action must be archive, spam, notspam, trash, move, read, unread, flag, unflag or delete.", ErrorCodes.BadRequest);
+    }
+
+    /// <summary>The messages a request names, or why it is refused.</summary>
+    private static (List<MessageId> Ids, IResult? Refusal) ReadIds(MessageBatchRequest? request)
+    {
+        var ids = new List<MessageId>();
+        if ((request?.Ids?.Count ?? 0) > MessageBatch.MaxMessages)
         {
-            return Problem(StatusCodes.Status400BadRequest, "action must be archive, spam, notspam, trash, move, read, unread, flag, unflag or delete.", ErrorCodes.BadRequest);
+            // Before any of them is parsed: a request of a hundred thousand ids costs no more than one of a hundred and one.
+            return (ids, Problem(StatusCodes.Status400BadRequest, $"At most {MessageBatch.MaxMessages} messages can be changed at once.", ErrorCodes.BadRequest));
         }
 
+        foreach (var text in request?.Ids ?? [])
+        {
+            if (!MessageId.TryParse(text, null, out var id))
+            {
+                return (ids, Problem(StatusCodes.Status400BadRequest, "An id is not a message id.", ErrorCodes.BadRequest));
+            }
+
+            ids.Add(id);
+        }
+
+        return MessageBatch.IsValid(ids, out var problem) ? (ids, null) : (ids, Problem(StatusCodes.Status400BadRequest, problem!, ErrorCodes.BadRequest));
+    }
+
+    /// <summary>For good, and only from the trash: anything else is first moved there, from where it can still be brought back.</summary>
+    private static async Task<IResult> DeleteForGoodAsync(List<MessageId> ids, MailCredentials credentials, IMailGateway gateway, CancellationToken cancellationToken)
+    {
+        var deleted = await gateway.ExecuteAsync(
+            credentials,
+            async (session, token) =>
+            {
+                var folders = FolderRoleGuesser.Complete(await session.GetFoldersAsync(token));
+                return folders.Any(f => f.Role == FolderRole.Trash && SameFolder(f.Path, ids[0].Folder))
+                    ? await session.DeleteMessagesPermanentlyAsync(ids, token)
+                    : (int?)null;
+            },
+            cancellationToken);
+        return deleted is null
+            ? Problem(StatusCodes.Status409Conflict, "Only messages in the trash can be deleted for good; move them to the trash first.", ErrorCodes.NotInTrash)
+            : Results.Ok(new MessageBatchResultDto(deleted.Value, null, []));
+    }
+
+    private static async Task<IResult> MoveToFolderAsync(List<MessageId> ids, string? target, MailCredentials credentials, IMailGateway gateway, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(target) || target.Length > 1024 || target.Any(char.IsControl))
+        {
+            return Problem(StatusCodes.Status400BadRequest, "A move must say the folder to move to (to).", ErrorCodes.BadRequest);
+        }
+
+        if (SameFolder(ids[0].Folder, target))
+        {
+            return Problem(StatusCodes.Status400BadRequest, "The messages are already in that folder.", ErrorCodes.BadRequest);
+        }
+
+        var moved = await gateway.ExecuteAsync(credentials, (session, token) => session.MoveMessagesAsync(ids, target, token), cancellationToken);
+        return Results.Ok(Result(moved, target));
+    }
+
+    /// <summary>Moves to the folder the mailbox has for the action (the archive, the spam, the trash, the inbox).</summary>
+    private static async Task<IResult> MoveToRoleAsync(List<MessageId> ids, FolderRole role, MailCredentials credentials, IMailGateway gateway, CancellationToken cancellationToken)
+    {
         var (folder, result) = await gateway.ExecuteAsync(
             credentials,
             async (session, token) =>

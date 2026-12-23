@@ -184,7 +184,6 @@ public static class InvitationEndpoints
             Differs(e, parsed));
     }
 
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1502", Justification = "Complexity 26 when the limit of 25 was introduced (VIN-316).")]
     private static async Task<IResult> RespondAsync(
         MessageId id,
         InvitationBody? body,
@@ -223,90 +222,125 @@ public static class InvitationEndpoints
         var method = KindOf(found.File.Method);
         var ip = http.Connection.RemoteIpAddress?.ToString();
         var withCalendar = calendar.Enabled && credentials.Kind == MailAuthKind.Password;
-        var replySent = false;
-        string? copy = null;
-        var result = "none";
 
+        InvitationStep step;
         switch (response)
         {
             case "add" when method == "publish" || method == "request":
-                if (!withCalendar)
-                {
-                    return Problem(StatusCodes.Status404NotFound, "The calendar is not available here.", ErrorCodes.CalendarDisabled);
-                }
-
-                result = CalendarOutcome(await calendar.SaveInvitationAsync(credentials, e, credentials.Address, "NEEDS-ACTION", cancellationToken));
+                step = withCalendar
+                    ? new(Calendar: CalendarOutcome(await calendar.SaveInvitationAsync(credentials, e, credentials.Address, "NEEDS-ACTION", cancellationToken)))
+                    : NoCalendar();
                 break;
 
             case "apply" when method == "reply" && AnswerOf(e, parsed, credentials.Address, senderVerifier.Check(parsed.AuthenticationResults, parsed.From?.Address)) is { } answer:
-                if (!withCalendar)
-                {
-                    return Problem(StatusCodes.Status404NotFound, "The calendar is not available here.", ErrorCodes.CalendarDisabled);
-                }
-
-                result = await calendar.ApplyReplyAsync(credentials, e.Uid, answer.Address, answer.PartStat, cancellationToken) ? "updated" : "none";
+                step = withCalendar
+                    ? new(Calendar: await calendar.ApplyReplyAsync(credentials, e.Uid, answer.Address, answer.PartStat, cancellationToken) ? "updated" : "none")
+                    : NoCalendar();
                 break;
 
             case "remove" when method == "cancel":
-                if (!withCalendar)
-                {
-                    return Problem(StatusCodes.Status404NotFound, "The calendar is not available here.", ErrorCodes.CalendarDisabled);
-                }
-
-                result = await calendar.RemoveByUidAsync(credentials, e.Uid, cancellationToken) ? "removed" : "failed";
+                step = withCalendar
+                    ? new(Calendar: await calendar.RemoveByUidAsync(credentials, e.Uid, cancellationToken) ? "removed" : "failed")
+                    : NoCalendar();
                 break;
 
             case "accepted" or "declined" or "tentative" when method == "request" && e.Organizer is { Address.Length: > 0 } organizer
                 && senderVerifier.Check(parsed.AuthenticationResults, parsed.From?.Address).Verdict != SenderVerdict.Suspicious:
-                // The answer goes out in the reader's name, so it counts against the same limits as a mail the reader writes.
-                if (await limiter.TryAcquireAsync(credentials.Key, 1, cancellationToken) is { } wait)
-                {
-                    return SendRateLimiter.Refusal(wait, http);
-                }
-
-                var partStat = response.ToUpperInvariant();
-                try
-                {
-                    var calendarText = ICalCodec.WriteReply(e, credentials.Address, string.Empty, partStat);
-                    var mail = composer.ComposeInvitationReply(new InvitationReply(
-                        new MailAddressInfo(string.Empty, credentials.Address),
-                        new MailAddressInfo(organizer.Name, organizer.Address),
-                        SubjectFor(response, e.Summary),
-                        $"{credentials.Address} {TextFor(response)}: {e.Summary}",
-                        calendarText));
-                    var outcome = await outgoing.SendComposedAsync(credentials, mail, cancellationToken);
-                    copy = SendEndpoints.CopyName(outcome.Copy);
-                    replySent = true;
-                }
-                catch (ArgumentException)
-                {
-                    return Problem(StatusCodes.Status400BadRequest, "The organizer's address is not an address.", ErrorCodes.BadRequest);
-                }
-                catch (MailRejectedException)
-                {
-                    Record(audit, credentials, ip, response, "failed", replySent: false, "none");
-                    return Problem(StatusCodes.Status422UnprocessableEntity, "The mail server refused the mail.", ErrorCodes.SendRefused);
-                }
-                catch (MailUnavailableException unavailable) when (unavailable.MessageMayHaveBeenSent)
-                {
-                    return Problem(StatusCodes.Status503ServiceUnavailable, "The connection broke while the mail was being handed over; it may have been sent.", ErrorCodes.SendUncertain);
-                }
-
-                if (withCalendar)
-                {
-                    result = response == "declined"
-                        ? await calendar.RemoveByUidAsync(credentials, e.Uid, cancellationToken) ? "removed" : "failed"
-                        : CalendarOutcome(await calendar.SaveInvitationAsync(credentials, e, credentials.Address, partStat, cancellationToken));
-                }
-
+                step = await AnswerInvitationAsync(response, e, organizer, credentials, withCalendar, http, limiter, composer, outgoing, calendar, cancellationToken);
                 break;
 
             default:
                 return Problem(StatusCodes.Status400BadRequest, "This answer does not fit this message.", ErrorCodes.NoInvitation);
         }
 
-        Record(audit, credentials, ip, response, "succeeded", replySent, result);
-        return Results.Ok(new InvitationResultDto(response, replySent, result, copy));
+        if (step.Refusal is not null)
+        {
+            if (step.RefusedByServer)
+            {
+                Record(audit, credentials, ip, response, "failed", replySent: false, "none");
+            }
+
+            return step.Refusal;
+        }
+
+        Record(audit, credentials, ip, response, "succeeded", step.ReplySent, step.Calendar);
+        return Results.Ok(new InvitationResultDto(response, step.ReplySent, step.Calendar, step.Copy));
+    }
+
+    /// <summary>What an answer to an invitation did, or why it is refused.</summary>
+    private sealed record InvitationStep(IResult? Refusal = null, bool RefusedByServer = false, bool ReplySent = false, string Calendar = "none", string? Copy = null);
+
+    private static InvitationStep NoCalendar() =>
+        new(Problem(StatusCodes.Status404NotFound, "The calendar is not available here.", ErrorCodes.CalendarDisabled));
+
+    /// <summary>Accepts, declines or answers "maybe": the answer is sent, and then the meeting is put into the calendar or taken out of it.</summary>
+    private static async Task<InvitationStep> AnswerInvitationAsync(
+        string response,
+        CalendarEvent e,
+        CalendarPerson organizer,
+        MailCredentials credentials,
+        bool withCalendar,
+        HttpContext http,
+        ISendLimiter limiter,
+        IMessageComposer composer,
+        IOutgoingMail outgoing,
+        ICalendarBook calendar,
+        CancellationToken cancellationToken)
+    {
+        // The answer goes out in the reader's name, so it counts against the same limits as a mail the reader writes.
+        if (await limiter.TryAcquireAsync(credentials.Key, 1, cancellationToken) is { } wait)
+        {
+            return new(SendRateLimiter.Refusal(wait, http));
+        }
+
+        var step = await SendAnswerAsync(response, e, organizer, credentials, composer, outgoing, cancellationToken);
+        if (step.Refusal is not null || !withCalendar)
+        {
+            return step;
+        }
+
+        return step with
+        {
+            Calendar = response == "declined"
+                ? await calendar.RemoveByUidAsync(credentials, e.Uid, cancellationToken) ? "removed" : "failed"
+                : CalendarOutcome(await calendar.SaveInvitationAsync(credentials, e, credentials.Address, response.ToUpperInvariant(), cancellationToken)),
+        };
+    }
+
+    /// <summary>Writes the answer and sends it to the organizer alone.</summary>
+    private static async Task<InvitationStep> SendAnswerAsync(
+        string response,
+        CalendarEvent e,
+        CalendarPerson organizer,
+        MailCredentials credentials,
+        IMessageComposer composer,
+        IOutgoingMail outgoing,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var calendarText = ICalCodec.WriteReply(e, credentials.Address, string.Empty, response.ToUpperInvariant());
+            var mail = composer.ComposeInvitationReply(new InvitationReply(
+                new MailAddressInfo(string.Empty, credentials.Address),
+                new MailAddressInfo(organizer.Name, organizer.Address),
+                SubjectFor(response, e.Summary),
+                $"{credentials.Address} {TextFor(response)}: {e.Summary}",
+                calendarText));
+            var outcome = await outgoing.SendComposedAsync(credentials, mail, cancellationToken);
+            return new(ReplySent: true, Copy: SendEndpoints.CopyName(outcome.Copy));
+        }
+        catch (ArgumentException)
+        {
+            return new(Problem(StatusCodes.Status400BadRequest, "The organizer's address is not an address.", ErrorCodes.BadRequest));
+        }
+        catch (MailRejectedException)
+        {
+            return new(Problem(StatusCodes.Status422UnprocessableEntity, "The mail server refused the mail.", ErrorCodes.SendRefused), RefusedByServer: true);
+        }
+        catch (MailUnavailableException unavailable) when (unavailable.MessageMayHaveBeenSent)
+        {
+            return new(Problem(StatusCodes.Status503ServiceUnavailable, "The connection broke while the mail was being handed over; it may have been sent.", ErrorCodes.SendUncertain));
+        }
     }
 
     private static string CalendarOutcome(InvitationSaved saved) => saved switch

@@ -50,10 +50,18 @@ public sealed class InvitationApiTests(DovecotFixture dovecot) : IDisposable
     {
         public List<ComposedMessage> Sent { get; } = [];
 
+        /// <summary>Thrown instead of sending, to see what an answer that did not get out does.</summary>
+        public Exception? Failure { get; set; }
+
         public Task<SendOutcome> SendAsync(MailCredentials credentials, OutgoingMessage message, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task<SendOutcome> SendComposedAsync(MailCredentials credentials, ComposedMessage message, CancellationToken cancellationToken)
         {
+            if (Failure is not null)
+            {
+                return Task.FromException<SendOutcome>(Failure);
+            }
+
             Sent.Add(message);
             return Task.FromResult(new SendOutcome(message, SentCopyOutcome.Saved, null));
         }
@@ -422,5 +430,52 @@ public sealed class InvitationApiTests(DovecotFixture dovecot) : IDisposable
 
         Assert.Equal(HttpStatusCode.BadRequest, status);
         Assert.Empty(calendar.Applied);
+    }
+
+    [Theory]
+    [InlineData("invitations/request-weekly-berlin.eml", "add")]
+    [InlineData("invitations/cancel.eml", "remove")]
+    public async Task Without_A_Calendar_Nothing_Can_Be_Put_In_Or_Taken_Out(string fixture, string response)
+    {
+        calendar.Enabled = false;
+        var (client, session, id, _) = await WithAsync(fixture);
+
+        var (status, result) = await AnswerAsync(client, session, id, response);
+
+        Assert.Equal(HttpStatusCode.NotFound, status);
+        Assert.Equal("calendar_disabled", result.GetProperty("code").GetString());
+        Assert.DoesNotContain(audit.Events, a => a.Type == "message.invitation");
+    }
+
+    [Fact]
+    public async Task Without_A_Calendar_An_Answer_Of_A_Guest_Cannot_Be_Taken_In()
+    {
+        calendar.Enabled = false;
+        var (client, session, id, _) = await WithRawAsync(address => ReplyTo(address));
+
+        var (status, result) = await AnswerAsync(client, session, id, "apply");
+
+        Assert.Equal(HttpStatusCode.NotFound, status);
+        Assert.Equal("calendar_disabled", result.GetProperty("code").GetString());
+    }
+
+    [Theory]
+    [InlineData(false, HttpStatusCode.UnprocessableEntity, "send_refused", 1)]
+    [InlineData(true, HttpStatusCode.ServiceUnavailable, "send_uncertain", 0)]
+    public async Task An_Answer_That_Did_Not_Get_Out_Leaves_The_Calendar_Alone(bool uncertain, HttpStatusCode expected, string code, int recorded)
+    {
+        outgoing.Failure = uncertain
+            ? new MailUnavailableException("broke", new IOException("broke"), messageMayHaveBeenSent: true)
+            : new MailRejectedException(SendRejection.Other, "refused");
+        var (client, session, id, _) = await WithAsync("invitations/request-weekly-berlin.eml");
+
+        var (status, result) = await AnswerAsync(client, session, id, "accepted");
+
+        Assert.Equal(expected, status);
+        Assert.Equal(code, result.GetProperty("code").GetString());
+        Assert.Empty(calendar.Saved);
+        var events = audit.Events.Where(a => a.Type == "message.invitation").ToList();
+        Assert.Equal(recorded, events.Count);
+        Assert.All(events, a => Assert.Equal(("failed", "false", "none"), (a.Outcome, a.Details!["reply"], a.Details["calendar"])));
     }
 }
