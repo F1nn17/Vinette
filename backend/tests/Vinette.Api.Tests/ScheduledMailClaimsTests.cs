@@ -178,7 +178,7 @@ public sealed class ScheduledMailClaimsTests : IDisposable
             },
             Token);
 
-        for (var i = 0; i < 2000; i++)
+        for (var i = 0; i < 20000; i++) // enough renewals that the narrow windows of the rename are met (VIN-348)
         {
             time.Tick(); // the time stands still: the lease cannot run out, only a bad read can lose the claim
         }
@@ -188,6 +188,20 @@ public sealed class ScheduledMailClaimsTests : IDisposable
 
         Assert.Equal(0, lost);
         Assert.True(held!.IsHeld);
+    }
+
+    [Fact]
+    public async Task A_Claim_That_Was_Forgotten_Is_Not_Made_Anew_By_The_Renewal()
+    {
+        var time = new ManualTime();
+        var first = Instance(time);
+        await using var held = await first.TryClaimAsync(Id, Token);
+
+        await Instance(time).ForgetAsync(Id, Token); // the message left the queue
+        time.Tick();
+
+        Assert.False(held!.IsHeld);
+        Assert.Empty(Directory.EnumerateFiles(directory, Id + ".claim.*"));
     }
 
     [Theory]
