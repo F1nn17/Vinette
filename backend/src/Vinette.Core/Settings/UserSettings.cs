@@ -216,123 +216,180 @@ public sealed record UserSettings
     /// Whether the settings are within the limits the store accepts (sizes and counts, no empty or control-character
     /// names): the store refuses what is not, so a client cannot fill the disk.
     /// </summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1502", Justification = "Complexity 55 when the limit of 25 was introduced (VIN-316).")]
     public bool IsValid(out string? problem)
     {
-        problem = null;
-        if (!Enum.IsDefined(Density))
-        {
-            problem = "Density is not a known value.";
-        }
-        else if (Language is { } language && (language.Length is 0 or > 16 || language.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '-')))
-        {
-            problem = "Language must be a short language tag such as ru or en-GB.";
-        }
-        else if (TrustedImageSenders.Count > MaxTrustedImageSenders)
-        {
-            problem = $"At most {MaxTrustedImageSenders} senders can be trusted with pictures.";
-        }
-        else if (TrustedImageSenders.Any(a => a.Length is 0 or > 254 || a.Any(char.IsControl) || a.Trim().Length == 0))
-        {
-            problem = "A trusted sender must be an address of 1 to 254 characters without control characters.";
-        }
-        else if (Labels.Count > MaxLabels)
-        {
-            problem = $"At most {MaxLabels} labels can be created.";
-        }
-        else if (Labels.Any(l => !IsText(l)))
-        {
-            problem = $"Label names must be text of 1 to {MaxTextLength} characters without control characters.";
-        }
-        else if (LabelColors.Count > MaxLabelColors)
-        {
-            problem = $"At most {MaxLabelColors} labels can have a color.";
-        }
-        else if (LabelColors.Any(p => !IsText(p.Key) || !IsText(p.Value)))
-        {
-            problem = $"Label names and colors must be text of 1 to {MaxTextLength} characters without control characters.";
-        }
-        else if (Signatures.Count > MaxSignatures)
-        {
-            problem = $"At most {MaxSignatures} signatures can be kept.";
-        }
-        else if (Signatures.Any(g => g.Id.Length is 0 or > 64 || g.Name.Trim().Length is 0 || g.Name.Length > MaxSignatureNameLength || g.Name.Any(char.IsControl)))
-        {
-            problem = $"A signature needs a name of 1 to {MaxSignatureNameLength} characters without control characters.";
-        }
-        else if (Signatures.Any(g => g.Text.Length > MaxSignatureTextLength || g.Text.Any(c => char.IsControl(c) && c is not ('\n' or '\r' or '\t'))))
-        {
-            problem = $"The text of a signature can have at most {MaxSignatureTextLength} characters, without control characters other than line breaks.";
-        }
-        else if (Signatures.Select(g => g.Id).Distinct(StringComparer.Ordinal).Count() != Signatures.Count)
-        {
-            problem = "Two signatures have the same id.";
-        }
-        else if (!UndoSendChoices.Contains(UndoSendSeconds))
-        {
-            problem = "The time to take a sent message back must be 0, 5, 10, 20 or 30 seconds.";
-        }
-        else if (ReplyTemplates.Count > MaxReplyTemplates)
-        {
-            problem = $"At most {MaxReplyTemplates} ready answers can be kept.";
-        }
-        else if (ReplyTemplates.Any(r => r.Id.Length is 0 or > 64 || r.Name.Trim().Length is 0 || r.Name.Length > MaxReplyTemplateNameLength || r.Name.Any(char.IsControl)))
-        {
-            problem = $"A ready answer needs a name of 1 to {MaxReplyTemplateNameLength} characters without control characters.";
-        }
-        else if (ReplyTemplates.Any(r => r.Text.Length > MaxReplyTemplateTextLength || r.Text.Any(c => char.IsControl(c) && c is not ('\n' or '\r' or '\t'))))
-        {
-            problem = $"The text of a ready answer can have at most {MaxReplyTemplateTextLength} characters, without control characters other than line breaks.";
-        }
-        else if (ReplyTemplates.Select(r => r.Id).Distinct(StringComparer.Ordinal).Count() != ReplyTemplates.Count)
-        {
-            problem = "Two ready answers have the same id.";
-        }
-        else if (Identities.Count > MaxIdentities)
-        {
-            problem = $"At most {MaxIdentities} sender addresses can be added.";
-        }
-        else if (Identities.Any(i => !IsAddress(i.Address) || i.Name.Length > MaxIdentityNameLength || i.Name.Any(char.IsControl)))
-        {
-            problem = $"A sender address must be an address (name@domain) without spaces; its name can have at most {MaxIdentityNameLength} characters, without control characters.";
-        }
-        else if (Identities.Select(i => i.Address).Distinct(StringComparer.OrdinalIgnoreCase).Count() != Identities.Count)
-        {
-            problem = "The same sender address is listed twice.";
-        }
-        else if (SavedSearches.Count > MaxSavedSearches)
-        {
-            problem = $"At most {MaxSavedSearches} searches can be kept.";
-        }
-        else if (SavedSearches.Any(s => s.Id.Length is 0 or > 64 || s.Name.Trim().Length is 0 || s.Name.Length > MaxSavedSearchNameLength || s.Name.Any(char.IsControl) || s.Query.Length is 0 or > 1000 || s.Query.Any(char.IsControl)))
-        {
-            problem = $"A saved search needs a name of 1 to {MaxSavedSearchNameLength} characters and a query of 1 to 1000 characters, without control characters.";
-        }
-        else if (SavedSearches.Select(s => s.Id).Distinct(StringComparer.Ordinal).Count() != SavedSearches.Count || SavedSearches.Select(s => s.Name.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() != SavedSearches.Count)
-        {
-            problem = "Two saved searches have the same id or name.";
-        }
-        else if (NotificationFolders is { } announced && (announced.Count > MaxNotificationFolders
-            || announced.Any(f => f.Length is 0 or > 255 || f.Any(char.IsControl))
-            || announced.Distinct(StringComparer.Ordinal).Count() != announced.Count))
-        {
-            problem = $"At most {MaxNotificationFolders} different folders can be chosen for notifications.";
-        }
-        else if (Snoozes.Count > MaxSnoozes)
-        {
-            problem = $"At most {MaxSnoozes} postponed messages and reminders can be kept.";
-        }
-        else if (Snoozes.Any(e => !Enum.IsDefined(e.Kind) || !Mail.SnoozeNames.CanKeepUnder(e.MessageId) || e.Folder.Length is 0 or > 255 || e.Folder.Any(char.IsControl)))
-        {
-            problem = "A postponed message needs a folder and a Message-ID of 1 to 400 characters without control characters.";
-        }
-        else if (DefaultSignatureId is { } chosen && !Signatures.Any(g => g.Id == chosen))
-        {
-            problem = "The default signature is not among the signatures.";
-        }
-
+        // The order is the order of the refusals: of several problems the first one is reported.
+        problem = DisplayProblem()
+            ?? TrustedSenderProblem()
+            ?? LabelProblem()
+            ?? SignatureProblem()
+            ?? UndoSendProblem()
+            ?? ReplyTemplateProblem()
+            ?? IdentityProblem()
+            ?? SavedSearchProblem()
+            ?? NotificationFolderProblem()
+            ?? SnoozeProblem()
+            ?? DefaultSignatureProblem();
         return problem is null;
     }
+
+    private string? DisplayProblem()
+    {
+        if (!Enum.IsDefined(Density))
+        {
+            return "Density is not a known value.";
+        }
+
+        return Language is { } language && (language.Length is 0 or > 16 || language.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '-'))
+            ? "Language must be a short language tag such as ru or en-GB."
+            : null;
+    }
+
+    private string? TrustedSenderProblem()
+    {
+        if (TrustedImageSenders.Count > MaxTrustedImageSenders)
+        {
+            return $"At most {MaxTrustedImageSenders} senders can be trusted with pictures.";
+        }
+
+        return TrustedImageSenders.Any(a => a.Length is 0 or > 254 || a.Any(char.IsControl) || a.Trim().Length == 0)
+            ? "A trusted sender must be an address of 1 to 254 characters without control characters."
+            : null;
+    }
+
+    private string? LabelProblem()
+    {
+        if (Labels.Count > MaxLabels)
+        {
+            return $"At most {MaxLabels} labels can be created.";
+        }
+
+        if (Labels.Any(l => !IsText(l)))
+        {
+            return $"Label names must be text of 1 to {MaxTextLength} characters without control characters.";
+        }
+
+        if (LabelColors.Count > MaxLabelColors)
+        {
+            return $"At most {MaxLabelColors} labels can have a color.";
+        }
+
+        return LabelColors.Any(p => !IsText(p.Key) || !IsText(p.Value))
+            ? $"Label names and colors must be text of 1 to {MaxTextLength} characters without control characters."
+            : null;
+    }
+
+    private string? SignatureProblem()
+    {
+        if (Signatures.Count > MaxSignatures)
+        {
+            return $"At most {MaxSignatures} signatures can be kept.";
+        }
+
+        if (Signatures.Any(g => !IsNamed(g.Id, g.Name, MaxSignatureNameLength)))
+        {
+            return $"A signature needs a name of 1 to {MaxSignatureNameLength} characters without control characters.";
+        }
+
+        if (Signatures.Any(g => !IsLongText(g.Text, MaxSignatureTextLength)))
+        {
+            return $"The text of a signature can have at most {MaxSignatureTextLength} characters, without control characters other than line breaks.";
+        }
+
+        return Signatures.Select(g => g.Id).Distinct(StringComparer.Ordinal).Count() != Signatures.Count
+            ? "Two signatures have the same id."
+            : null;
+    }
+
+    private string? UndoSendProblem() =>
+        UndoSendChoices.Contains(UndoSendSeconds) ? null : "The time to take a sent message back must be 0, 5, 10, 20 or 30 seconds.";
+
+    private string? ReplyTemplateProblem()
+    {
+        if (ReplyTemplates.Count > MaxReplyTemplates)
+        {
+            return $"At most {MaxReplyTemplates} ready answers can be kept.";
+        }
+
+        if (ReplyTemplates.Any(r => !IsNamed(r.Id, r.Name, MaxReplyTemplateNameLength)))
+        {
+            return $"A ready answer needs a name of 1 to {MaxReplyTemplateNameLength} characters without control characters.";
+        }
+
+        if (ReplyTemplates.Any(r => !IsLongText(r.Text, MaxReplyTemplateTextLength)))
+        {
+            return $"The text of a ready answer can have at most {MaxReplyTemplateTextLength} characters, without control characters other than line breaks.";
+        }
+
+        return ReplyTemplates.Select(r => r.Id).Distinct(StringComparer.Ordinal).Count() != ReplyTemplates.Count
+            ? "Two ready answers have the same id."
+            : null;
+    }
+
+    private string? IdentityProblem()
+    {
+        if (Identities.Count > MaxIdentities)
+        {
+            return $"At most {MaxIdentities} sender addresses can be added.";
+        }
+
+        if (Identities.Any(i => !IsAddress(i.Address) || i.Name.Length > MaxIdentityNameLength || i.Name.Any(char.IsControl)))
+        {
+            return $"A sender address must be an address (name@domain) without spaces; its name can have at most {MaxIdentityNameLength} characters, without control characters.";
+        }
+
+        return Identities.Select(i => i.Address).Distinct(StringComparer.OrdinalIgnoreCase).Count() != Identities.Count
+            ? "The same sender address is listed twice."
+            : null;
+    }
+
+    private string? SavedSearchProblem()
+    {
+        if (SavedSearches.Count > MaxSavedSearches)
+        {
+            return $"At most {MaxSavedSearches} searches can be kept.";
+        }
+
+        if (SavedSearches.Any(s => !IsNamed(s.Id, s.Name, MaxSavedSearchNameLength) || s.Query.Length is 0 or > 1000 || s.Query.Any(char.IsControl)))
+        {
+            return $"A saved search needs a name of 1 to {MaxSavedSearchNameLength} characters and a query of 1 to 1000 characters, without control characters.";
+        }
+
+        return SavedSearches.Select(s => s.Id).Distinct(StringComparer.Ordinal).Count() != SavedSearches.Count
+            || SavedSearches.Select(s => s.Name.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() != SavedSearches.Count
+            ? "Two saved searches have the same id or name."
+            : null;
+    }
+
+    private string? NotificationFolderProblem() =>
+        NotificationFolders is { } announced && (announced.Count > MaxNotificationFolders
+            || announced.Any(f => f.Length is 0 or > 255 || f.Any(char.IsControl))
+            || announced.Distinct(StringComparer.Ordinal).Count() != announced.Count)
+            ? $"At most {MaxNotificationFolders} different folders can be chosen for notifications."
+            : null;
+
+    private string? SnoozeProblem()
+    {
+        if (Snoozes.Count > MaxSnoozes)
+        {
+            return $"At most {MaxSnoozes} postponed messages and reminders can be kept.";
+        }
+
+        return Snoozes.Any(e => !Enum.IsDefined(e.Kind) || !Mail.SnoozeNames.CanKeepUnder(e.MessageId) || e.Folder.Length is 0 or > 255 || e.Folder.Any(char.IsControl))
+            ? "A postponed message needs a folder and a Message-ID of 1 to 400 characters without control characters."
+            : null;
+    }
+
+    private string? DefaultSignatureProblem() =>
+        DefaultSignatureId is { } chosen && !Signatures.Any(g => g.Id == chosen) ? "The default signature is not among the signatures." : null;
+
+    /// <summary>Whether something kept under a name has a usable id and name.</summary>
+    private static bool IsNamed(string id, string name, int maxNameLength) =>
+        id.Length is > 0 and <= 64 && name.Trim().Length > 0 && name.Length <= maxNameLength && !name.Any(char.IsControl);
+
+    /// <summary>A text of several lines within its limit.</summary>
+    private static bool IsLongText(string text, int maxLength) =>
+        text.Length <= maxLength && !text.Any(c => char.IsControl(c) && c is not ('\n' or '\r' or '\t'));
 
     /// <summary>A plain address: one @ with something on each side, at most 254 characters, no spaces, control characters, quotes or angle brackets.</summary>
     public static bool IsAddress(string? address) =>

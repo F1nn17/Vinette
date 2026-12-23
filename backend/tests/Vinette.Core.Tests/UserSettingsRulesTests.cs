@@ -76,6 +76,11 @@ public sealed class UserSettingsRulesTests
         ["search control query"] = (new() { SavedSearches = [Search(query: "q=a\n")] }, "A saved search needs a name of 1 to 60 characters and a query of 1 to 1000 characters, without control characters."),
         ["search ids"] = (new() { SavedSearches = [Search(), Search(name: "Other")] }, "Two saved searches have the same id or name."),
         ["search names"] = (new() { SavedSearches = [Search(), Search(id: "g", name: " invoices ")] }, "Two saved searches have the same id or name."),
+        ["folders count"] = (new() { NotificationFolders = Many(11, i => $"f{i}") }, "At most 10 different folders can be chosen for notifications."),
+        ["folder empty"] = (new() { NotificationFolders = [""] }, "At most 10 different folders can be chosen for notifications."),
+        ["folder long"] = (new() { NotificationFolders = [Text(256)] }, "At most 10 different folders can be chosen for notifications."),
+        ["folder control"] = (new() { NotificationFolders = ["a\n"] }, "At most 10 different folders can be chosen for notifications."),
+        ["folder twice"] = (new() { NotificationFolders = ["a", "a"] }, "At most 10 different folders can be chosen for notifications."),
         ["snoozes count"] = (new() { Snoozes = Many(501, i => Snooze(messageId: $"<{i}@example.org>")) }, "At most 500 postponed messages and reminders can be kept."),
         ["snooze kind"] = (new() { Snoozes = [Snooze(kind: (SnoozeKind)9)] }, "A postponed message needs a folder and a Message-ID of 1 to 400 characters without control characters."),
         ["snooze message id"] = (new() { Snoozes = [Snooze(messageId: "")] }, "A postponed message needs a folder and a Message-ID of 1 to 400 characters without control characters."),
@@ -113,6 +118,7 @@ public sealed class UserSettingsRulesTests
             ReplyTemplates = Many(30, i => Template($"r{i}", Text(60), Text(4999) + "\t")),
             Identities = Many(10, i => new Identity($"a{i}@example.org", Text(100))),
             SavedSearches = Many(30, i => Search($"f{i}", $"{i}".PadRight(60, 'n'), Text(1000))),
+            NotificationFolders = [.. Many(9, i => $"f{i}"), Text(255)],
             Snoozes = Many(500, i => Snooze(folder: Text(255), messageId: $"<{i}@example.org>")),
         };
 
@@ -126,7 +132,7 @@ public sealed class UserSettingsRulesTests
         string[] order =
         [
             "density", "language long", "senders count", "labels count", "colors count", "signatures count", "undo", "templates count", "identities count",
-            "searches count", "snoozes count", "default signature",
+            "searches count", "folders count", "snoozes count", "default signature",
         ];
         for (var first = 0; first < order.Length; first++)
         {
@@ -156,6 +162,7 @@ public sealed class UserSettingsRulesTests
             "templates count" => settings with { ReplyTemplates = broken.ReplyTemplates },
             "identities count" => settings with { Identities = broken.Identities },
             "searches count" => settings with { SavedSearches = broken.SavedSearches },
+            "folders count" => settings with { NotificationFolders = broken.NotificationFolders },
             "snoozes count" => settings with { Snoozes = broken.Snoozes },
             _ => settings with { DefaultSignatureId = broken.DefaultSignatureId },
         };
