@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The documented way to restore Redis from an RDB snapshot lost the data: a Redis with `appendonly yes` does not read `dump.rdb` and starts empty. [docs/backup-restore.md](docs/backup-restore.md) and the message of `scripts/restore.sh --redis-rdb` now say to load the snapshot with AOF off, switch AOF on and restart (VIN-321). If you have restored Redis this way, check that the second sign-in step, the keys for scripts and the scheduled mail are there.
 
 ### Added
+- Signing out in a browser that keeps your PGP key or S/MIME certificate now asks first and offers "Delete the keys from this browser" (off by default). Without a copy of the key, earlier encrypted messages cannot be read after deleting it. A session that ends by itself leaves the keys alone.
 - Each release carries the evidence of its CI: `ci-evidence-X.Y.Z.zip` (job results, test, coverage, mutation and drill reports), signed with cosign; `scripts/verify-ci-evidence.mjs` checks it from outside. For `main` the same is collected weekly and summed up in [docs/ci-status.md](docs/ci-status.md) ([docs/releasing.md](docs/releasing.md)).
 - A ready test stand for an external penetration test ([deploy/pentest](deploy/pentest/README.md)): the hardened profile, sign-in through Keycloak, test mailboxes, calendar and contacts, test data only. No penetration test has been ordered or run.
 - [SECURITY.md](SECURITY.md) has a template for a vulnerability report, the response times and the order in which a fix is released.
