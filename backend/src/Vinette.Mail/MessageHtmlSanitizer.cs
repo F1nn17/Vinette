@@ -199,6 +199,13 @@ public sealed partial class MessageHtmlSanitizer : IMessageHtmlSanitizer
 
             if (string.Equals(tag, "img", StringComparison.OrdinalIgnoreCase))
             {
+                // Only "src" is a picture: the address of another attribute (href) is neither fetched nor embedded.
+                if (e.Tag.GetAttribute("src") != e.OriginalUrl)
+                {
+                    e.SanitizedUrl = null;
+                    return;
+                }
+
                 if (url.StartsWith("cid:", StringComparison.OrdinalIgnoreCase) && url.Length > 4)
                 {
                     // An inline picture of the mail itself: the application turns it into an embedded picture, or it goes.
@@ -287,6 +294,17 @@ public sealed partial class MessageHtmlSanitizer : IMessageHtmlSanitizer
 
     private static void Harden(IElement element, Action blockedExternal)
     {
+        // An address stays only where the element uses it: the link of <a>, the picture of <img>.
+        if (element.LocalName != "a")
+        {
+            element.RemoveAttribute("href");
+        }
+
+        if (element.LocalName != "img")
+        {
+            element.RemoveAttribute("src");
+        }
+
         if (element.LocalName == "a" && element.HasAttribute("href"))
         {
             element.SetAttribute("target", "_blank");

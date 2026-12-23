@@ -24,7 +24,7 @@ DOTNET := cd $(BACKEND) && dotnet
 PNPM := cd $(FRONTEND) && corepack pnpm
 
 .DEFAULT_GOAL := help
-.PHONY: help setup dev dev-backend dev-frontend dev-mail dev-mail-check dev-mail-down seed seed-reset load-test build test coverage test-integration e2e e2e-browsers lint check-version release-check check-bundle check-licenses check-pins check-file-size check-quarantine check-observability check-docs check-alerts dr-drill redis-sentinel-test policy-test check-openapi helm-ha-check upgrade-test third-party-licenses format check api-types docker scan-image package clean
+.PHONY: help setup dev dev-backend dev-frontend dev-mail dev-mail-check dev-mail-down seed seed-reset load-test fuzz build test coverage test-integration e2e e2e-browsers lint check-version release-check check-bundle check-licenses check-pins check-file-size check-quarantine check-observability check-docs check-alerts dr-drill redis-sentinel-test policy-test check-openapi helm-ha-check upgrade-test third-party-licenses format check api-types docker scan-image package clean
 
 help: ## Show available targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -87,6 +87,10 @@ test-integration: ## Run backend integration tests against a real Dovecot in Doc
 	$(DOTNET) test --project tests/Vinette.Mail.Tests --no-build -- --filter-trait "Category=Integration" $(TEST_ARGS) & mail=$$!; \
 	$(DOTNET) test --project tests/Vinette.Api.Tests --no-build -- --filter-trait "Category=Integration" $(TEST_ARGS) & api=$$!; \
 	wait $$mail || status=1; wait $$api || status=1; exit $$status
+
+# Coverage-guided fuzzing (VIN-339): runs nightly in CI (fuzz.yml), not part of make check.
+fuzz: ## Coverage-guided fuzzing of the mail parser and the sanitizer (Linux x86-64; FUZZ_SECONDS per target)
+	sh scripts/fuzz.sh
 
 # The long fuzz and chaos tests (VIN-283, VIN-284): tens of thousands of rounds, minutes of work. Not part of make check; nightly in CI (long-tests.yml).
 # Projects without a long test are left out, as "no test ran" (exit code 8) is an error.

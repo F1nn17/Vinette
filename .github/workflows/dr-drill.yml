@@ -37,7 +37,18 @@ jobs:
         run: make docker
 
       - name: Lose everything, restore, check
-        run: bash scripts/dr-drill.sh
+        shell: bash # with pipefail: the drill's own result decides, not tee's
+        run: bash scripts/dr-drill.sh | tee dr-drill-report.txt
+
+      # The measured times (also in the job summary, which cannot be read through the API): ci-evidence picks them up.
+      - name: Keep the result
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: dr-drill-report
+          path: dr-drill-report.txt
+          if-no-files-found: warn
+          retention-days: 30
 
   sentinel:
     name: Loss of the Redis master (Sentinel)
@@ -52,4 +63,15 @@ jobs:
         run: make docker
 
       - name: Kill the master under load
-        run: bash scripts/redis-sentinel-test.sh
+        shell: bash # with pipefail: the drill's own result decides, not tee's
+        run: bash scripts/redis-sentinel-test.sh | tee dr-sentinel-report.txt
+
+      # The measured times (also in the job summary, which cannot be read through the API): ci-evidence picks them up.
+      - name: Keep the result
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: dr-sentinel-report
+          path: dr-sentinel-report.txt
+          if-no-files-found: warn
+          retention-days: 30
