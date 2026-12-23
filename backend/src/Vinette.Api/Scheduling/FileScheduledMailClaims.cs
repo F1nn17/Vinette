@@ -236,6 +236,8 @@ public sealed partial class FileScheduledMailClaims : IScheduledMailClaims
 
     private sealed class Held : IScheduledMailClaim
     {
+        private const int ReadAttempts = 5;
+
         private readonly FileScheduledMailClaims owner;
         private readonly string id;
         private readonly long number;
@@ -254,8 +256,9 @@ public sealed partial class FileScheduledMailClaims : IScheduledMailClaims
         }
 
         // Asked from the shared place every time, not from a flag the timer keeps: a process that was stopped for longer than the lease has not run its
-        // timer, and must still find out that the claim is no longer its own. All of these must hold: nobody took over (ours is the highest number), the
-        // file is ours, and its lease has not run out (the renewals got through).
+        // timer, and must still find out that the claim is no longer its own. All of these must hold: nobody took over (no higher number), the file is
+        // ours, and its lease has not run out (the renewals got through). That our own number is missing from the listing proves nothing: a listing made
+        // while a renewal renames over the file can leave it out (VIN-348), so only a higher number says somebody took over.
         public bool IsHeld
         {
             get
@@ -267,14 +270,14 @@ public sealed partial class FileScheduledMailClaims : IScheduledMailClaims
 
                 try
                 {
-                    if (owner.Current(id) is not { } current || current.Number != number)
+                    if (TakenOver())
                     {
                         held = false; // somebody took over: final
                         return false;
                     }
 
                     // A body that cannot be read this moment proves nothing (it is not a loss): answered "no" now, asked again next time.
-                    if (ReadBody(path) is not { } body)
+                    if (ReadOwnBody() is not { } body)
                     {
                         return false;
                     }
@@ -294,7 +297,26 @@ public sealed partial class FileScheduledMailClaims : IScheduledMailClaims
             }
         }
 
-        // Still the highest claim, and still ours: write the lease again. Otherwise another instance took it over (this one stalled for a whole lease).
+        private bool TakenOver() => owner.Current(id) is { } current && current.Number > number;
+
+        // A renewal that renames over the file can make it unopenable for an instant, and "no" would make the holder give up its step (VIN-348): the
+        // read is tried a few times before the body counts as unreadable.
+        private Body? ReadOwnBody()
+        {
+            for (var attempt = 1; ; attempt++)
+            {
+                var body = ReadBody(path);
+                if (body is not null || attempt == ReadAttempts)
+                {
+                    return body;
+                }
+
+                Thread.Sleep(1);
+            }
+        }
+
+        // Nobody above us, and the file is there and still ours: write the lease again. Otherwise another instance took it over (this one stalled for a
+        // whole lease), or the message was forgotten: a claim that was removed is not made anew.
         private void Renew()
         {
             if (!held)
@@ -304,7 +326,7 @@ public sealed partial class FileScheduledMailClaims : IScheduledMailClaims
 
             try
             {
-                if (owner.Current(id) is not { } current || current.Number != number || ReadBody(path) is { } body && body.Owner != owner.instance)
+                if (TakenOver() || !File.Exists(path) || ReadBody(path) is { } body && body.Owner != owner.instance)
                 {
                     held = false;
                     return;

@@ -81,6 +81,21 @@ test.describe('theme: accessibility in the dark theme', () => {
     await expectAccessible(page, 'dark: sign-in');
   });
 
+  // The list a `select` opens is drawn by the browser: it takes its colours from the field itself, and a see-through field gives a light list in the dark
+  // theme. The list is a window of its own that a screenshot of the page does not hold, so what it is drawn from is checked.
+  test('the list of the addresses of "От" is drawn in the colours of the dark theme', async ({
+    page,
+  }) => {
+    await signIn(page, accounts.bob);
+    await page.goto('/compose');
+    const from = page.getByLabel('От', { exact: true });
+    await expect(from).toBeVisible();
+    await expect(from).toHaveCSS('color-scheme', 'dark');
+    await expect(from).toHaveCSS('background-color', 'rgb(26, 28, 33)'); // --surface of the dark theme
+    await expect(from).toHaveCSS('color', 'rgb(241, 242, 244)'); // --ink
+    await signOutViaApi(page);
+  });
+
   test('the list, the new message and the settings', async ({ page }) => {
     await signIn(page, accounts.bob);
     await dark(page);

@@ -41,6 +41,18 @@ export async function expectAccessible(page: Page, screen: string): Promise<void
   expect(text, `${screen}: violations of WCAG 2.2 A and AA`).toEqual([]);
 }
 
+/**
+ * WCAG 2.5.3: the name of a control holds the text it shows. The rule of axe is marked experimental, so the run by the tags of WCAG above leaves it
+ * out: it is asked for by its name.
+ */
+export async function expectNamesMatchText(page: Page, screen: string): Promise<void> {
+  const results = await new AxeBuilder({ page })
+    .withRules(['label-content-name-mismatch'])
+    .analyze();
+  const found = results.violations.flatMap((v) => v.nodes.map((n) => n.html));
+  expect(found, `${screen}: names that do not hold the visible text`).toEqual([]);
+}
+
 /** The frame with the text of a message is named after the subject, so that a screen reader says what it is. */
 export async function expectMessageFrameTitled(page: Page, subject: string): Promise<void> {
   await expect(page.locator(`iframe[sandbox][title="${subject}"]`)).toHaveCount(1);

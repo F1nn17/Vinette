@@ -64,14 +64,14 @@ test.describe('real-time', () => {
   test('our own removal is not echoed: the list is read once after it, not again when the server reports it', async ({
     page,
   }) => {
+    // Its own mail with a subject nothing else holds: whatever else is in the inbox, a lookup by subject must not match it ("Weekly news"
+    // also matched "Weekly newsletter", which the virtual list draws only when the rows above it leave).
+    await deliver(accounts.alice.address, subject);
     await page.goto('/mail/inbox');
-    const first = page.locator('a[href^="/mail/inbox/"]').first();
-    await expect(first).toBeVisible();
-    const subject = (await inbox(page))[0]?.subject ?? '';
+    const shown = page.getByRole('link', { name: new RegExp(subject) });
+    await expect(shown).toHaveCount(1, { timeout: 30_000 });
     await page.waitForTimeout(2500); // the channel and the watch settle
 
-    const shown = page.getByRole('link', { name: new RegExp(subject) });
-    const before = await shown.count(); // other messages may carry the same words
     let listReads = 0;
     page.on('request', (request) => {
       if (/\/api\/v1\/folders\/INBOX\/messages/.test(request.url())) listReads++;
@@ -86,13 +86,13 @@ test.describe('real-time', () => {
     await page.waitForTimeout(5000); // the server reports the removal within a second or two
 
     expect(listReads).toBeLessThanOrEqual(1); // the one that follows our own action; the echo adds none
-    await expect(shown).toHaveCount(before - 1);
+    await expect(shown).toHaveCount(0);
 
     await toast.getByRole('button', { name: 'Отменить' }).click(); // put it back
     await expect
       .poll(async () => (await inbox(page)).some((i) => i.subject === subject))
       .toBe(true);
     // and it is in the list once, not twice
-    await expect(shown).toHaveCount(before, { timeout: 30_000 });
+    await expect(shown).toHaveCount(1, { timeout: 30_000 });
   });
 });

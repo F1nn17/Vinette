@@ -22,8 +22,12 @@ const rowClass =
   'group flex min-h-[52px] items-center gap-3 border-b border-subtle px-5 forced-colors:focus-within:outline-2 forced-colors:focus-within:-outline-offset-2';
 const labelClass =
   'w-14 shrink-0 text-secondary text-muted group-focus-within:font-semibold group-focus-within:text-accent';
-const inputClass =
-  'min-w-0 flex-1 bg-transparent py-3 text-base text-ink placeholder:text-muted focus:outline-none focus-visible:outline-none!';
+const fieldInRowClass =
+  'min-w-0 flex-1 py-3 text-base text-ink placeholder:text-muted focus:outline-none focus-visible:outline-none!';
+const inputClass = cn(fieldInRowClass, 'bg-transparent');
+// The browser draws the list a `select` opens from the colours of the field: a see-through one gives a light list in the dark theme. The colour is that
+// of the form behind it, so the row looks the same.
+const selectClass = cn(fieldInRowClass, 'appearance-none bg-surface');
 const toggleClass =
   'relative inline-flex h-9 items-center rounded-xs px-2 text-secondary text-text-2 transition-colors hover:bg-bg max-md:h-11';
 
@@ -93,7 +97,7 @@ export function ComposeForm({
           id={ids.from}
           value={chosenFrom}
           onChange={(e) => set({ from: e.target.value === address ? '' : e.target.value })}
-          className={cn(inputClass, 'appearance-none')}
+          className={selectClass}
         >
           {options.map((o) => (
             <option key={o.address} value={o.address}>
