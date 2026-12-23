@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- In the dark theme the list of the "From" addresses in a new message opened light; it now follows the theme.
+- In the week view of the calendar, a screen reader and voice control now hear a timed event as its block shows it: the title, the start time and the place, then the time span.
+- With the queue of scheduled mail on a shared directory (`Scheduling:Store: File`), a holder of a message could, rarely, decide that another instance had taken it over while it was only renewing its own claim; the message could then be delayed or kept in the drafts as "may have been sent" instead of being sent.
 - The HTML cleaner took an address in the `href` of a picture for its source: it could be offered for loading and was left in the result. Now an address stays only where the element uses it (found by the new coverage-guided fuzzer).
 - A calendar event or an invitation in a letter with a date at the very edge of the calendar (year 1 or 9999), or with an impossibly long duration, is read instead of failing with an error; a weekly series that runs into the year 9999 now ends there (VIN-317).
 - Turning a repeating event into a single one could leave a previously changed occurrence behind as a second, ghost event, when another program had written it before the series itself (VIN-317).
