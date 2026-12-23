@@ -65,7 +65,7 @@ jobs:
 
       - name: Summary of the end-to-end scenarios
         if: always()
-        run: node scripts/test-report.mjs --playwright frontend/test-results/report.json
+        run: node scripts/test-report.mjs --playwright frontend/test-results/report.json --label browsers
 
       - name: Keep the report
         if: always()
