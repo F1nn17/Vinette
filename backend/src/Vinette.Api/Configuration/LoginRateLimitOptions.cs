@@ -37,6 +37,16 @@ public sealed class LoginRateLimitOptions : IValidatableObject
     [Range(1, 100_000)]
     public int MaxAttemptsPerMinutePerIp { get; set; } = 30;
 
+    /// <summary>
+    /// Wrong passwords and second-step codes a trusted browser (VIN-338) may give since its last sign-in before it stops being trusted: what a stolen cookie can
+    /// buy past the lock of the mailbox as a whole.
+    /// </summary>
+    [Range(1, 1000)]
+    public int MaxFailuresPerTrustedDevice { get; set; } = 10;
+
+    /// <summary>How long a browser stays trusted after its last sign-in; zero switches trusted browsers off.</summary>
+    public TimeSpan TrustedDeviceLifetime { get; set; } = TimeSpan.FromDays(180);
+
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
         if (Window <= TimeSpan.Zero)
@@ -47,6 +57,11 @@ public sealed class LoginRateLimitOptions : IValidatableObject
         if (MaxFailuresAcrossClients < MaxFailuresPerAccount)
         {
             yield return new ValidationResult("MaxFailuresAcrossClients must not be lower than MaxFailuresPerAccount.", [nameof(MaxFailuresAcrossClients)]);
+        }
+
+        if (TrustedDeviceLifetime < TimeSpan.Zero)
+        {
+            yield return new ValidationResult("TrustedDeviceLifetime must not be negative.", [nameof(TrustedDeviceLifetime)]);
         }
 
         if (MaxLockout < TimeSpan.FromMinutes(1))

@@ -1450,6 +1450,12 @@
     "denied": "The browser has blocked notifications for this site. Allow them in the site settings of the browser and come back here.",
     "new_one": "New message",
     "new_other": "New messages: {{count}}",
+    "folders": {
+      "title": "Announce mail in these folders",
+      "hint": "Applies to notifications while the app is closed too, on all your devices.",
+      "limit": "You can choose up to {{max}} folders.",
+      "failed": "Your choice could not be saved. Try again."
+    },
     "push": {
       "title": "When the app is closed",
       "hint": "A notification about new mail arrives even if the tab is closed, but only until you sign out or the session expires. It says only “New message”: no sender and no subject.",

@@ -52,6 +52,22 @@ public sealed class RedisCasStoresTests(RedisFixture redis) : IAsyncLifetime
         }
     }
 
+    [Fact]
+    public async Task A_Trusted_Browser_Is_Counted_And_Withdrawn_The_Same_For_Every_Instance()
+    {
+        var one = new Vinette.Api.Auth.RedisTrustedDeviceStore(await NewDocumentsAsync());
+        var two = new Vinette.Api.Auth.RedisTrustedDeviceStore(await NewDocumentsAsync());
+        var device = new Vinette.Api.Auth.TrustedDevice("hash", Start, Start.AddDays(180), 0);
+        await one.UpdateAsync(Alice, _ => [device], Token);
+
+        // Twenty failures counted on both at once: none is lost.
+        await Task.WhenAll(Enumerable.Range(0, 20).Select(i => (i % 2 == 0 ? one : two).UpdateAsync(Alice, current => [.. current.Select(d => d with { Failures = d.Failures + 1 })], Token)));
+
+        Assert.Equal(20, Assert.Single(await two.GetAsync(Alice, Token)).Failures);
+        await two.UpdateAsync(Alice, _ => [], Token);
+        Assert.Empty(await one.GetAsync(Alice, Token));
+    }
+
     private async Task<RedisCasDocuments> NewDocumentsAsync()
     {
         var connection = await ConnectionMultiplexer.ConnectAsync(redis.ConnectionString);

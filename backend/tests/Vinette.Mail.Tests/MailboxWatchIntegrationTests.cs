@@ -124,6 +124,44 @@ public sealed class MailboxWatchIntegrationTests(DovecotFixture dovecot)
     }
 
     [Fact]
+    public async Task Mail_In_A_Chosen_Folder_Is_Reported_Without_Another_Connection_And_The_Inbox_Is_Still_Watched()
+    {
+        var account = await AccountAsync();
+        await dovecot.CreateFolderAsync(account, "Work", Token);
+        await dovecot.CreateFolderAsync(account, "Quiet", Token);
+        await dovecot.SaveFixtureAsync(account, "Work", "01-plain-ascii.eml", Token); // there before the watch: not news
+        await using var session = await Factory().OpenAsync(Credentials(account), Token);
+        var state = new MailboxWatchState
+        {
+            OtherFolders = _ => ValueTask.FromResult<IReadOnlyList<string>>(["Work", "No such folder"]),
+            OtherFoldersEvery = TimeSpan.FromSeconds(2),
+        };
+        var recorder = new Recorder();
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        var watching = session.WatchInboxAsync(recorder.Add, TimeSpan.FromMinutes(25), state, stop.Token);
+        await Task.Delay(1500, Token);
+        Assert.Empty(recorder.Events);
+
+        await dovecot.SaveFixtureAsync(account, "Quiet", "01-plain-ascii.eml", Token); // not chosen
+        await dovecot.SaveFixtureAsync(account, "Work", "01-plain-ascii.eml", Token);
+        await recorder.WaitForAsync(r => r.Of<MessageArrived>().Any());
+
+        var arrived = Assert.Single(recorder.Of<MessageArrived>());
+        Assert.Equal("Work", arrived.Folder);
+        Assert.Equal("Work", arrived.Message.Id.Folder);
+        Assert.Contains(recorder.Of<FolderCountersChanged>(), c => c is { Folder: "Work", Total: 2 });
+        Assert.Equal(1, await dovecot.ImapConnectionsOfAsync(account, Token));
+
+        await DeliverAsync(account); // the inbox was selected again after the look into the folder
+        await recorder.WaitForAsync(r => r.Of<MessageArrived>().Any(m => m.Folder == "INBOX"));
+        await stop.CancelAsync();
+        await watching.WaitAsync(TimeSpan.FromSeconds(30), Token);
+
+        Assert.Equal(2, recorder.Of<MessageArrived>().Count());
+        Assert.DoesNotContain(recorder.Events, e => e.Folder is "Quiet" or "No such folder");
+    }
+
+    [Fact]
     public async Task A_Mark_Made_Elsewhere_Is_Reported_For_That_Message_With_The_Counters()
     {
         var account = await AccountAsync(messages: 2);

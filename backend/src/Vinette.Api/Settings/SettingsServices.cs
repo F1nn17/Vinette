@@ -26,6 +26,7 @@ public static partial class SettingsServices
             };
         });
         services.AddSingleton<Vinette.Api.Push.IPushSubscriptionStore>(sp => ActivatorUtilities.CreateInstance<FilePushSubscriptionStore>(sp));
+        services.AddSingleton<IWatchedFolders, NotificationFolderChoice>();
         services.AddSingleton<ISnoozeStore>(sp => ActivatorUtilities.CreateInstance<FileSnoozeStore>(sp));
         return services;
     }

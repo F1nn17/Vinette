@@ -1450,6 +1450,12 @@
     "denied": "Der Browser hat Benachrichtigungen für diese Seite blockiert. Erlauben Sie sie in den Seiteneinstellungen des Browsers und kehren Sie hierher zurück.",
     "new_one": "Neue Nachricht",
     "new_other": "Neue Nachrichten: {{count}}",
+    "folders": {
+      "title": "Über E-Mails in diesen Ordnern benachrichtigen",
+      "hint": "Gilt auch für Benachrichtigungen bei geschlossener App, auf allen Ihren Geräten.",
+      "limit": "Sie können höchstens {{max}} Ordner auswählen.",
+      "failed": "Die Auswahl konnte nicht gespeichert werden. Versuchen Sie es noch einmal."
+    },
     "push": {
       "title": "Wenn die App geschlossen ist",
       "hint": "Eine Benachrichtigung über neue Post kommt auch bei geschlossenem Tab, aber nur, bis Sie sich abmelden oder die Sitzung abläuft. Sie lautet nur „Neue Nachricht“: ohne Absender und Betreff.",

@@ -283,7 +283,7 @@ describe('RealtimeProvider', () => {
 
     act(() => hub.emit(event));
 
-    expect(spy).toHaveBeenCalledWith(event);
+    expect(spy).toHaveBeenCalledWith(event, undefined); // no settings read yet: the inbox
     spy.mockRestore();
   });
 });

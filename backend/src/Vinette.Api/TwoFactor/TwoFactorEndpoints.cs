@@ -453,6 +453,7 @@ public sealed partial class SecondStep(
     SessionService sessions,
     IMailGateway mail,
     ILoginAttempts attempts,
+    Vinette.Api.Auth.TrustedDevices trusted,
     IMailboxGate gate,
     IOptions<AuthOptions> auth,
     IOptions<SessionLifetimeOptions> sessionOptions,
@@ -484,7 +485,8 @@ public sealed partial class SecondStep(
             return Results.Empty;
         }
 
-        if (await attempts.GetRetryAfterAsync(address, clientIp, cancellationToken) is { } wait)
+        var device = await trusted.RecogniseAsync(http, address, cancellationToken); // a trusted browser passes the lock of the whole mailbox here too (VIN-338)
+        if (await attempts.GetRetryAfterAsync(address, clientIp, cancellationToken, device is not null) is { } wait)
         {
             return await ThrottledAsync(wait);
         }
@@ -503,7 +505,8 @@ public sealed partial class SecondStep(
 
         await using (turn)
         {
-            if (await attempts.GetRetryAfterAsync(address, clientIp, cancellationToken) is { } waitNow)
+            device = await trusted.RecogniseAsync(http, address, cancellationToken);
+            if (await attempts.GetRetryAfterAsync(address, clientIp, cancellationToken, device is not null) is { } waitNow)
             {
                 return await ThrottledAsync(waitNow);
             }
@@ -522,6 +525,7 @@ public sealed partial class SecondStep(
             if (passed is null)
             {
                 await attempts.RegisterFailureAsync(address, clientIp, cancellationToken);
+                await trusted.RegisterFailureAsync(address, device, clientIp, cancellationToken);
                 audit.Record(new AuditEvent("auth.login", "failed", address, clientIp, new Dictionary<string, string> { ["step"] = "second_factor" }));
                 return TwoFactorEndpoints.Problem(StatusCodes.Status401Unauthorized, "That did not work. Check it and try again.", ErrorCodes.SecondFactorInvalid);
             }
