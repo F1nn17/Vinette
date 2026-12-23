@@ -173,6 +173,27 @@ public sealed class SecurityJournalRedisTests(RedisFixture redis) : IAsyncLifeti
     }
 
     [Fact]
+    public async Task A_Withdrawn_Trusted_Browser_That_Came_Back_Is_Withdrawn_Again()
+    {
+        var instance = await NewAsync(redis.ConnectionString);
+        var documents = new RedisCasDocuments(instance.Connection, Microsoft.Extensions.Options.Options.Create(instance.Options));
+        var devices = new Vinette.Api.Auth.RedisTrustedDeviceStore(documents, instance.Journal);
+        var replay = new SecurityJournalReplay(new SecurityJournalFile(directory, TimeProvider.System), [devices], Microsoft.Extensions.Options.Options.Create(instance.Options), TimeProvider.System, instance.Audit, NullLogger<SecurityJournalReplay>.Instance);
+        var device = new Vinette.Api.Auth.TrustedDevice("hash", DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddDays(1), 0);
+        await devices.UpdateAsync(Alice, _ => [device], Token);
+        var id = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Vinette.Core.Mail.MailboxKey.Of(Alice))));
+        var restore = await SnapshotAsync(instance, $"{instance.Options.KeyPrefix}doc:trusted-device:{id}");
+        await devices.UpdateAsync(Alice, _ => [], Token);
+        await restore();
+        Assert.Single(await devices.GetAsync(Alice, Token));
+
+        var result = await replay.ReplayAsync(Token);
+
+        Assert.Empty(await devices.GetAsync(Alice, Token));
+        Assert.Equal(1, result.Applied);
+    }
+
+    [Fact]
     public async Task Ended_Sessions_That_Came_Back_Are_Ended_Again()
     {
         var instance = await NewAsync(redis.ConnectionString);

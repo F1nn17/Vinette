@@ -102,29 +102,98 @@ public sealed class FileTrustedDeviceStore : ITrustedDeviceStore, IDisposable
         File.Exists(path) ? TrustedDeviceDocument.Parse(await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false)) : [];
 }
 
-/// <summary>The same documents in Redis (<see cref="RedisCasDocuments"/>), so that every instance counts the same failures and a withdrawal holds everywhere.</summary>
-public sealed class RedisTrustedDeviceStore(RedisCasDocuments documents) : ITrustedDeviceStore
+/// <summary>What the Redis store needs of <see cref="RedisCasDocuments"/>.</summary>
+internal interface ITrustedDeviceDocuments
+{
+    Task<RedisCasDocuments.Versioned> ReadAsync(string id, CancellationToken cancellationToken);
+
+    Task<bool> TryWriteAsync(string id, long expectedVersion, byte[] bytes, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// The same documents in Redis (<see cref="RedisCasDocuments"/>), so that every instance counts the same failures and a withdrawal holds everywhere. A browser that stops being trusted
+/// is a narrowing of access: it is journalled and waits for a replica (VIN-341, ADR-0032), so that a failover does not bring the trust back. The count of failures is not.
+/// </summary>
+public sealed class RedisTrustedDeviceStore : ITrustedDeviceStore, ISecurityReplay
 {
     private const string Kind = "trusted-device";
 
     private const int MaxAttempts = 16;
 
+    private readonly ITrustedDeviceDocuments documents;
+    private readonly ISecurityJournal? journal;
+
+    public RedisTrustedDeviceStore(RedisCasDocuments documents, ISecurityJournal? journal = null)
+        : this(new Documents(documents), journal)
+    {
+    }
+
+    internal RedisTrustedDeviceStore(ITrustedDeviceDocuments documents, ISecurityJournal? journal)
+    {
+        this.documents = documents;
+        this.journal = journal;
+    }
+
     public async Task<IReadOnlyList<TrustedDevice>> GetAsync(string mailbox, CancellationToken cancellationToken) =>
-        TrustedDeviceDocument.Parse((await documents.ReadAsync(Kind, Id(mailbox), cancellationToken).ConfigureAwait(false)).Bytes);
+        TrustedDeviceDocument.Parse((await documents.ReadAsync(Id(mailbox), cancellationToken).ConfigureAwait(false)).Bytes);
 
     public async Task UpdateAsync(string mailbox, Func<IReadOnlyList<TrustedDevice>, IReadOnlyList<TrustedDevice>> change, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(change);
-        var id = Id(mailbox);
+        _ = await ChangeAsync(Id(mailbox), change, journal, cancellationToken).ConfigureAwait(false);
+    }
+
+    bool ISecurityReplay.Covers(string op) => op == SecurityOps.TrustedDeviceRemove;
+
+    async Task<ReplayOutcome> ISecurityReplay.ReplayAsync(SecurityRecord record, CancellationToken cancellationToken)
+    {
+        // The journal is a file: what it names is used as part of a key only if it looks like one of ours.
+        if (record.Subject.Length != 64 || !record.Subject.All(char.IsAsciiHexDigitLower))
+        {
+            return ReplayOutcome.Unchanged;
+        }
+
+        var removed = await ChangeAsync(record.Subject, current => [.. current.Where(d => d.Hash != record.Value)], null, cancellationToken).ConfigureAwait(false);
+        return removed ? ReplayOutcome.Applied : ReplayOutcome.Unchanged;
+    }
+
+    // True when something was written.
+    private async Task<bool> ChangeAsync(string id, Func<IReadOnlyList<TrustedDevice>, IReadOnlyList<TrustedDevice>> change, ISecurityJournal? into, CancellationToken cancellationToken)
+    {
         for (var attempt = 0; attempt < MaxAttempts; attempt++)
         {
-            var read = await documents.ReadAsync(Kind, id, cancellationToken).ConfigureAwait(false);
+            var read = await documents.ReadAsync(id, cancellationToken).ConfigureAwait(false);
             var current = TrustedDeviceDocument.Parse(read.Bytes);
             var changed = change(current);
-            if ((current.Count == 0 && changed.Count == 0)
-                || await documents.TryWriteAsync(Kind, id, read.Version, TrustedDeviceDocument.Serialize(changed), cancellationToken).ConfigureAwait(false))
+            if (changed.SequenceEqual(current))
             {
-                return;
+                return false;
+            }
+
+            SecurityRecord[] narrowed = [.. current
+                .Where(d => changed.All(c => c.Hash != d.Hash))
+                .Select(d => new SecurityRecord(SecurityOps.TrustedDeviceRemove, id, d.Hash))];
+            var primary = into?.Primary;
+            bool written;
+            try
+            {
+                written = await documents.TryWriteAsync(id, read.Version, TrustedDeviceDocument.Serialize(changed), cancellationToken).ConfigureAwait(false);
+            }
+            catch (SharedStateUnavailableException) when (into is not null && narrowed.Length > 0)
+            {
+                // The answer was lost, the write may be made: the withdrawal is journalled all the same (VIN-341).
+                await into.WrittenAsync(Kind, primary, narrowed).ConfigureAwait(false);
+                throw;
+            }
+
+            if (written)
+            {
+                if (into is not null && narrowed.Length > 0)
+                {
+                    await into.WrittenAsync(Kind, primary, narrowed).ConfigureAwait(false);
+                }
+
+                return true;
             }
         }
 
@@ -132,4 +201,12 @@ public sealed class RedisTrustedDeviceStore(RedisCasDocuments documents) : ITrus
     }
 
     private static string Id(string mailbox) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(MailboxKey.Of(mailbox))));
+
+    private sealed class Documents(RedisCasDocuments documents) : ITrustedDeviceDocuments
+    {
+        public Task<RedisCasDocuments.Versioned> ReadAsync(string id, CancellationToken cancellationToken) => documents.ReadAsync(Kind, id, cancellationToken);
+
+        public Task<bool> TryWriteAsync(string id, long expectedVersion, byte[] bytes, CancellationToken cancellationToken) =>
+            documents.TryWriteAsync(Kind, id, expectedVersion, bytes, cancellationToken);
+    }
 }
