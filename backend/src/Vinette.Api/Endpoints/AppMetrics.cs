@@ -42,6 +42,28 @@ public static class AppMetrics
         _ = Meter.CreateObservableGauge("vinette.scheduled.oldest.overdue", () => Interlocked.Read(ref scheduledOldestOverdueMs) / 1000.0, "s", "How long the most overdue scheduled message had waited at the last sweep.");
     }
 
+    private static readonly Counter<long> Unconfirmed = Meter.CreateCounter<long>("vinette.security_writes.unconfirmed", "{write}", "Writes that narrow access which no replica confirmed in time, by reason.");
+    private static readonly Counter<long> JournalReplayed = Meter.CreateCounter<long>("vinette.security_journal.replayed", "{record}", "Records of the security journal that had been lost in Redis and were applied again, by operation.");
+    private static readonly Counter<long> JournalErrors = Meter.CreateCounter<long>("vinette.security_journal.errors", "{failure}", "Records of the security journal that could not be written or replayed, by stage.");
+
+    public static void SecurityWriteUnconfirmed(string reason) => Unconfirmed.Add(1, new KeyValuePair<string, object?>("reason", reason));
+
+    public static void SecurityJournalReplayed(string operation) => JournalReplayed.Add(1, new KeyValuePair<string, object?>("op", operation));
+
+    public static void SecurityJournalError(string stage) => JournalErrors.Add(1, new KeyValuePair<string, object?>("stage", stage));
+
+    /// <summary>Zeroes, so that the first failure is an increase an alert can see and not a series that appears from nothing.</summary>
+    public static void SecurityJournalStarted()
+    {
+        foreach (var reason in (string[])["timeout", "primary_changed", "error"])
+        {
+            Unconfirmed.Add(0, new KeyValuePair<string, object?>("reason", reason));
+        }
+
+        JournalErrors.Add(0, new KeyValuePair<string, object?>("stage", "write"));
+        JournalErrors.Add(0, new KeyValuePair<string, object?>("stage", "replay"));
+    }
+
     public static void SharedStateEpoch(bool mismatch) => Interlocked.Exchange(ref epochMismatch, mismatch ? 1 : 0);
 
     public static void SecondStepDocuments(long count) => Interlocked.Exchange(ref secondStepDocuments, count);

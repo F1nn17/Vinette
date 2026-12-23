@@ -4,9 +4,9 @@
 #
 #   1. Data that the replica has, then the master is killed: requests are refused (503, never "let through") until Sentinel promotes the replica, then
 #      everything is there. The time of the refusals is measured.
-#   2. The replica is cut off, a key for scripts is revoked (the answer is 204), the master is killed before the replica hears of it: after the failover the
-#      REVOKED KEY WORKS AGAIN. Replication is asynchronous; this is the loss ADR-0032 names, shown on purpose so that nobody reads the first part as "nothing
-#      is ever lost".
+#   2. The replica is cut off, a key for scripts is revoked (the answer is 204) and a recovery code is used, both answered as "not confirmed by a replica";
+#      the master is killed before the replica hears of it. Redis itself loses both (replication is asynchronous, ADR-0032); Vinette takes them away again
+#      from its journal on the volume (VIN-341), so the revoked key and the used code must be refused after the failover.
 # Needs docker and the image (IMAGE, default vinette:dev). Nothing is published on the host and nothing is left behind.
 set -euo pipefail
 
@@ -88,7 +88,7 @@ docker kill "$PREFIX-r2" >/dev/null
 docker network connect --ip "$SUBNET_PREFIX.10" "$NETWORK" "$PREFIX-r1"
 wait_failover "$SUBNET_PREFIX.11"
 wait_ready 90
-node_check redis-sentinel-check.mjs revived http://app:8080 /state/state.json
+node_check redis-sentinel-check.mjs stays http://app:8080 /state/state.json
 
 {
   echo "### Loss of the Redis master (Sentinel): behaviour as described"
@@ -100,5 +100,5 @@ node_check redis-sentinel-check.mjs revived http://app:8080 /state/state.json
   echo "| Longest wait for an answer (a request can wait for the new master instead of being refused) | $longest |"
   echo
   echo "Replicated data (session, second factor, label, key for scripts, scheduled mail) survived; no sign-in got in without the second step."
-  echo "**Lost, on purpose:** a revocation the replica had not received when the master died: the revoked key worked again (asynchronous replication, ADR-0032)."
+  echo "A revocation and a used recovery code that the replica never received were answered as unconfirmed and applied again from the journal after the failover (VIN-341)."
 } | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"

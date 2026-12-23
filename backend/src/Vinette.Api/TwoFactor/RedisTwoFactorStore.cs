@@ -17,7 +17,7 @@ namespace Vinette.Api.TwoFactor;
 /// Redis away, or a document that cannot be read: <see cref="TwoFactorUnavailableException"/> (the sign-in waits, it does not turn the second step off), nothing is changed.
 /// </para>
 /// </summary>
-public sealed class RedisTwoFactorStore(RedisCasDocuments documents) : ITwoFactorStore
+public sealed class RedisTwoFactorStore(RedisCasDocuments documents, ISecurityJournal? journal = null) : ITwoFactorStore, ISecurityReplay
 {
     /// <summary>The kind of document in <see cref="RedisCasDocuments"/>.</summary>
     public const string Kind = "two-factor";
@@ -53,6 +53,7 @@ public sealed class RedisTwoFactorStore(RedisCasDocuments documents) : ITwoFacto
                 await pause().ConfigureAwait(false);
             }
 
+            var primary = journal?.Primary;
             var changed = change(current);
             if (ReferenceEquals(changed, current) || changed == current)
             {
@@ -65,9 +66,51 @@ public sealed class RedisTwoFactorStore(RedisCasDocuments documents) : ITwoFacto
                 throw new TwoFactorUnavailableException("The document is too large.");
             }
 
-            if (await TryWriteAsync(id, version, bytes, cancellationToken).ConfigureAwait(false))
+            var narrowing = SecondFactorNarrowing.Diff(id, current, changed);
+            bool written;
+            try
             {
+                written = await TryWriteAsync(id, version, bytes, cancellationToken).ConfigureAwait(false);
+            }
+            catch (TwoFactorUnavailableException) when (journal is not null && narrowing.Narrowed.Count > 0)
+            {
+                // The answer was lost, the write may be made: what it takes away is journalled all the same (VIN-341).
+                await journal.WrittenAsync(Kind, primary, narrowing.Narrowed).ConfigureAwait(false);
+                throw;
+            }
+
+            if (written)
+            {
+                if (journal is not null && (narrowing.Strengthened || narrowing.Narrowed.Count > 0))
+                {
+                    await journal.WrittenAsync(Kind, primary, narrowing.Narrowed).ConfigureAwait(false);
+                }
+
                 return changed;
+            }
+
+            await Task.Delay(Random.Shared.Next(1, 5 + attempt), cancellationToken).ConfigureAwait(false);
+        }
+
+        throw new TwoFactorUnavailableException("The second-factor document is too busy.");
+    }
+
+    bool ISecurityReplay.Covers(string op) => op is SecurityOps.RecoveryCodeRemove or SecurityOps.PasskeyRemove or SecurityOps.TotpRemove or SecurityOps.TotpStepUsed;
+
+    async Task<ReplayOutcome> ISecurityReplay.ReplayAsync(SecurityRecord record, CancellationToken cancellationToken)
+    {
+        for (var attempt = 0; attempt < MaxAttempts; attempt++)
+        {
+            var (version, current) = await ReadAsync(record.Subject, cancellationToken).ConfigureAwait(false);
+            var (changed, heldBack) = SecondFactorNarrowing.Apply(current, record);
+            if (ReferenceEquals(changed, current))
+            {
+                return heldBack ? ReplayOutcome.HeldBack : ReplayOutcome.Unchanged;
+            }
+
+            if (await TryWriteAsync(record.Subject, version, FileTwoFactorStore.Format.Serialize(changed), cancellationToken).ConfigureAwait(false))
+            {
+                return ReplayOutcome.Applied;
             }
 
             await Task.Delay(Random.Shared.Next(1, 5 + attempt), cancellationToken).ConfigureAwait(false);

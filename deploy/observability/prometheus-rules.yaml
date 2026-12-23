@@ -91,6 +91,23 @@ groups:
         annotations:
           summary: More than half of the second sign-in step documents are gone from Redis
 
+      - alert: VinetteSecurityWriteUnconfirmed
+        # VIN-341: a revocation or another narrowing of access did not reach a replica of Redis; a failover now would lose it in Redis (the journal applies it again).
+        expr: sum(increase(vinette_security_writes_unconfirmed_total{job="vinette"}[10m])) > 0
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: Redis replicas did not confirm a write that takes access away
+          description: Check the replication of Redis (docs/runbook.md).
+
+      - alert: VinetteSecurityJournalFailing
+        expr: sum(increase(vinette_security_journal_errors_total{job="vinette"}[10m])) > 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: The security journal cannot be written or replayed
+          description: A failover of Redis could bring back revoked access. Check the volume and the application log (docs/runbook.md).
+
       - alert: VinetteExternalCallsFailing
         expr: |
           sum by (target) (rate(vinette_external_call_duration_seconds_count{job="vinette",target=~"webhook|webpush|dav|wkd|oidc|managesieve",outcome=~"error|timeout"}[15m]))

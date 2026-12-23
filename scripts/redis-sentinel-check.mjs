@@ -5,8 +5,10 @@
 //                                    Fails when a sign-in gets in without the second step or anything answers other than "yes" or 503; a sign-in may also
 //                                    answer 429: the turn of the mailbox taken on the old master is waited for until it expires.
 //   alive   <url> <state>            after a failover of replicated data: the session, the second factor, the label, the scheduled mail and the key are there
-//   revoke  <url> <state>            revokes the key for scripts with the kept session and sees it refused
-//   revived <url> <state>            after a failover that lost the last writes: the revoked key works again (the loss that ADR-0032 names)
+//   revoke  <url> <state>            while the replica is cut off: revokes the key for scripts and uses up a recovery code; both answers must say that no
+//                                    replica confirmed them
+//   stays   <url> <state>            after the failover that lost those writes: the journal on the volume was replayed (VIN-341), so the revoked key
+//                                    and the used code are refused, and another code still works
 // The account is alice of the test mail server. No dependencies.
 import { createHmac } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -50,7 +52,7 @@ class Session {
     } catch {
       // not JSON: the status says enough
     }
-    return { status: response.status, json };
+    return { status: response.status, json, replication: response.headers.get('x-vinette-replication') };
   }
   async refreshCsrf() {
     const answer = await this.request('GET', '/api/v1/csrf');
@@ -61,6 +63,15 @@ class Session {
 
 const withKey = async () =>
   (await fetch(new URL('/api/v1/folders', url), { headers: { Authorization: `Bearer ${state.key}` }, signal: AbortSignal.timeout(20_000) })).status;
+
+// A sign-in with a recovery code as the second step: the answer to the second step.
+async function withRecoveryCode(code) {
+  const session = new Session();
+  await session.refreshCsrf();
+  const login = await session.request('POST', '/api/v1/auth/login', LOGIN);
+  expect(login.status === 200 && login.json.secondFactorRequired === true, `sign-in did not ask for the second factor (${login.status})`);
+  return session.request('POST', '/api/v1/auth/2fa/verify', { code });
+}
 
 // One sign-in with the password only: the status, and whether it got further than the second step.
 async function passwordOnly() {
@@ -140,13 +151,26 @@ if (phase === 'signin') {
   expect(list.status === 200 && list.json.items.length === 1, `the list of keys answered ${list.status}`);
   const removed = await session.request('DELETE', `/api/v1/tokens/${list.json.items[0].id}`);
   expect(removed.status === 204, `revoking answered ${removed.status}`);
+  expect(removed.replication === 'unconfirmed', `revoking without a replica did not say it was unconfirmed (${removed.replication})`);
   expect((await withKey()) === 401, 'the revoked key still works');
-  console.log('the key for scripts is revoked and refused (401)');
-} else if (phase === 'revived') {
-  const status = await withKey();
-  expect(status === 200, `the revoked key answers ${status}: the write was expected to be lost with the old master`);
-  console.log('LOST: the revocation did not reach the replica before the master died; the revoked key works again');
+  const used = await withRecoveryCode(state.recoveryCodes[1]);
+  expect(used.status === 200, `the recovery code was not accepted (${used.status})`);
+  expect(used.replication === 'unconfirmed', `using a code without a replica did not say it was unconfirmed (${used.replication})`);
+  console.log('the key for scripts is revoked (401) and a recovery code is used up; neither reached a replica');
+} else if (phase === 'stays') {
+  // The application replays its journal about a second after it reaches the new master.
+  let status = 0;
+  for (const end = Date.now() + 30_000; Date.now() < end; await new Promise((resolve) => setTimeout(resolve, 500))) {
+    status = await withKey();
+    if (status === 401) break;
+  }
+  expect(status === 401, `the revoked key answers ${status} after the failover: the journal did not revoke it again`);
+  const again = await withRecoveryCode(state.recoveryCodes[1]);
+  expect(again.status === 401, `the used recovery code answers ${again.status} after the failover`);
+  const other = await withRecoveryCode(state.recoveryCodes[2]);
+  expect(other.status === 200, `an unused recovery code is no longer accepted (${other.status})`);
+  console.log('after the failover: the revoked key and the used recovery code are refused again, the second step works');
 } else {
-  console.error('usage: redis-sentinel-check.mjs signin|probe|alive|revoke|revived URL STATE-FILE [SECONDS]');
+  console.error('usage: redis-sentinel-check.mjs signin|probe|alive|revoke|stays URL STATE-FILE [SECONDS]');
   process.exit(2);
 }
