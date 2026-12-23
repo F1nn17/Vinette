@@ -7,7 +7,7 @@ namespace Vinette.Api.Configuration;
 
 /// <summary>
 /// With the profile on, the application does not start with a connection to another machine that is not protected (VIN-334, ASVS 5.0 12.3.1-12.3.4, 13.2.1):
-/// the mail server (IMAP, submission, filters) without TLS or with the certificate check off, Redis without TLS and a password, an identity provider or a
+/// the mail server (IMAP, submission, filters) without TLS or with the certificate check, or its revocation part (VIN-349), off, Redis without TLS and a password, an identity provider or a
 /// collector of traces over http. What stays on the machine itself (localhost, a loopback address) crosses no network and is allowed. The calendar,
 /// contacts and password addresses already have to be https with or without the profile. Without the profile nothing changes: a warning at start (VIN-122).
 /// </summary>
@@ -31,17 +31,17 @@ public sealed class HardeningConnectionsValidator(IConfiguration configuration) 
         var smtp = Read<SmtpOptions>(SmtpOptions.SectionName);
         var filters = Read<FiltersOptions>(FiltersOptions.SectionName);
 
-        var servers = new List<(string Section, string Host, ConnectionSecurity Security, bool AllowInvalidCertificate)>
+        var servers = new List<(string Section, string Host, ConnectionSecurity Security, bool AllowInvalidCertificate, bool SkipRevocationCheck)>
         {
-            (ImapOptions.SectionName, imap.Host, imap.Security, imap.AllowInvalidCertificate),
-            (SmtpOptions.SectionName, smtp.Host, smtp.Security, smtp.AllowInvalidCertificate),
+            (ImapOptions.SectionName, imap.Host, imap.Security, imap.AllowInvalidCertificate, imap.SkipCertificateRevocationCheck),
+            (SmtpOptions.SectionName, smtp.Host, smtp.Security, smtp.AllowInvalidCertificate, smtp.SkipCertificateRevocationCheck),
         };
         if (filters.Enabled)
         {
-            servers.Add((FiltersOptions.SectionName, string.IsNullOrWhiteSpace(filters.Host) ? imap.Host : filters.Host, filters.Security, filters.AllowInvalidCertificate));
+            servers.Add((FiltersOptions.SectionName, string.IsNullOrWhiteSpace(filters.Host) ? imap.Host : filters.Host, filters.Security, filters.AllowInvalidCertificate, false));
         }
 
-        foreach (var (section, host, security, allowInvalidCertificate) in servers)
+        foreach (var (section, host, security, allowInvalidCertificate, skipRevocationCheck) in servers)
         {
             if (TransportSecurityWarnings.IsThisMachine(host))
             {
@@ -56,6 +56,11 @@ public sealed class HardeningConnectionsValidator(IConfiguration configuration) 
             if (allowInvalidCertificate)
             {
                 yield return Refused($"{section}:AllowInvalidCertificate=true leaves the certificate of another machine unchecked: turn it off.");
+            }
+
+            if (skipRevocationCheck)
+            {
+                yield return Refused($"{section}:SkipCertificateRevocationCheck=true accepts a revoked certificate of another machine: turn it off and publish a revocation list (CRL) or OCSP.");
             }
         }
 

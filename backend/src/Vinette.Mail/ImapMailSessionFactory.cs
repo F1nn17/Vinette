@@ -19,19 +19,22 @@ public sealed class ImapMailSessionFactory(ImapConnectionSettings configured) : 
     /// <summary>Tests only: which of CONDSTORE and QRESYNC the watch of the inbox may use, the others are pretended away.</summary>
     internal DeltaSync DeltaSync { get; init; } = DeltaSync.Full;
 
+    private static bool SameServer(string one, string other) => string.Equals(one, other, StringComparison.OrdinalIgnoreCase);
+
     public async Task<IMailSession> OpenAsync(MailCredentials credentials, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(credentials);
 
         // An extra account (VIN-247) is on a server of the administrator's list; only the place changes, the limits and the certificate rule stay.
+        // Not the leave to skip the revocation check (VIN-349): it was given for the server of Imap:Host and goes to no other.
         var settings = credentials.Route is { } route
-            ? configured with { Host = route.ImapHost, Port = route.ImapPort, Security = route.ImapSecurity, SharedNamespaces = false }
+            ? configured with { Host = route.ImapHost, Port = route.ImapPort, Security = route.ImapSecurity, SharedNamespaces = false, SkipCertificateRevocationCheck = configured.SkipCertificateRevocationCheck && SameServer(route.ImapHost, configured.Host) }
             : configured;
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(settings.Timeout);
 
-        var client = new ImapClient { Timeout = (int)settings.Timeout.TotalMilliseconds };
+        var client = new ImapClient { Timeout = (int)settings.Timeout.TotalMilliseconds, CheckCertificateRevocation = !settings.SkipCertificateRevocationCheck };
         if (settings.AllowInvalidCertificate)
         {
 #pragma warning disable CA5359 // Explicit opt-in (ImapConnectionSettings.AllowInvalidCertificate, dev servers only).

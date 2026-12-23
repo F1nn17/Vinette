@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `Imap:SkipCertificateRevocationCheck` and `Smtp:SkipCertificateRevocationCheck` (off by default; Helm: `mail.imap.skipCertificateRevocationCheck`, `mail.smtp.skipCertificateRevocationCheck`): for a mail server whose certificate comes from your own authority that publishes neither CRL nor OCSP, where signing in answered 503. Only the revocation check is skipped; chain, name and dates are checked as before, **and a revoked certificate is accepted**. A warning is logged at start, and `Hardening:Enabled` refuses it for a mail server on another machine ([docs/admin-guide.md](docs/admin-guide.md)).
+
 ### Fixed
 - In the dark theme the list of the "From" addresses in a new message opened light; it now follows the theme.
 - In the week view of the calendar, a screen reader and voice control now hear a timed event as its block shows it: the title, the start time and the place, then the time span.

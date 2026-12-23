@@ -15,12 +15,14 @@ namespace Vinette.Mail;
 /// <param name="Security">Tls = implicit TLS, StartTls = mandatory STARTTLS, None = plain (dev only).</param>
 /// <param name="Timeout">Limit for connecting and for every server reply.</param>
 /// <param name="AllowInvalidCertificate">Accept any server certificate; off by default, for a dev server with a self-signed certificate only.</param>
+/// <param name="SkipCertificateRevocationCheck">Do not ask whether the certificate was revoked (VIN-349); chain, name and dates are checked all the same. Off by default.</param>
 public sealed record SmtpConnectionSettings(
     string Host,
     int Port,
     ConnectionSecurity Security,
     TimeSpan Timeout,
-    bool AllowInvalidCertificate = false);
+    bool AllowInvalidCertificate = false,
+    bool SkipCertificateRevocationCheck = false);
 
 /// <summary>
 /// <see cref="IMailSender"/> over SMTP submission (RFC 6409) with MailKit: one short connection per message, signed in with the
@@ -46,7 +48,14 @@ public sealed class SmtpMailSender(SmtpConnectionSettings configured) : IMailSen
 
         // An extra account (VIN-247) sends through the submission server of its entry in the administrator's list.
         var settings = credentials.Route is { } route
-            ? configured with { Host = route.SmtpHost, Port = route.SmtpPort, Security = route.SmtpSecurity }
+            ? configured with
+            {
+                Host = route.SmtpHost,
+                Port = route.SmtpPort,
+                Security = route.SmtpSecurity,
+                // The leave to skip the revocation check (VIN-349) was given for the server of Smtp:Host and goes to no other.
+                SkipCertificateRevocationCheck = configured.SkipCertificateRevocationCheck && string.Equals(route.SmtpHost, configured.Host, StringComparison.OrdinalIgnoreCase),
+            }
             : configured;
 
         // Not an address (a login without a domain, or a malformed one): nothing is sent, and the caller is told which of the two it is instead of a parser's error.
@@ -73,6 +82,7 @@ public sealed class SmtpMailSender(SmtpConnectionSettings configured) : IMailSen
             Timeout = (int)settings.Timeout.TotalMilliseconds,
             // The server wants a fully qualified name to be told; the domain of the mailbox is one that belongs to the installation.
             LocalDomain = sender.Domain,
+            CheckCertificateRevocation = !settings.SkipCertificateRevocationCheck,
         };
         if (settings.AllowInvalidCertificate)
         {

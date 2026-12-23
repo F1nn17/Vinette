@@ -103,7 +103,8 @@
             "host": { "type": "string", "minLength": 1 },
             "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
             "security": { "enum": ["Tls", "StartTls", "None"] },
-            "allowInvalidCertificate": { "type": "boolean" }
+            "allowInvalidCertificate": { "type": "boolean" },
+            "skipCertificateRevocationCheck": { "type": "boolean" }
           }
         },
         "smtp": {
@@ -112,7 +113,8 @@
             "host": { "type": "string" },
             "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
             "security": { "enum": ["Tls", "StartTls", "None"] },
-            "allowInvalidCertificate": { "type": "boolean" }
+            "allowInvalidCertificate": { "type": "boolean" },
+            "skipCertificateRevocationCheck": { "type": "boolean" }
           }
         }
       }

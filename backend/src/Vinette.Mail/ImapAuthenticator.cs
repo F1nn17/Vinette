@@ -36,7 +36,7 @@ public sealed class ImapAuthenticator(ImapConnectionSettings settings, ShortConn
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(settings.Timeout);
 
-        using var imap = new ImapClient { Timeout = (int)settings.Timeout.TotalMilliseconds };
+        using var imap = new ImapClient { Timeout = (int)settings.Timeout.TotalMilliseconds, CheckCertificateRevocation = !settings.SkipCertificateRevocationCheck };
         if (settings.AllowInvalidCertificate)
         {
 #pragma warning disable CA5359 // Explicit opt-in (ImapConnectionSettings.AllowInvalidCertificate, dev servers only).

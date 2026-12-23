@@ -21,7 +21,7 @@ public static class MailServices
         {
             var imap = provider.GetRequiredService<IOptions<ImapOptions>>().Value;
             return new ImapAuthenticator(
-                new ImapConnectionSettings(imap.Host, imap.Port, imap.Security, imap.Timeout, imap.AllowInvalidCertificate, imap.MaxViewableMessageBytes),
+                new ImapConnectionSettings(imap.Host, imap.Port, imap.Security, imap.Timeout, imap.AllowInvalidCertificate, imap.MaxViewableMessageBytes, SkipCertificateRevocationCheck: imap.SkipCertificateRevocationCheck),
                 provider.GetRequiredService<ShortConnectionGate>());
         });
         services.AddSingleton<IMailSessionFactory>(provider =>
@@ -29,7 +29,7 @@ public static class MailServices
             var imap = provider.GetRequiredService<IOptions<ImapOptions>>().Value;
             var shared = provider.GetRequiredService<IOptions<SharedMailboxesOptions>>().Value;
             return new ImapMailSessionFactory(
-                new ImapConnectionSettings(imap.Host, imap.Port, imap.Security, imap.Timeout, imap.AllowInvalidCertificate, imap.MaxViewableMessageBytes, shared.Enabled));
+                new ImapConnectionSettings(imap.Host, imap.Port, imap.Security, imap.Timeout, imap.AllowInvalidCertificate, imap.MaxViewableMessageBytes, shared.Enabled, imap.SkipCertificateRevocationCheck));
         });
         services.AddSingleton(provider =>
         {
@@ -44,7 +44,7 @@ public static class MailServices
         services.AddSingleton<IMailSender>(provider =>
         {
             var smtp = provider.GetRequiredService<IOptions<SmtpOptions>>().Value;
-            return new SmtpMailSender(new SmtpConnectionSettings(smtp.Host, smtp.Port, smtp.Security, smtp.Timeout, smtp.AllowInvalidCertificate));
+            return new SmtpMailSender(new SmtpConnectionSettings(smtp.Host, smtp.Port, smtp.Security, smtp.Timeout, smtp.AllowInvalidCertificate, smtp.SkipCertificateRevocationCheck));
         });
         services.AddSingleton<Vinette.Core.Filters.IMailFilters>(provider =>
         {

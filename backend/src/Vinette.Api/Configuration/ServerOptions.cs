@@ -77,6 +77,13 @@ public sealed class ImapOptions : IValidatableObject
     public bool AllowInvalidCertificate { get; set; }
 
     /// <summary>
+    /// Do not ask whether the certificate of the mail server was revoked (VIN-349): for a certificate of an organization's own authority that publishes neither
+    /// CRL nor OCSP, which is otherwise refused. Chain, name and dates are checked as before; <b>a revoked certificate is accepted</b>. Applies to
+    /// <see cref="Host"/> only, not to other servers of <c>Accounts:Servers</c>. Off by default, and refused with <c>Hardening:Enabled</c> for a server on another machine.
+    /// </summary>
+    public bool SkipCertificateRevocationCheck { get; set; }
+
+    /// <summary>
     /// How often the connection that follows the inbox (IDLE) ends its wait and starts a new one: mail servers drop an IDLE that
     /// lasts too long (RFC 2177: 29 minutes). Keep it below that.
     /// </summary>
@@ -156,6 +163,12 @@ public sealed class SmtpOptions : IValidatableObject
     /// otherwise passwords can be intercepted.
     /// </summary>
     public bool AllowInvalidCertificate { get; set; }
+
+    /// <summary>
+    /// Do not ask whether the certificate of the submission service was revoked (VIN-349); as <c>Imap:SkipCertificateRevocationCheck</c>, and set apart from it:
+    /// <b>a revoked certificate is accepted</b>. Applies to <see cref="Host"/> only. Off by default, and refused with <c>Hardening:Enabled</c> for a server on another machine.
+    /// </summary>
+    public bool SkipCertificateRevocationCheck { get; set; }
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {

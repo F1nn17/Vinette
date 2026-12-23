@@ -70,10 +70,12 @@ data:
   VINETTE_Imap__Port: {{ .Values.mail.imap.port | quote }}
   VINETTE_Imap__Security: {{ .Values.mail.imap.security | quote }}
   VINETTE_Imap__AllowInvalidCertificate: {{ .Values.mail.imap.allowInvalidCertificate | quote }}
+  VINETTE_Imap__SkipCertificateRevocationCheck: {{ .Values.mail.imap.skipCertificateRevocationCheck | default false | quote }}
   VINETTE_Smtp__Host: {{ default .Values.mail.imap.host .Values.mail.smtp.host | quote }}
   VINETTE_Smtp__Port: {{ .Values.mail.smtp.port | quote }}
   VINETTE_Smtp__Security: {{ .Values.mail.smtp.security | quote }}
   VINETTE_Smtp__AllowInvalidCertificate: {{ .Values.mail.smtp.allowInvalidCertificate | quote }}
+  VINETTE_Smtp__SkipCertificateRevocationCheck: {{ .Values.mail.smtp.skipCertificateRevocationCheck | default false | quote }}
   {{- with .Values.branding.name }}
   VINETTE_Branding__Name: {{ . | quote }}
   {{- end }}
