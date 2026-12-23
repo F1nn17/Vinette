@@ -31,6 +31,11 @@ export function unreleasedEntries(changelog) {
   return entries;
 }
 
+/** Whether the changelog already has the dated section of this version. */
+export function isCut(changelog, version) {
+  return changelog.split(/\r?\n/).some((line) => line.startsWith(`## [${version}] - `));
+}
+
 /** What is wrong with security.txt (RFC 9116) at the moment of a release: a contact, and an end that is at least 90 days and at most a year away. */
 export function securityTxtProblems(text, now) {
   const fields = text.split(/\r?\n/).filter((l) => !l.startsWith('#'));
@@ -75,8 +80,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const counters = checkMilestones(roadmap);
   report(counters.length === 0, 'The counters of the milestones agree with the tasks', counters);
 
-  const entries = unreleasedEntries(read('CHANGELOG.md'));
-  report(entries.length > 0, 'The section [Unreleased] of CHANGELOG.md has entries (before the release is cut) — or has been moved to [X.Y.Z] (after)', entries.length > 0 ? [] : ['empty: either the release is already cut, or there is nothing to release']);
+  const changelog = read('CHANGELOG.md');
+  const release = read('backend/Directory.Build.props').match(/<VersionPrefix>\s*([^<\s]+)/)?.[1];
+  const ready = unreleasedEntries(changelog).length > 0 || isCut(changelog, release);
+  report(ready, 'The section [Unreleased] of CHANGELOG.md has entries (before the release is cut) — or has been moved to [X.Y.Z] (after)', ready ? [] : [`empty, and there is no section [${release}]: there is nothing to release`]);
 
   const securityTxt = securityTxtProblems(read('frontend/public/.well-known/security.txt'), new Date());
   report(securityTxt.length === 0, 'security.txt names a contact and does not run out soon', securityTxt);
