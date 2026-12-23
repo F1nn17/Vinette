@@ -55,7 +55,14 @@ public sealed class HardeningConnectionsTests
         Assert.True(Validate([.. settings, ("Filters:Enabled", "true")]).Failed);
     }
 
+    [Fact]
+    public void A_Skipped_Revocation_Check_Of_The_Filters_Is_Refused_Elsewhere() =>
+        Assert.True(Validate(("Imap:Host", "mail.example.org"), ("Filters:Enabled", "true"), ("Filters:SkipCertificateRevocationCheck", "true")).Failed);
+
     [Theory]
+    [InlineData("redis:6379,password={0},ssl=true,checkCertificateRevocation=false", true)]
+    [InlineData("redis:6379,password={0},ssl=true,checkCertificateRevocation=true", false)]
+    [InlineData("localhost:6379,checkCertificateRevocation=false", false)]
     [InlineData("redis:6379", true)]
     [InlineData("redis:6379,ssl=true", true)]
     [InlineData("redis:6379,password={0}", true)]

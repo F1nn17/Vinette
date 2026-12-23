@@ -12,12 +12,19 @@ namespace Vinette.Api.Security;
 public sealed partial class TransportSecurityWarnings(
     IOptions<ImapOptions> imap,
     IOptions<SmtpOptions> smtp,
+    IOptions<FiltersOptions> filters,
     ILogger<TransportSecurityWarnings> logger) : IHostedService
 {
     public Task StartAsync(CancellationToken cancellationToken)
     {
         Check("Imap", imap.Value.Host, imap.Value.Security, imap.Value.AllowInvalidCertificate, imap.Value.SkipCertificateRevocationCheck);
         Check("Smtp", smtp.Value.Host, smtp.Value.Security, smtp.Value.AllowInvalidCertificate, smtp.Value.SkipCertificateRevocationCheck);
+        if (filters.Value.Enabled)
+        {
+            var sieve = filters.Value;
+            Check("Filters", string.IsNullOrWhiteSpace(sieve.Host) ? imap.Value.Host : sieve.Host, sieve.Security, sieve.AllowInvalidCertificate, sieve.SkipCertificateRevocationCheck);
+        }
+
         return Task.CompletedTask;
     }
 

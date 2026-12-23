@@ -87,6 +87,24 @@ public sealed class MailCertificateRevocationTests(OwnAuthority authority) : ICl
     }
 
     [Fact]
+    public async Task An_Extra_Account_On_Another_Server_Does_Not_Get_The_Leave_To_Accept_Any_Certificate()
+    {
+        NeedsOwnRoot();
+        // Refused on its own: a foreign authority.
+        using var imap = new FakeTlsMailServer(Protocol.Imap, authority.Issue(byForeign: true));
+        using var smtp = new FakeTlsMailServer(Protocol.Smtp, authority.Issue(byForeign: true));
+        var services = Services(
+            authority.Issue(), authority.Issue(), skip: false,
+            ("Imap:AllowInvalidCertificate", "true"), ("Smtp:AllowInvalidCertificate", "true"));
+        MailRoute Route(string host) => new("work", host, imap.Port, ConnectionSecurity.Tls, host, smtp.Port, ConnectionSecurity.Tls);
+
+        Assert.True(await OpensSessionAsync(services, Route("LOCALHOST")));
+        Assert.True(await SendsAsync(services, Route("localhost")));
+        Assert.False(await OpensSessionAsync(services, Route("127.0.0.1")));
+        Assert.False(await SendsAsync(services, Route("127.0.0.1")));
+    }
+
+    [Fact]
     public async Task A_Revoked_Certificate_Is_Accepted_With_The_Setting_And_Only_Then()
     {
         NeedsOwnRoot();
@@ -103,20 +121,27 @@ public sealed class MailCertificateRevocationTests(OwnAuthority authority) : ICl
         Assert.True(await SignsInAsync(Services(copy, authority.Issue(), skip: true)));
     }
 
-    /// <summary>The filters' connection is made by Vinette itself, and it never asked about revocation: the settings are not about it.</summary>
+    /// <summary>The filters' connection (VIN-353) is made by Vinette itself and follows the same rule, with a setting of its own.</summary>
     [Theory]
-    [InlineData("none", true)]
-    [InlineData("name", false)]
-    [InlineData("expired", false)]
-    [InlineData("authority", false)]
-    public async Task Filters_Check_Chain_Name_And_Dates_But_Not_Revocation(string fault, bool taken)
+    [InlineData("none", false, false)]
+    [InlineData("none", true, true)]
+    [InlineData("name", false, false)]
+    [InlineData("name", true, false)]
+    [InlineData("expired", false, false)]
+    [InlineData("expired", true, false)]
+    [InlineData("authority", false, false)]
+    [InlineData("authority", true, false)]
+    public async Task Filters_Take_A_Certificate_Without_A_Revocation_List_Only_With_Their_Own_Setting(string fault, bool skip, bool taken)
     {
         NeedsOwnRoot();
         var sieve = Keep(new FakeTlsMailServer(Protocol.Sieve, Faulty(fault)));
         var services = Start(
             ("Imap:Host", "localhost"),
+            // The leave of the mail connection, on the same server, is not the filters' one.
+            ("Imap:SkipCertificateRevocationCheck", "true"),
             ("Filters:Enabled", "true"),
             ("Filters:Security", "Tls"),
+            ("Filters:SkipCertificateRevocationCheck", skip ? "true" : "false"),
             ("Filters:Port", sieve.Port.ToString(CultureInfo.InvariantCulture)));
 
         var failure = await Record.ExceptionAsync(() => services.GetRequiredService<IMailFilters>().GetAsync(Credentials(route: null), Token));

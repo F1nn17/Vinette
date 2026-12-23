@@ -26,8 +26,18 @@ internal static class RedisConnectionProtection
             IPEndPoint ip => !IPAddress.IsLoopback(ip.Address),
             _ => false, // a socket file of this machine
         });
-        return elsewhere && (!parsed.Ssl || string.IsNullOrEmpty(parsed.Password))
-            ? "Redis:ConnectionString reaches another machine without ssl=true and a password: add both."
-            : null;
+        if (!elsewhere)
+        {
+            return null;
+        }
+
+        if (!parsed.Ssl || string.IsNullOrEmpty(parsed.Password))
+        {
+            return "Redis:ConnectionString reaches another machine without ssl=true and a password: add both.";
+        }
+
+        return parsed.CheckCertificateRevocation
+            ? null
+            : "Redis:ConnectionString has checkCertificateRevocation=false: a revoked certificate of another machine would be accepted, remove it.";
     }
 }

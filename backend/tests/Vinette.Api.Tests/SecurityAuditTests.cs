@@ -150,6 +150,15 @@ public sealed class SecurityAuditTests
     }
 
     [Fact]
+    public void The_Filters_Connection_Is_Warned_About_When_The_Filters_Are_On()
+    {
+        (string, string)[] settings = [("Filters:SkipCertificateRevocationCheck", "true")];
+
+        Assert.DoesNotContain(Start(settings), l => l.Contains("Filters:", StringComparison.Ordinal));
+        Assert.Contains(Start([.. settings, ("Filters:Enabled", "true")]), l => l.Contains("Filters:SkipCertificateRevocationCheck is on", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void The_Warnings_Never_Hold_A_Password()
     {
         var logs = Start(("Imap:Host", "mail.example.com"), ("Imap:Security", "None"), ("Smtp:Host", "mail.example.com"), ("Smtp:Security", "None"));

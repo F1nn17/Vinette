@@ -25,10 +25,10 @@ public sealed class ImapMailSessionFactory(ImapConnectionSettings configured) : 
     {
         ArgumentNullException.ThrowIfNull(credentials);
 
-        // An extra account (VIN-247) is on a server of the administrator's list; only the place changes, the limits and the certificate rule stay.
-        // Not the leave to skip the revocation check (VIN-349): it was given for the server of Imap:Host and goes to no other.
+        // An extra account (VIN-247) is on a server of the administrator's list; only the place changes, the limits stay.
+        // The leaves about the certificate (VIN-349, VIN-355) were given for the server of Imap:Host and go to no other.
         var settings = credentials.Route is { } route
-            ? configured with { Host = route.ImapHost, Port = route.ImapPort, Security = route.ImapSecurity, SharedNamespaces = false, SkipCertificateRevocationCheck = configured.SkipCertificateRevocationCheck && SameServer(route.ImapHost, configured.Host) }
+            ? configured with { Host = route.ImapHost, Port = route.ImapPort, Security = route.ImapSecurity, SharedNamespaces = false, AllowInvalidCertificate = configured.AllowInvalidCertificate && SameServer(route.ImapHost, configured.Host), SkipCertificateRevocationCheck = configured.SkipCertificateRevocationCheck && SameServer(route.ImapHost, configured.Host) }
             : configured;
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
