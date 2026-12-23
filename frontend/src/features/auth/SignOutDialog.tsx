@@ -3,8 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { Button, Checkbox, Dialog } from '@/shared/ui';
 
 export interface SignOutDialogProps {
-  /** The mailbox whose keys this browser holds. */
-  address: string;
+  /** The mailboxes of the sign-in: the keys of all of them go when the box is ticked. */
+  mailboxes: string[];
   /** "Sign out on all devices" was chosen. */
   everywhere: boolean;
   onCancel: () => void;
@@ -13,7 +13,7 @@ export interface SignOutDialogProps {
 }
 
 /** The question of signing out in a browser that holds keys (DESIGN.md §5, VIN-352). The keys stay unless the box is ticked. */
-export function SignOutDialog({ address, everywhere, onCancel, onConfirm }: SignOutDialogProps) {
+export function SignOutDialog({ mailboxes, everywhere, onCancel, onConfirm }: SignOutDialogProps) {
   const { t } = useTranslation();
   const [deleteKeys, setDeleteKeys] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -36,11 +36,13 @@ export function SignOutDialog({ address, everywhere, onCancel, onConfirm }: Sign
     <Dialog
       open
       onClose={onCancel}
-      title={t(everywhere ? 'signOutDialog.titleEverywhere' : 'signOutDialog.title')}
+      title={t(everywhere ? 'account.signOutEverywhere' : 'account.signOut')}
       closeLabel={t('common.close')}
     >
       <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-4">
-        <p className="text-base break-words text-text-2">{t('signOutDialog.text', { address })}</p>
+        <p className="text-base break-words text-text-2">
+          {t('signOutDialog.text', { addresses: mailboxes.join(', ') })}
+        </p>
         <div className="flex flex-col gap-1">
           <Checkbox
             label={t('signOutDialog.deleteKeys')}
@@ -50,7 +52,6 @@ export function SignOutDialog({ address, everywhere, onCancel, onConfirm }: Sign
           />
           <p id={warningId} className="text-secondary text-muted">
             {t('signOutDialog.warning')}
-            {everywhere && ` ${t('signOutDialog.everywhereNote')}`}
           </p>
         </div>
         {failed && (
@@ -63,7 +64,7 @@ export function SignOutDialog({ address, everywhere, onCancel, onConfirm }: Sign
             {t('common.cancel')}
           </Button>
           <Button type="submit" disabled={busy} aria-busy={busy}>
-            {t('signOutDialog.confirm')}
+            {t('account.signOut')}
           </Button>
         </div>
       </form>

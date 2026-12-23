@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { memoryStore, setPgpStore, type PgpStore } from '@/features/pgp/store';
 import { memoryStore as smimeMemory, setSmimeStore, type SmimeStore } from '@/features/smime/store';
 import '@/shared/i18n';
+import * as accountsApi from '@/features/accounts/api';
 import * as api from './api';
 import { SessionProvider } from './SessionProvider';
 import { useSession } from './session-context';
@@ -18,6 +19,11 @@ vi.mock('@/shared/api/client', async (original) => ({
     unauthorized.handler = handler;
     return () => undefined;
   },
+}));
+
+vi.mock('@/features/accounts/api', async (original) => ({
+  ...(await original<typeof import('@/features/accounts/api')>()),
+  fetchAccounts: vi.fn(),
 }));
 
 vi.mock('./api', () => ({
@@ -102,7 +108,7 @@ describe('signing out of a browser with keys (VIN-352)', () => {
 
     const box = await screen.findByRole('checkbox', { name: 'Удалить ключи из этого браузера' });
     expect(box).not.toBeChecked();
-    expect(box).toHaveAccessibleDescription(/прочитать прежние зашифрованные письма/);
+    expect(box).toHaveAccessibleDescription(/прежние зашифрованные письма не прочитать/);
     expect(api.logout).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'Выйти' }));
 
@@ -110,7 +116,7 @@ describe('signing out of a browser with keys (VIN-352)', () => {
     expect(await hasKeys()).toEqual([true, true]);
   });
 
-  it('deletes the private keys of the mailbox when the box is ticked, and nothing else', async () => {
+  it('deletes the private keys when the box is ticked, and nothing of other people', async () => {
     await putKeys();
     await pgp.setOwn({
       address: 'alice@vinette.test',
@@ -131,13 +137,50 @@ describe('signing out of a browser with keys (VIN-352)', () => {
     expect(await pgp.listPublic(ADDRESS)).toHaveLength(1);
   });
 
+  it('deletes the keys of every mailbox of the sign-in, and says which', async () => {
+    vi.mocked(api.fetchMe).mockResolvedValue({ address: ADDRESS, canUseAccounts: true } as api.Me);
+    vi.mocked(accountsApi.fetchAccounts).mockResolvedValue({
+      accounts: [{ handle: 'h', address: 'alice@vinette.test' }],
+    } as accountsApi.AccountsInfo);
+    // Only the connected mailbox holds a key: the question is asked all the same
+    await pgp.setOwn({ address: 'alice@vinette.test', publicKey: 'b', fingerprint: 'G' });
+    const user = await start();
+
+    await user.click(screen.getByRole('button', { name: 'leave' }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent(
+      'всех ящиков этого входа: bob@vinette.test, alice@vinette.test.',
+    );
+    await putKeys();
+    await user.click(screen.getByRole('checkbox'));
+    await user.click(screen.getByRole('button', { name: 'Выйти' }));
+
+    await screen.findByText('signedOut');
+    expect(await hasKeys()).toEqual([false, false]);
+    expect(await pgp.getOwn('alice@vinette.test')).toBeUndefined();
+  });
+
+  it('stays signed in when the connected mailboxes cannot be listed for deleting', async () => {
+    vi.mocked(api.fetchMe).mockResolvedValue({ address: ADDRESS, canUseAccounts: true } as api.Me);
+    vi.mocked(accountsApi.fetchAccounts).mockRejectedValue(new Error('offline'));
+    await putKeys();
+    const user = await start();
+
+    await user.click(screen.getByRole('button', { name: 'leave' }));
+    await user.click(await screen.findByRole('checkbox'));
+    await user.click(screen.getByRole('button', { name: 'Выйти' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('вы ещё не вышли');
+    expect(api.logout).not.toHaveBeenCalled();
+    expect(await hasKeys()).toEqual([true, true]);
+  });
+
   it('asks the same way before signing out on all devices', async () => {
     await putKeys();
     const user = await start();
 
     await user.click(screen.getByRole('button', { name: 'leave all' }));
 
-    await screen.findByRole('dialog', { name: 'Выйти на всех устройствах?' });
+    await screen.findByRole('dialog', { name: 'Выйти на всех устройствах' });
     expect(api.logoutEverywhere).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'Выйти' }));
     await screen.findByText('signedOut');

@@ -69,7 +69,6 @@
     }
   },
   "mailbox": {
-    "title": "Messagerie",
     "nav": "Dossiers",
     "list": "Liste des messages",
     "reader": "Volet de lecture",
@@ -615,14 +614,10 @@
     }
   },
   "signOutDialog": {
-    "title": "Se déconnecter ?",
-    "titleEverywhere": "Se déconnecter de tous les appareils ?",
-    "text": "Ce navigateur conserve vos clés pour le courrier protégé de {{address}}.",
+    "text": "La case supprime les clés de toutes les boîtes de cette connexion : {{addresses}}.",
     "deleteKeys": "Supprimer les clés de ce navigateur",
-    "warning": "Sans une copie de votre clé, vous ne pourrez plus lire vos anciens messages chiffrés.",
-    "everywhereNote": "Les clés sont supprimées de ce navigateur uniquement : elles restent sur vos autres appareils.",
-    "confirm": "Se déconnecter",
-    "failed": "Les clés n'ont pas pu être supprimées et vous êtes toujours connecté. Réessayez ou décochez la case."
+    "warning": "Sans copie de la clé, les anciens messages chiffrés seront illisibles.",
+    "failed": "Les clés n'ont pas été supprimées ; vous êtes toujours connecté. Réessayez."
   },
   "account": {
     "title": "Compte",
@@ -750,7 +745,6 @@
   },
   "sidebar": {
     "compose": "Écrire",
-    "account": "Compte",
     "labels": "Libellés",
     "noLabels": "Aucun libellé pour l’instant.",
     "storage": "{{used}} utilisés sur {{limit}}",
@@ -799,7 +793,6 @@
     },
     "empty": "Il n’y a rien ici. Essayez un autre filtre.",
     "noFolder": "Ce dossier n’existe pas.",
-    "more": "Afficher plus",
     "group": {
       "today": "Aujourd’hui",
       "yesterday": "Hier",
@@ -1331,7 +1324,6 @@
   },
   "calendar": {
     "title": "Calendrier",
-    "navLabel": "Calendrier",
     "list": "Événements",
     "today": "Aujourd’hui",
     "previousWeek": "Semaine précédente",
@@ -1345,7 +1337,6 @@
     "allDay": "Toute la journée",
     "empty": "Aucun événement sur cette période.",
     "loading": "Chargement du calendrier…",
-    "unavailable": "Le calendrier n’est pas disponible pour le moment. Réessayez plus tard.",
     "retry": "Réessayer",
     "disabled": "Le calendrier n’est pas configuré ici.",
     "truncated": "Tous les événements ne sont pas affichés. Choisissez une période plus courte.",
@@ -1354,12 +1345,10 @@
     "day": "Événements, {{date}}",
     "today_heading": "Aujourd’hui, {{date}}",
     "noTitle": "Sans titre",
-    "repeating": "Se répète",
     "tentative": "Provisoire",
     "eventAt": "{{title}}, {{time}}",
     "eventAtPlace": "{{title}}, {{time}}, {{place}}",
     "eventAllDay": "{{title}}, toute la journée",
-    "createAt": "Nouvel événement : {{date}}, {{time}}",
     "event": {
       "newTitle": "Nouvel événement",
       "editTitle": "Événement",
@@ -1444,7 +1433,6 @@
     "selectDay": "Choisir le jour : {{date}}"
   },
   "accounts": {
-    "primary": "principale",
     "add": {
       "title": "Ajouter une boîte mail",
       "intro": "Le mot de passe n’est nécessaire que pour cette session : il n’est pas enregistré et disparaît à la déconnexion.",

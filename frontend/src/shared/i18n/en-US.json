@@ -69,7 +69,6 @@
     }
   },
   "mailbox": {
-    "title": "Mail",
     "nav": "Folders",
     "list": "Message list",
     "reader": "Reading pane",
@@ -611,14 +610,10 @@
     }
   },
   "signOutDialog": {
-    "title": "Sign out?",
-    "titleEverywhere": "Sign out on all devices?",
-    "text": "This browser holds your keys for protected mail of {{address}}.",
+    "text": "Ticking the box deletes the keys of every mailbox of this sign-in: {{addresses}}.",
     "deleteKeys": "Delete the keys from this browser",
-    "warning": "Without a copy of your key you will not be able to read your earlier encrypted messages.",
-    "everywhereNote": "The keys are deleted from this browser only: on your other devices they stay.",
-    "confirm": "Sign out",
-    "failed": "The keys could not be deleted, and you are still signed in. Try again or clear the checkbox."
+    "warning": "Without a copy of your key, earlier encrypted messages cannot be read.",
+    "failed": "The keys were not deleted; you are still signed in. Try again."
   },
   "account": {
     "title": "Account",
@@ -742,7 +737,6 @@
   },
   "sidebar": {
     "compose": "Compose",
-    "account": "Account",
     "labels": "Labels",
     "noLabels": "No labels yet.",
     "storage": "{{used}} of {{limit}} used",
@@ -789,7 +783,6 @@
     },
     "empty": "It is empty here. Try another filter.",
     "noFolder": "There is no such folder.",
-    "more": "Show more",
     "group": {
       "today": "Today",
       "yesterday": "Yesterday",
@@ -1313,7 +1306,6 @@
   },
   "calendar": {
     "title": "Calendar",
-    "navLabel": "Calendar",
     "list": "Events",
     "today": "Today",
     "previousWeek": "Previous week",
@@ -1327,7 +1319,6 @@
     "allDay": "All day",
     "empty": "No events in this period.",
     "loading": "Loading the calendar…",
-    "unavailable": "The calendar is not available right now. Try again later.",
     "retry": "Try again",
     "disabled": "The calendar is not set up here.",
     "truncated": "Not all events are shown. Choose a shorter period.",
@@ -1336,12 +1327,10 @@
     "day": "Events, {{date}}",
     "today_heading": "Today, {{date}}",
     "noTitle": "No title",
-    "repeating": "Repeats",
     "tentative": "Tentative",
     "eventAt": "{{title}}, {{time}}",
     "eventAtPlace": "{{title}}, {{time}}, {{place}}",
     "eventAllDay": "{{title}}, all day",
-    "createAt": "New event: {{date}}, {{time}}",
     "event": {
       "newTitle": "New event",
       "editTitle": "Event",
@@ -1426,7 +1415,6 @@
     "selectDay": "Select day: {{date}}"
   },
   "accounts": {
-    "primary": "main",
     "add": {
       "title": "Add a mailbox",
       "intro": "The password is needed only for this session: it is not saved and goes away when you sign out.",

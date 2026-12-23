@@ -10,12 +10,15 @@ export type ConnectAccountBody = components['schemas']['ConnectAccountBody'];
 
 export const ACCOUNTS_KEY = ['accounts'] as const;
 
+export const fetchAccounts = (signal?: AbortSignal) =>
+  apiGet<AccountsInfo>('/api/v1/accounts', signal);
+
 /** The mailboxes connected to this session and the servers a new one can be added from (`GET /api/v1/accounts`). */
 export function useAccounts(enabled: boolean) {
   return useQuery({
     queryKey: ACCOUNTS_KEY,
     enabled,
-    queryFn: ({ signal }) => apiGet<AccountsInfo>('/api/v1/accounts', signal),
+    queryFn: ({ signal }) => fetchAccounts(signal),
     staleTime: 60_000,
     retry: false,
   });

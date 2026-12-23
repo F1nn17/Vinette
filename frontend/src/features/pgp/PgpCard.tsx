@@ -204,6 +204,58 @@ function ImportDialog({ ring, onClose }: { ring: Keyring; onClose: () => void })
   );
 }
 
+function DownloadDialog({ ring, onClose }: { ring: Keyring; onClose: () => void }) {
+  const { t } = useTranslation();
+  const [passphrase, setPassphrase] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      download('private-key.asc', await ring.readPrivate(passphrase));
+      onClose();
+    } catch (e) {
+      setError(errorText(e, t));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={t('settings.pgp.downloadPrivate')}
+      closeLabel={t('common.close')}
+    >
+      <form onSubmit={(e) => void submit(e)} noValidate className="flex flex-col gap-4">
+        <TextField
+          label={t('settings.pgp.passphrase')}
+          type="password"
+          autoComplete="current-password"
+          autoFocus
+          value={passphrase}
+          onChange={(e) => setPassphrase(e.target.value)}
+        />
+        {error && (
+          <p role="alert" className="text-secondary text-warning">
+            {error}
+          </p>
+        )}
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="ghost" onClick={onClose}>
+            {t('common.cancel')}
+          </Button>
+          <Button type="submit" disabled={busy || !passphrase} aria-busy={busy}>
+            {t('settings.pgp.downloadPrivate')}
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
 function AddPublicDialog({ ring, onClose }: { ring: Keyring; onClose: () => void }) {
   const { t } = useTranslation();
   const [armored, setArmored] = useState('');
@@ -253,7 +305,7 @@ function AddPublicDialog({ ring, onClose }: { ring: Keyring; onClose: () => void
   );
 }
 
-type Flow = 'create' | 'import' | 'remove' | 'addPublic' | null;
+type Flow = 'create' | 'import' | 'remove' | 'addPublic' | 'download' | null;
 
 /** Keys for mail encryption and signing, kept in this browser only (VIN-226, ADR-0027). */
 export function PgpCard() {
@@ -297,7 +349,13 @@ export function PgpCard() {
               <Download size={18} strokeWidth={1.8} aria-hidden="true" />
               {t('settings.pgp.downloadPublic')}
             </Button>
-            <Button variant="secondary" onClick={() => download('private-key.asc', own.privateKey)}>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                if (ring.privateArmored) download('private-key.asc', ring.privateArmored);
+                else setFlow('download');
+              }}
+            >
               <Download size={18} strokeWidth={1.8} aria-hidden="true" />
               {t('settings.pgp.downloadPrivate')}
             </Button>
@@ -366,6 +424,7 @@ export function PgpCard() {
         </div>
       </div>
 
+      {flow === 'download' && <DownloadDialog ring={ring} onClose={() => setFlow(null)} />}
       {flow === 'create' && <CreateDialog ring={ring} onClose={() => setFlow(null)} />}
       {flow === 'import' && <ImportDialog ring={ring} onClose={() => setFlow(null)} />}
       {flow === 'addPublic' && <AddPublicDialog ring={ring} onClose={() => setFlow(null)} />}

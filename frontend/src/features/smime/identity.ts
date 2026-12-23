@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useContext, useEffect, useState } from 'react';
 import { SessionContext } from '@/features/auth/session-context';
+import { unwrapSecret, wrapSecret } from '@/shared/lib/key-wrap';
 import { onSessionEnd } from '@/shared/lib/session-end';
 import { SmimeError } from './errors';
 import type { Pkcs12Identity } from './pkcs12';
@@ -26,11 +27,36 @@ export function unlockedIdentityOf(address: string): Pkcs12Identity | undefined 
   return unlocked.get(address);
 }
 
+const context = (address: string) => `vinette:smime:${address}`;
+
+/** The file of a record; a wrong password shows here already when the record is sealed. */
+async function fileOf(own: OwnIdentity, password: string): Promise<Uint8Array> {
+  if (!own.wrapped) return own.file!; // a record has one or the other
+  try {
+    return await unwrapSecret(own.wrapped, password, context(own.address));
+  } catch {
+    throw new SmimeError('badPassword');
+  }
+}
+
+/** A record from before VIN-351 gets its seal, now that the password is known to be right. If that fails, the old record stays and opens as before. */
+async function sealOld(own: OwnIdentity, password: string): Promise<void> {
+  const { file, wrapped, ...rest } = own;
+  if (wrapped || !file) return;
+  try {
+    const next = { ...rest, wrapped: await wrapSecret(file, password, context(own.address)) };
+    await smimeStore().replaceUnsealed(next);
+  } catch {
+    // tried again at the next unlocking
+  }
+}
+
 /** Opens the stored file of the mailbox with its password and keeps the result for this page. Throws {@link SmimeError}. */
 export async function unlockSmime(address: string, password: string): Promise<Pkcs12Identity> {
   const own = await smimeStore().get(address);
   if (!own) throw new SmimeError('noCertificate');
-  const identity = await openFile(own.file, password);
+  const identity = await openFile(await fileOf(own, password), password);
+  await sealOld(own, password);
   unlocked.set(address, identity);
   changed();
   return identity;
@@ -85,7 +111,7 @@ export function useSmime(): SmimeRing {
       const c = identity.certificate;
       await smimeStore().set({
         address,
-        file,
+        wrapped: await wrapSecret(file, password, context(address)),
         name: c.commonName,
         emails: c.emails,
         notAfter: c.notAfter.getTime(),

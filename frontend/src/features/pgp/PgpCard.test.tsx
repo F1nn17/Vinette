@@ -30,6 +30,7 @@ import { PgpCard } from './PgpCard';
 import { isPrivateKeyProtected } from './crypto';
 import { lockAll } from './keyring';
 import { memoryStore, setPgpStore } from './store';
+import { unwrapSecret, wrapSecret } from '@/shared/lib/key-wrap';
 
 const session = { address: 'bob@vinette.test', status: 'signedIn' } as SessionValue;
 
@@ -78,7 +79,13 @@ describe('PgpCard', () => {
 
     expect(await screen.findByText(/Отпечаток: AAAA 1111/)).toBeInTheDocument();
     const saved = await memoryStoreOf().getOwn('bob@vinette.test');
-    expect(saved?.privateKey).toBe('PRIV-1');
+    expect(saved?.privateKey).toBeUndefined();
+    const opened = await unwrapSecret(
+      saved!.wrapped!,
+      'long enough phrase',
+      'vinette:pgp:bob@vinette.test',
+    );
+    expect(new TextDecoder().decode(opened)).toBe('PRIV-1');
   });
 
   it('asks for 12 characters and says in words how the typed password stands', async () => {
@@ -153,6 +160,39 @@ describe('PgpCard', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Удалить ключ: Carol' }));
     await waitFor(() => expect(screen.queryByText('carol@vinette.test')).not.toBeInTheDocument());
+  });
+
+  it('asks for the password before giving out a sealed private key', async () => {
+    const saved: Blob[] = [];
+    URL.createObjectURL = vi.fn((blob: Blob) => (saved.push(blob), 'blob:x'));
+    URL.revokeObjectURL = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    await memoryStoreOf().setOwn({
+      address: 'bob@vinette.test',
+      wrapped: await wrapSecret(
+        new TextEncoder().encode('PRIV-9'),
+        'right password',
+        'vinette:pgp:bob@vinette.test',
+      ),
+      publicKey: 'PUB-1',
+      fingerprint: 'AAAA1111',
+    });
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Скачать копию ключа' }));
+    const dialog = screen.getByRole('dialog', { name: 'Скачать копию ключа' });
+    const field = within(dialog).getByLabelText('Пароль к ключу');
+
+    await userEvent.type(field, 'wrong');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Скачать копию ключа' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Пароль не подошёл');
+    expect(saved).toHaveLength(0);
+
+    await userEvent.clear(field);
+    await userEvent.type(field, 'right password');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Скачать копию ключа' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(await saved[0]!.text()).toBe('PRIV-9');
+    vi.restoreAllMocks();
   });
 
   it('asks before deleting the own key', async () => {

@@ -69,7 +69,6 @@
     }
   },
   "mailbox": {
-    "title": "E-Mail",
     "nav": "Ordner",
     "list": "Nachrichtenliste",
     "reader": "Lesebereich",
@@ -611,14 +610,10 @@
     }
   },
   "signOutDialog": {
-    "title": "Abmelden?",
-    "titleEverywhere": "Auf allen Geräten abmelden?",
-    "text": "In diesem Browser sind Ihre Schlüssel für geschützte E-Mails von {{address}} gespeichert.",
+    "text": "Der Haken löscht die Schlüssel aller Postfächer dieser Anmeldung: {{addresses}}.",
     "deleteKeys": "Schlüssel aus diesem Browser löschen",
-    "warning": "Ohne eine Kopie Ihres Schlüssels können Sie Ihre früheren verschlüsselten Nachrichten nicht mehr lesen.",
-    "everywhereNote": "Die Schlüssel werden nur aus diesem Browser gelöscht: auf Ihren anderen Geräten bleiben sie erhalten.",
-    "confirm": "Abmelden",
-    "failed": "Die Schlüssel konnten nicht gelöscht werden, und Sie sind noch angemeldet. Versuchen Sie es erneut oder entfernen Sie den Haken."
+    "warning": "Ohne Schlüsselkopie sind frühere verschlüsselte Nachrichten nicht lesbar.",
+    "failed": "Die Schlüssel wurden nicht gelöscht, Sie sind noch angemeldet. Versuchen Sie es erneut."
   },
   "account": {
     "title": "Konto",
@@ -742,7 +737,6 @@
   },
   "sidebar": {
     "compose": "Verfassen",
-    "account": "Konto",
     "labels": "Labels",
     "noLabels": "Noch keine Labels.",
     "storage": "{{used}} von {{limit}} belegt",
@@ -789,7 +783,6 @@
     },
     "empty": "Hier ist nichts. Versuchen Sie einen anderen Filter.",
     "noFolder": "Diesen Ordner gibt es nicht.",
-    "more": "Mehr anzeigen",
     "group": {
       "today": "Heute",
       "yesterday": "Gestern",
@@ -1313,7 +1306,6 @@
   },
   "calendar": {
     "title": "Kalender",
-    "navLabel": "Kalender",
     "list": "Termine",
     "today": "Heute",
     "previousWeek": "Vorherige Woche",
@@ -1327,7 +1319,6 @@
     "allDay": "Ganztägig",
     "empty": "In diesem Zeitraum gibt es keine Termine.",
     "loading": "Kalender wird geladen…",
-    "unavailable": "Der Kalender ist gerade nicht verfügbar. Versuchen Sie es später erneut.",
     "retry": "Erneut versuchen",
     "disabled": "Der Kalender ist hier nicht eingerichtet.",
     "truncated": "Nicht alle Termine werden angezeigt. Wählen Sie einen kürzeren Zeitraum.",
@@ -1336,12 +1327,10 @@
     "day": "Termine, {{date}}",
     "today_heading": "Heute, {{date}}",
     "noTitle": "Ohne Titel",
-    "repeating": "Wiederholt sich",
     "tentative": "Vorläufig",
     "eventAt": "{{title}}, {{time}}",
     "eventAtPlace": "{{title}}, {{time}}, {{place}}",
     "eventAllDay": "{{title}}, ganztägig",
-    "createAt": "Neuer Termin: {{date}}, {{time}}",
     "event": {
       "newTitle": "Neuer Termin",
       "editTitle": "Termin",
@@ -1426,7 +1415,6 @@
     "selectDay": "Tag wählen: {{date}}"
   },
   "accounts": {
-    "primary": "Haupt",
     "add": {
       "title": "Postfach hinzufügen",
       "intro": "Das Passwort wird nur für diese Sitzung benötigt: Es wird nicht gespeichert und verschwindet beim Abmelden.",

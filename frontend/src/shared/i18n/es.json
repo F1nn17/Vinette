@@ -69,7 +69,6 @@
     }
   },
   "mailbox": {
-    "title": "Correo",
     "nav": "Carpetas",
     "list": "Lista de mensajes",
     "reader": "Panel de lectura",
@@ -615,14 +614,10 @@
     }
   },
   "signOutDialog": {
-    "title": "¿Cerrar sesión?",
-    "titleEverywhere": "¿Cerrar sesión en todos los dispositivos?",
-    "text": "Este navegador guarda sus claves para el correo protegido de {{address}}.",
+    "text": "La casilla elimina las claves de todos los buzones de esta sesión: {{addresses}}.",
     "deleteKeys": "Eliminar las claves de este navegador",
-    "warning": "Sin una copia de su clave no podrá leer sus mensajes cifrados anteriores.",
-    "everywhereNote": "Las claves solo se eliminan de este navegador: en sus otros dispositivos permanecen.",
-    "confirm": "Cerrar sesión",
-    "failed": "No se han podido eliminar las claves y su sesión sigue abierta. Inténtelo de nuevo o desmarque la casilla."
+    "warning": "Sin copia de la clave no podrá leer los mensajes cifrados anteriores.",
+    "failed": "No se eliminaron las claves; su sesión sigue abierta. Inténtelo de nuevo."
   },
   "account": {
     "title": "Cuenta",
@@ -750,7 +745,6 @@
   },
   "sidebar": {
     "compose": "Redactar",
-    "account": "Cuenta",
     "labels": "Etiquetas",
     "noLabels": "Aún no hay etiquetas.",
     "storage": "{{used}} de {{limit}} usados",
@@ -799,7 +793,6 @@
     },
     "empty": "Aquí no hay nada. Prueba con otro filtro.",
     "noFolder": "Esa carpeta no existe.",
-    "more": "Mostrar más",
     "group": {
       "today": "Hoy",
       "yesterday": "Ayer",
@@ -1331,7 +1324,6 @@
   },
   "calendar": {
     "title": "Calendario",
-    "navLabel": "Calendario",
     "list": "Eventos",
     "today": "Hoy",
     "previousWeek": "Semana anterior",
@@ -1345,7 +1337,6 @@
     "allDay": "Todo el día",
     "empty": "No hay eventos en este periodo.",
     "loading": "Cargando el calendario…",
-    "unavailable": "El calendario no está disponible ahora. Inténtalo más tarde.",
     "retry": "Reintentar",
     "disabled": "El calendario no está configurado aquí.",
     "truncated": "No se muestran todos los eventos. Elige un periodo más corto.",
@@ -1354,12 +1345,10 @@
     "day": "Eventos, {{date}}",
     "today_heading": "Hoy, {{date}}",
     "noTitle": "Sin título",
-    "repeating": "Se repite",
     "tentative": "Provisional",
     "eventAt": "{{title}}, {{time}}",
     "eventAtPlace": "{{title}}, {{time}}, {{place}}",
     "eventAllDay": "{{title}}, todo el día",
-    "createAt": "Evento nuevo: {{date}}, {{time}}",
     "event": {
       "newTitle": "Evento nuevo",
       "editTitle": "Evento",
@@ -1444,7 +1433,6 @@
     "selectDay": "Elegir el día: {{date}}"
   },
   "accounts": {
-    "primary": "principal",
     "add": {
       "title": "Añadir un buzón",
       "intro": "La contraseña solo se necesita para esta sesión: no se guarda y desaparece al cerrar sesión.",
