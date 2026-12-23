@@ -1,4 +1,5 @@
 import { expect, test, type Page } from './test';
+import { expectAccessible, expectNamesMatchText } from './a11y-helpers';
 import { accounts, signIn } from './helpers';
 
 // The calendar (VIN-225): the real backend against a real CalDAV server, the Radicale of `make dev-mail` (the config of Playwright points
@@ -69,6 +70,32 @@ test('an event is made, seen in the week and the month, changed and deleted', as
     await page.getByRole('button', { name: 'Удалить', exact: true }).click();
     await page.getByRole('button', { name: 'Удалить событие' }).click();
     await expect(page.getByRole('button', { name: PREFIX })).toHaveCount(0);
+  } finally {
+    await removeOwn(page).catch(() => undefined);
+  }
+});
+
+test('the blocks of the week grid are named by what they show, with a place and without (WCAG 2.5.3)', async ({
+  page,
+}) => {
+  await signIn(page, accounts.bob);
+  try {
+    await page.goto('/calendar');
+    await expect(page.getByRole('heading', { level: 1, name: 'Календарь' })).toBeVisible();
+    await removeOwn(page);
+
+    // Timed events (the default of the form): only those are drawn as blocks of the grid.
+    const titles = [`${PREFIX}блок ${Date.now()}`, `${PREFIX}блок с местом ${Date.now()}`];
+    for (const [index, title] of titles.entries()) {
+      await page.getByRole('button', { name: 'Создать событие' }).first().click();
+      await page.getByLabel('Название', { exact: true }).fill(title);
+      if (index === 1) await page.getByLabel('Место', { exact: true }).fill('Переговорная');
+      await page.getByRole('button', { name: 'Сохранить' }).click();
+      await expect(page.getByRole('button', { name: title })).toBeVisible();
+    }
+
+    await expectNamesMatchText(page, 'the week with events');
+    await expectAccessible(page, 'the week with events');
   } finally {
     await removeOwn(page).catch(() => undefined);
   }
