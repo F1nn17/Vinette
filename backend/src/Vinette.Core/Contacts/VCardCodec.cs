@@ -74,7 +74,6 @@ public static class VCardCodec
     private sealed record Line(string Name, string Parameters, string Value, string Unfolded);
 
     /// <summary>Reads a card; null if it is not a vCard or has nothing to show (no name and no address).</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1502", Justification = "Complexity 27 when the limit of 25 was introduced (VIN-316).")]
     public static Contact? Parse(string id, string? etag, string card)
     {
         if (card.Length is 0 or > MaxCardLength)
@@ -88,52 +87,18 @@ public static class VCardCodec
             return null;
         }
 
-        string? uid = null, fn = null, n = null, org = null, note = null;
-        var emails = new List<ContactEmail>();
-        var phones = new List<ContactPhone>();
-        var groups = new List<string>();
+        var read = new CardFields();
         foreach (var line in lines.Skip(1))
         {
-            switch (line.Name)
+            if (line.Name == "END")
             {
-                case "END":
-                    goto done;
-                case "UID":
-                    uid ??= Unescape(line.Value);
-                    break;
-                case "FN":
-                    fn ??= Unescape(line.Value).Trim();
-                    break;
-                case "N":
-                    n ??= NameFromN(line.Value);
-                    break;
-                case "EMAIL" when emails.Count < ContactInput.MaxItems && Unescape(line.Value).Trim() is { Length: > 0 } email:
-                    emails.Add(new ContactEmail(email, TypeOf(line.Parameters, "work", "home")));
-                    break;
-                case "TEL" when phones.Count < ContactInput.MaxItems && Unescape(line.Value).Trim() is { Length: > 0 } phone:
-                    phones.Add(new ContactPhone(StripTel(phone), TypeOf(line.Parameters, "work", "home", "cell", "fax")));
-                    break;
-                case "ORG":
-                    org ??= string.Join(", ", Split(line.Value, ';').Select(Unescape).Where(p => p.Length > 0));
-                    break;
-                case "NOTE":
-                    note ??= Unescape(line.Value);
-                    break;
-                case "CATEGORIES":
-                    groups.AddRange(Split(line.Value, ',').Select(g => Unescape(g).Trim()).Where(g => g.Length > 0));
-                    break;
-                default:
-                    break;
+                break;
             }
+
+            read.Take(line);
         }
 
-    done:
-        var name = !string.IsNullOrWhiteSpace(fn) ? fn : !string.IsNullOrWhiteSpace(n) ? n : org ?? string.Empty;
-        if (string.IsNullOrWhiteSpace(name))
-        {
-            name = emails.Count > 0 ? emails[0].Value : string.Empty;
-        }
-
+        var name = read.ShownName();
         if (string.IsNullOrWhiteSpace(name))
         {
             return null;
@@ -142,13 +107,75 @@ public static class VCardCodec
         return new Contact(
             id,
             etag,
-            string.IsNullOrWhiteSpace(uid) ? id : uid.Trim(),
+            string.IsNullOrWhiteSpace(read.Uid) ? id : read.Uid.Trim(),
             Cap(name, ContactInput.MaxTextLength),
-            emails,
-            phones,
-            Cap(org ?? string.Empty, ContactInput.MaxTextLength),
-            Cap(note ?? string.Empty, ContactInput.MaxNoteLength),
-            [.. groups.Distinct(StringComparer.CurrentCultureIgnoreCase).Take(ContactInput.MaxItems)]);
+            read.Emails,
+            read.Phones,
+            Cap(read.Organization ?? string.Empty, ContactInput.MaxTextLength),
+            Cap(read.Note ?? string.Empty, ContactInput.MaxNoteLength),
+            [.. read.Groups.Distinct(StringComparer.CurrentCultureIgnoreCase).Take(ContactInput.MaxItems)]);
+    }
+
+    /// <summary>The properties of a card that Vinette shows, as they are read; of a single one the first counts.</summary>
+    private sealed class CardFields
+    {
+        private string? fullName;
+        private string? structuredName;
+
+        public string? Uid { get; private set; }
+
+        public string? Organization { get; private set; }
+
+        public string? Note { get; private set; }
+
+        public List<ContactEmail> Emails { get; } = [];
+
+        public List<ContactPhone> Phones { get; } = [];
+
+        public List<string> Groups { get; } = [];
+
+        public void Take(Line line)
+        {
+            switch (line.Name)
+            {
+                case "UID":
+                    Uid ??= Unescape(line.Value);
+                    break;
+                case "FN":
+                    fullName ??= Unescape(line.Value).Trim();
+                    break;
+                case "N":
+                    structuredName ??= NameFromN(line.Value);
+                    break;
+                case "EMAIL" when Emails.Count < ContactInput.MaxItems && Unescape(line.Value).Trim() is { Length: > 0 } email:
+                    Emails.Add(new ContactEmail(email, TypeOf(line.Parameters, "work", "home")));
+                    break;
+                case "TEL" when Phones.Count < ContactInput.MaxItems && Unescape(line.Value).Trim() is { Length: > 0 } phone:
+                    Phones.Add(new ContactPhone(StripTel(phone), TypeOf(line.Parameters, "work", "home", "cell", "fax")));
+                    break;
+                case "ORG":
+                    Organization ??= string.Join(", ", Split(line.Value, ';').Select(Unescape).Where(p => p.Length > 0));
+                    break;
+                case "NOTE":
+                    Note ??= Unescape(line.Value);
+                    break;
+                case "CATEGORIES":
+                    Groups.AddRange(Split(line.Value, ',').Select(g => Unescape(g).Trim()).Where(g => g.Length > 0));
+                    break;
+            }
+        }
+
+        /// <summary>The full name, else the name from its parts, else the organization, else the first address; empty if there is none.</summary>
+        public string ShownName()
+        {
+            var name = !string.IsNullOrWhiteSpace(fullName) ? fullName : !string.IsNullOrWhiteSpace(structuredName) ? structuredName : Organization ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                name = Emails.Count > 0 ? Emails[0].Value : string.Empty;
+            }
+
+            return name;
+        }
     }
 
     /// <summary>
