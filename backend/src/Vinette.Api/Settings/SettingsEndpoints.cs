@@ -114,7 +114,6 @@ public static class SettingsEndpoints
     private static async Task<IResult> GetAsync(ClaimsPrincipal user, IUserSettingsStore store, CancellationToken cancellationToken) =>
         Results.Ok(ToDto(await store.GetAsync(user.Identity!.Name!, cancellationToken)));
 
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1502", Justification = "Complexity 48 when the limit of 25 was introduced (VIN-316).")]
     private static async Task<IResult> PatchAsync(SettingsPatch? patch, HttpContext http, ClaimsPrincipal user, IUserSettingsStore store, Vinette.Api.Audit.IAuditLog audit, Microsoft.Extensions.Options.IOptions<Vinette.Api.Configuration.IdentityOptions> identityOptions, CancellationToken cancellationToken)
     {
         if (patch is null)
@@ -122,148 +121,190 @@ public static class SettingsEndpoints
             return Bad("The body must be a JSON object with the settings to change.");
         }
 
-        ListDensity? density = null;
-        if (patch.Density is not null)
+        // The order of the checks is the order of the refusals: of several unusable members the first one is reported.
+        if (ValueProblem(patch) is { } problem)
         {
-            density = patch.Density switch
-            {
-                "comfortable" => ListDensity.Comfortable,
-                "compact" => ListDensity.Compact,
-                _ => null,
-            };
-            if (density is null)
-            {
-                return Bad("density must be comfortable or compact.");
-            }
-        }
-
-        if (patch.UndoSendSeconds is { } undo && !UserSettings.UndoSendChoices.Contains(undo))
-        {
-            return Bad("undoSendSeconds must be 0, 5, 10, 20 or 30.");
-        }
-
-        if (patch.NotificationFolders is { } folders && (folders.Count > UserSettings.MaxNotificationFolders || folders.Any(string.IsNullOrEmpty)))
-        {
-            return Bad("notificationFolders takes at most 10 folder paths.");
-        }
-
-        if (string.IsNullOrWhiteSpace(patch.TrustImagesFrom ?? "x") || string.IsNullOrWhiteSpace(patch.UntrustImagesFrom ?? "x"))
-        {
-            return Bad("An address to trust or to stop trusting must not be empty.");
+            return Bad(problem);
         }
 
         List<Identity>? identities = null;
-        if (patch.Identities is not null)
+        if (patch.Identities is not null && !TryReadIdentities(patch.Identities, user.Identity!.Name!, identityOptions.Value, out identities, out var refusal))
         {
-            identities = [];
-            foreach (var input in patch.Identities)
-            {
-                var address = (input.Address ?? string.Empty).Trim();
-                if (!UserSettings.IsAddress(address))
-                {
-                    return Bad("A sender address must be an address (name@domain) without spaces.");
-                }
-
-                // The name of the user is the key of the mailbox; of an extra account (VIN-247) it is the login with the server id after it. Such an account
-                // has the domain of its own login only: the domains the administrator allowed are those of the organization's mailbox.
-                var login = Vinette.Core.Mail.MailCredentials.LoginOf(user.Identity!.Name!);
-                var extra = login.Length != user.Identity.Name!.Length;
-                if (!SenderIdentity.DomainAllowed(address, login, extra ? identityOptions.Value.WithoutDelegations() : identityOptions.Value))
-                {
-                    return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "This address is on a domain you may not send from.", extensions: new Dictionary<string, object?> { ["code"] = ErrorCodes.IdentityNotAllowed });
-                }
-
-                // The mailbox itself is always there: it is not kept in the list.
-                if (!string.Equals(address, login, StringComparison.OrdinalIgnoreCase))
-                {
-                    identities.Add(new Identity(address, (input.Name ?? string.Empty).Trim()));
-                }
-            }
+            return refusal;
         }
 
-        List<SavedSearchInput>? searches = patch.SavedSearches;
-        if (searches is not null)
+        if (patch.SavedSearches is not null && SavedSearchProblem(patch.SavedSearches) is { } searchProblem)
         {
-            foreach (var input in searches)
-            {
-                var text = (input.Query ?? string.Empty).TrimStart('?');
-                if (text.Length is 0 or > Vinette.Api.Mail.SearchEndpoints.MaxQueryLength
-                    || !Vinette.Api.Mail.SearchEndpoints.TryParse(Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(text).ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal), out _, out _))
-                {
-                    return Bad(text.Length == 0 ? "A saved search needs a query." : "The query of a saved search is not a search the application accepts.");
-                }
-            }
+            return Bad(searchProblem);
         }
 
         try
         {
-            var saved = await store.UpdateAsync(
-                user.Identity!.Name!,
-                current =>
-                {
-                    var changed = current with
-                    {
-                        Density = density ?? current.Density,
-                        GroupConversations = patch.GroupConversations ?? current.GroupConversations,
-                        UndoSendSeconds = patch.UndoSendSeconds ?? current.UndoSendSeconds,
-                        Language = patch.Language is null ? current.Language : patch.Language.Length == 0 ? null : patch.Language,
-                        LabelColors = patch.LabelColors is null ? current.LabelColors : new Dictionary<string, string>(patch.LabelColors),
-                    };
-                    if (patch.Signatures is not null)
-                    {
-                        changed = WithSignatures(changed, patch.Signatures);
-                    }
-
-                    if (patch.ReplyTemplates is not null)
-                    {
-                        changed = WithReplyTemplates(changed, patch.ReplyTemplates);
-                    }
-
-                    if (identities is not null)
-                    {
-                        changed = changed with { Identities = identities };
-                    }
-
-                    if (patch.NotificationFolders is not null)
-                    {
-                        changed = changed with { NotificationFolders = [.. patch.NotificationFolders.Distinct(StringComparer.Ordinal)] };
-                    }
-
-                    if (searches is not null)
-                    {
-                        changed = WithSavedSearches(changed, searches);
-                    }
-
-                    if (patch.UntrustImagesFrom is not null)
-                    {
-                        changed = changed.WithImageSender(patch.UntrustImagesFrom, trusted: false);
-                    }
-
-                    return patch.TrustImagesFrom is null ? changed : changed.WithImageSender(patch.TrustImagesFrom, trusted: true);
-                },
-                cancellationToken);
+            var saved = await store.UpdateAsync(user.Identity!.Name!, current => Changed(current, patch, identities), cancellationToken);
             // Which settings were changed, not their values (a signature is text the person wrote).
-            var fields = new List<string>();
-            if (patch.Density is not null) { fields.Add("density"); }
-            if (patch.Language is not null) { fields.Add("language"); }
-            if (patch.GroupConversations is not null) { fields.Add("groupConversations"); }
-            if (patch.LabelColors is not null) { fields.Add("labelColors"); }
-            if (patch.TrustImagesFrom is not null) { fields.Add("trustImagesFrom"); }
-            if (patch.UntrustImagesFrom is not null) { fields.Add("untrustImagesFrom"); }
-            if (patch.UndoSendSeconds is not null) { fields.Add("undoSendSeconds"); }
-            if (patch.ReplyTemplates is not null) { fields.Add("replyTemplates"); }
-            if (patch.Signatures is not null) { fields.Add("signatures"); }
-            if (patch.Identities is not null) { fields.Add("identities"); }
-            if (patch.SavedSearches is not null) { fields.Add("savedSearches"); }
-            if (patch.NotificationFolders is not null) { fields.Add("notificationFolders"); }
-
-            audit.Record(new Vinette.Api.Audit.AuditEvent("settings.change", "succeeded", user.Identity!.Name, http.Connection.RemoteIpAddress?.ToString(), new Dictionary<string, string> { ["fields"] = string.Join(',', fields) }));
+            var details = new Dictionary<string, string> { ["fields"] = string.Join(',', ChangedFields(patch)) };
+            audit.Record(new Vinette.Api.Audit.AuditEvent("settings.change", "succeeded", user.Identity!.Name, http.Connection.RemoteIpAddress?.ToString(), details));
             return Results.Ok(ToDto(saved));
         }
         catch (InvalidSettingsException exception)
         {
             return Bad(exception.Message);
         }
+    }
+
+    private static ListDensity? DensityOf(string? name) => name switch
+    {
+        "comfortable" => ListDensity.Comfortable,
+        "compact" => ListDensity.Compact,
+        _ => null,
+    };
+
+    /// <summary>What is wrong with a member that can be judged by itself; null if nothing is.</summary>
+    private static string? ValueProblem(SettingsPatch patch)
+    {
+        if (patch.Density is not null && DensityOf(patch.Density) is null)
+        {
+            return "density must be comfortable or compact.";
+        }
+
+        if (patch.UndoSendSeconds is { } undo && !UserSettings.UndoSendChoices.Contains(undo))
+        {
+            return "undoSendSeconds must be 0, 5, 10, 20 or 30.";
+        }
+
+        if (patch.NotificationFolders is { } folders && (folders.Count > UserSettings.MaxNotificationFolders || folders.Any(string.IsNullOrEmpty)))
+        {
+            return "notificationFolders takes at most 10 folder paths.";
+        }
+
+        return string.IsNullOrWhiteSpace(patch.TrustImagesFrom ?? "x") || string.IsNullOrWhiteSpace(patch.UntrustImagesFrom ?? "x")
+            ? "An address to trust or to stop trusting must not be empty."
+            : null;
+    }
+
+    /// <summary>The addresses «From» to keep for the user called <paramref name="name"/>; false with the refusal if one of them may not be used.</summary>
+    private static bool TryReadIdentities(
+        List<IdentityInput> inputs,
+        string name,
+        Vinette.Api.Configuration.IdentityOptions options,
+        out List<Identity> identities,
+        [System.Diagnostics.CodeAnalysis.NotNullWhen(false)] out IResult? refusal)
+    {
+        // The name of the user is the key of the mailbox; of an extra account (VIN-247) it is the login with the server id after it. Such an account
+        // has the domain of its own login only: the domains the administrator allowed are those of the organization's mailbox.
+        var login = Vinette.Core.Mail.MailCredentials.LoginOf(name);
+        var allowed = login.Length != name.Length ? options.WithoutDelegations() : options;
+        identities = [];
+        refusal = null;
+        foreach (var input in inputs)
+        {
+            var address = (input.Address ?? string.Empty).Trim();
+            if (!UserSettings.IsAddress(address))
+            {
+                refusal = Bad("A sender address must be an address (name@domain) without spaces.");
+                return false;
+            }
+
+            if (!SenderIdentity.DomainAllowed(address, login, allowed))
+            {
+                refusal = Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "This address is on a domain you may not send from.", extensions: new Dictionary<string, object?> { ["code"] = ErrorCodes.IdentityNotAllowed });
+                return false;
+            }
+
+            // The mailbox itself is always there: it is not kept in the list.
+            if (!string.Equals(address, login, StringComparison.OrdinalIgnoreCase))
+            {
+                identities.Add(new Identity(address, (input.Name ?? string.Empty).Trim()));
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>What is wrong with the queries of the searches to keep; null if each is a search the application accepts.</summary>
+    private static string? SavedSearchProblem(List<SavedSearchInput> inputs)
+    {
+        foreach (var input in inputs)
+        {
+            var text = (input.Query ?? string.Empty).TrimStart('?');
+            if (text.Length is 0 or > Vinette.Api.Mail.SearchEndpoints.MaxQueryLength
+                || !Vinette.Api.Mail.SearchEndpoints.TryParse(Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(text).ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal), out _, out _))
+            {
+                return text.Length == 0 ? "A saved search needs a query." : "The query of a saved search is not a search the application accepts.";
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>The settings with the members of the change applied to them; <paramref name="identities"/> are the addresses as they were read from it.</summary>
+    private static UserSettings Changed(UserSettings current, SettingsPatch patch, List<Identity>? identities) =>
+        WithPictureSenders(WithLists(WithChoices(current, patch), patch, identities), patch);
+
+    private static UserSettings WithChoices(UserSettings current, SettingsPatch patch) => current with
+    {
+        Density = DensityOf(patch.Density) ?? current.Density,
+        GroupConversations = patch.GroupConversations ?? current.GroupConversations,
+        UndoSendSeconds = patch.UndoSendSeconds ?? current.UndoSendSeconds,
+        Language = patch.Language is null ? current.Language : patch.Language.Length == 0 ? null : patch.Language,
+        LabelColors = patch.LabelColors is null ? current.LabelColors : new Dictionary<string, string>(patch.LabelColors),
+    };
+
+    private static UserSettings WithLists(UserSettings changed, SettingsPatch patch, List<Identity>? identities)
+    {
+        if (patch.Signatures is not null)
+        {
+            changed = WithSignatures(changed, patch.Signatures);
+        }
+
+        if (patch.ReplyTemplates is not null)
+        {
+            changed = WithReplyTemplates(changed, patch.ReplyTemplates);
+        }
+
+        if (identities is not null)
+        {
+            changed = changed with { Identities = identities };
+        }
+
+        if (patch.NotificationFolders is not null)
+        {
+            changed = changed with { NotificationFolders = [.. patch.NotificationFolders.Distinct(StringComparer.Ordinal)] };
+        }
+
+        return patch.SavedSearches is null ? changed : WithSavedSearches(changed, patch.SavedSearches);
+    }
+
+    /// <summary>A sender taken away and one added in the same change: the taking away comes first.</summary>
+    private static UserSettings WithPictureSenders(UserSettings changed, SettingsPatch patch)
+    {
+        if (patch.UntrustImagesFrom is not null)
+        {
+            changed = changed.WithImageSender(patch.UntrustImagesFrom, trusted: false);
+        }
+
+        return patch.TrustImagesFrom is null ? changed : changed.WithImageSender(patch.TrustImagesFrom, trusted: true);
+    }
+
+    /// <summary>The names of the members the change holds, as the audit log writes them.</summary>
+    private static IEnumerable<string> ChangedFields(SettingsPatch patch)
+    {
+        (string Name, object? Value)[] members =
+        [
+            ("density", patch.Density),
+            ("language", patch.Language),
+            ("groupConversations", patch.GroupConversations),
+            ("labelColors", patch.LabelColors),
+            ("trustImagesFrom", patch.TrustImagesFrom),
+            ("untrustImagesFrom", patch.UntrustImagesFrom),
+            ("undoSendSeconds", patch.UndoSendSeconds),
+            ("replyTemplates", patch.ReplyTemplates),
+            ("signatures", patch.Signatures),
+            ("identities", patch.Identities),
+            ("savedSearches", patch.SavedSearches),
+            ("notificationFolders", patch.NotificationFolders),
+        ];
+        return members.Where(m => m.Value is not null).Select(m => m.Name);
     }
 
     /// <summary>The settings with the signatures replaced: those that exist keep their ids, new ones get one, line ends are normalized.</summary>
