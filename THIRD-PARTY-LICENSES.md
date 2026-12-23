@@ -101,12 +101,12 @@ Components that are only used to build and test Vinette are not listed. The .NET
 | npm | whatwg-url | 5.0.0 | MIT |
 | npm | whatwg-url | 17.3.2 | MIT |
 | npm | ws | 7.5.14 | MIT |
-| NuGet | AngleSharp | 1.11.1 | MIT |
-| NuGet | AngleSharp.Css | 1.6.0 | MIT |
+| NuGet | AngleSharp | 1.11.3 | MIT |
+| NuGet | AngleSharp.Css | 1.6.1 | MIT |
 | NuGet | BouncyCastle.Cryptography | 2.7.0 | MIT |
 | NuGet | Fido2 | 4.3.3 | MIT |
 | NuGet | Fido2.Models | 4.3.3 | MIT |
-| NuGet | HtmlSanitizer | 11.0.90 | MIT |
+| NuGet | HtmlSanitizer | 11.0.103 | MIT |
 | NuGet | libsodium | 1.0.20.1 | ISC |
 | NuGet | MailKit | 5.2.0 | MIT |
 | NuGet | Microsoft.AspNetCore.Authentication.OpenIdConnect | 11.0.1 | MIT |
