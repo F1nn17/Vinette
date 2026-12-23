@@ -3,13 +3,13 @@ import type { CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/shared/lib/cn';
 import { useCalendarLook } from './calendar-colors';
-import { eventName, formatTime } from './format';
+import { eventName, formatTime, timeLabel } from './format';
 import type { Occurrence } from './occurrences';
 
 /**
- * One event as a button (it opens the event). The name starts with the visible text (WCAG 2.5.3): the title, or for a timed chip the start and the
- * title, which is the order the chip shows them in. `block` is the tall form of the week grid (title, time, place);
- * `chip` is one line (all-day strip, month cells, the day list).
+ * One event as a button (it opens the event). The name starts with the visible text (WCAG 2.5.3), in the order it is shown: a timed chip has the start
+ * and the title, a block of the week grid the title, the start and the place (the end, which the block shows by its height, comes after). `block` is
+ * the tall form of the week grid; `chip` is one line (all-day strip, month cells, the day list).
  */
 export function EventButton({
   occurrence,
@@ -27,13 +27,20 @@ export function EventButton({
   const title = item.title || t('calendar.noTitle');
   const place = item.location;
   const look = useCalendarLook(item.calendar);
-  const name = eventName(occurrence, i18n.language, t);
-  const shownStart =
-    form === 'chip' && !occurrence.allDay ? `${formatTime(occurrence.start, i18n.language)} ` : '';
+  const start = formatTime(occurrence.start, i18n.language);
+  // The second line of a block; only timed events are drawn as blocks.
+  const details = place ? `${start} · ${place}` : start;
+  let name = eventName(occurrence, i18n.language, t);
+  if (form === 'block') {
+    name = `${title} ${details}`;
+    if (occurrence.end > occurrence.start) name += `, ${timeLabel(occurrence, i18n.language, t)}`;
+  } else if (!occurrence.allDay) {
+    name = `${start} ${name}`;
+  }
   return (
     <button
       type="button"
-      aria-label={shownStart + name}
+      aria-label={name}
       title={item.tentative ? t('calendar.tentative') : undefined}
       style={style}
       onClick={(event) => {
@@ -55,18 +62,14 @@ export function EventButton({
               <Repeat aria-hidden size={14} strokeWidth={1.8} className="shrink-0" />
             )}
           </span>
-          <span className="block truncate text-meta text-text-2">
-            {formatTime(occurrence.start, i18n.language)}
-            {place ? ` · ${place}` : ''}
-          </span>
+          {/* Not drawn between two lines; it keeps the title and the time apart in the text (WCAG 2.5.3). */}{' '}
+          <span className="block truncate text-meta text-text-2">{details}</span>
         </>
       ) : (
         <>
           {!occurrence.allDay && (
             <>
-              <span className="shrink-0 text-text-2">
-                {formatTime(occurrence.start, i18n.language)}
-              </span>
+              <span className="shrink-0 text-text-2">{start}</span>
               {/* Not drawn in a flex row; it keeps the two words apart in the text (WCAG 2.5.3). */}{' '}
             </>
           )}

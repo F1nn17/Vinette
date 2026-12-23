@@ -199,9 +199,11 @@ describe('CalendarScreen: the week', () => {
     renderScreen();
 
     const event = await screen.findByRole('button', {
-      name: /^Планёрка, .*10:00.*11:00, Переговорная$/u,
+      name: /^Планёрка 10:00 · Переговорная, 10:00.*11:00$/u,
     });
     expect(event).toBeVisible();
+    // The name starts with the text of the block, the title apart from the time (WCAG 2.5.3).
+    expect(event.textContent).toBe('Планёрка 10:00 · Переговорная');
     // A two-day event is in the strip of each of its days.
     expect(screen.getAllByRole('button', { name: /^Отпуск, весь день$/u })).toHaveLength(2);
     expect(document.querySelector('[aria-live="polite"]')).toHaveTextContent(

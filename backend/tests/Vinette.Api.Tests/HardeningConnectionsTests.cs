@@ -22,6 +22,8 @@ public sealed class HardeningConnectionsTests
     [InlineData("Smtp:Security=None")]
     [InlineData("Imap:AllowInvalidCertificate=true")]
     [InlineData("Smtp:AllowInvalidCertificate=true")]
+    [InlineData("Imap:SkipCertificateRevocationCheck=true")]
+    [InlineData("Smtp:SkipCertificateRevocationCheck=true")]
     public void An_Unprotected_Mail_Server_Elsewhere_Is_Refused(string setting)
     {
         var (key, value) = (setting.Split('=')[0], setting.Split('=')[1]);
@@ -39,6 +41,10 @@ public sealed class HardeningConnectionsTests
     [InlineData("::1")]
     public void The_Machine_Itself_Needs_No_Tls(string host) =>
         Assert.True(Validate(("Imap:Host", host), ("Imap:Security", "None"), ("Smtp:Host", host), ("Smtp:Security", "None"), ("Redis:ConnectionString", host.Contains(':') ? "[::1]:6379" : host + ":6379")).Succeeded);
+
+    [Fact]
+    public void The_Revocation_Check_May_Be_Skipped_For_The_Machine_Itself() =>
+        Assert.True(Validate(("Imap:Host", "localhost"), ("Imap:SkipCertificateRevocationCheck", "true")).Succeeded);
 
     [Fact]
     public void Filters_Count_Only_When_They_Are_On_And_Use_The_Mail_Host_By_Default()

@@ -72,7 +72,7 @@ submission inet n - n - - smtpd
 - **Отправитель — адрес ящика пользователя.** Если сервер проверяет, что отправитель совпадает с логином (`smtpd_sender_login_maps`, `reject_sender_login_mismatch`), Vinette проходит проверку. Адреса «От», добавленные пользователем (псевдонимы), Postfix пропускает, только если они значатся за этим ящиком в `smtpd_sender_login_maps` (у docker-mailserver — в `postfix-virtual.cf` при `SPOOF_PROTECTION=1`); иначе пользователь видит «Почта не разрешает писать с этого адреса» (`sender_rejected`). Проверено e2e на dev-почте (`frontend/e2e/sender-address.spec.ts`).
 - **Скрытые получатели** (Bcc) идут только в конверте и в письме не пишутся.
 - Размер письма: у сервера свой предел (`message_size_limit` в Postfix). Вложения растут примерно на треть при отправке; держите `Attachments:MaxTotalBytes` ниже предела сервера, делённого на 1,4.
-- Тот же сертификат, та же проверка: `Smtp:Security` и `Smtp:AllowInvalidCertificate`, как у IMAP.
+- Тот же сертификат, та же проверка: `Smtp:Security`, `Smtp:AllowInvalidCertificate` и `Smtp:SkipCertificateRevocationCheck`, как у IMAP. Сертификат своего удостоверяющего центра без CRL и OCSP — см. [руководство администратора](admin-guide.md).
 
 ## Фильтры, автоответ и пересылка (ManageSieve)
 
