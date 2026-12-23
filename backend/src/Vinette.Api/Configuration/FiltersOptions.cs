@@ -31,6 +31,12 @@ public sealed class FiltersOptions : IValidatableObject
     public bool AllowInvalidCertificate { get; set; }
 
     /// <summary>
+    /// Do not ask whether the certificate of the ManageSieve server was revoked (VIN-353); as <c>Imap:SkipCertificateRevocationCheck</c>, and set apart from it, also
+    /// when <see cref="Host"/> is empty: <b>a revoked certificate is accepted</b>. Off by default, and refused with <c>Hardening:Enabled</c> for a server on another machine.
+    /// </summary>
+    public bool SkipCertificateRevocationCheck { get; set; }
+
+    /// <summary>
     /// Whether users may have their mail sent on to other addresses (the forwarding and the rule action "send a copy"). On by default; an administrator who
     /// does not want mail to leave through Vinette turns it off (the mail server's own rules apply either way).
     /// </summary>

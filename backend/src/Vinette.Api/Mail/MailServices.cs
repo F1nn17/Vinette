@@ -56,7 +56,7 @@ public static class MailServices
 
             var imap = provider.GetRequiredService<IOptions<ImapOptions>>().Value;
             var host = string.IsNullOrWhiteSpace(filters.Host) ? imap.Host : filters.Host;
-            return new ManageSieveFilters(new ManageSieveSettings(host, filters.Port, filters.Security, filters.Timeout, filters.AllowInvalidCertificate));
+            return new ManageSieveFilters(new ManageSieveSettings(host, filters.Port, filters.Security, filters.Timeout, filters.AllowInvalidCertificate, filters.SkipCertificateRevocationCheck));
         });
         services.AddSingleton<IMailboxWatcher>(provider =>
         {

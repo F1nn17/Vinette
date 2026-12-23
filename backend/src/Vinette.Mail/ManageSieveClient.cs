@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Net.Security;
 using System.Net.Sockets;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 
 namespace Vinette.Mail;
@@ -29,7 +30,7 @@ internal sealed class ManageSieveClient : IAsyncDisposable
     private Stream? stream;
     private readonly byte[] one = new byte[1];
 
-    public static async Task<ManageSieveClient> ConnectAsync(string host, int port, bool implicitTls, bool startTls, RemoteCertificateValidationCallback? validate, TimeSpan timeout, CancellationToken cancellationToken)
+    public static async Task<ManageSieveClient> ConnectAsync(string host, int port, bool implicitTls, bool startTls, RemoteCertificateValidationCallback? validate, bool checkRevocation, TimeSpan timeout, CancellationToken cancellationToken)
     {
         var client = new ManageSieveClient();
         try
@@ -39,7 +40,7 @@ internal sealed class ManageSieveClient : IAsyncDisposable
             client.stream = client.tcp.GetStream();
             if (implicitTls)
             {
-                await client.UpgradeAsync(host, validate, cancellationToken).ConfigureAwait(false);
+                await client.UpgradeAsync(host, validate, checkRevocation, cancellationToken).ConfigureAwait(false);
             }
 
             var capabilities = await client.ReadResponseAsync(cancellationToken).ConfigureAwait(false);
@@ -51,7 +52,7 @@ internal sealed class ManageSieveClient : IAsyncDisposable
                 }
 
                 await client.CommandAsync("STARTTLS", cancellationToken).ConfigureAwait(false);
-                await client.UpgradeAsync(host, validate, cancellationToken).ConfigureAwait(false);
+                await client.UpgradeAsync(host, validate, checkRevocation, cancellationToken).ConfigureAwait(false);
                 _ = await client.ReadResponseAsync(cancellationToken).ConfigureAwait(false); // the capabilities again, now over TLS
             }
 
@@ -64,11 +65,16 @@ internal sealed class ManageSieveClient : IAsyncDisposable
         }
     }
 
-    private async Task UpgradeAsync(string host, RemoteCertificateValidationCallback? validate, CancellationToken cancellationToken)
+    private async Task UpgradeAsync(string host, RemoteCertificateValidationCallback? validate, bool checkRevocation, CancellationToken cancellationToken)
     {
         var tls = new SslStream(stream!, leaveInnerStreamOpen: false, validate);
         stream = tls;
-        await tls.AuthenticateAsClientAsync(new SslClientAuthenticationOptions { TargetHost = host }, cancellationToken).ConfigureAwait(false);
+        await tls.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
+        {
+            TargetHost = host,
+            // Asked as for IMAP and submission (VIN-353); the default of SslStream is not to ask.
+            CertificateRevocationCheckMode = checkRevocation ? X509RevocationMode.Online : X509RevocationMode.NoCheck,
+        }, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task AuthenticateAsync(string user, string password, CancellationToken cancellationToken)
