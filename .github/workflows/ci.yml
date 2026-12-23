@@ -433,6 +433,25 @@ jobs:
           if $base --set networkPolicy.enabled=true >/dev/null 2>&1; then echo "networkPolicy.enabled was accepted without networkPolicy.from" >&2; exit 1; fi
           $base --set networkPolicy.enabled=true --set 'networkPolicy.from[0].namespaceSelector.matchLabels.team=edge' | grep -q 'kind: NetworkPolicy'
 
+      # Behind restrictEgress the addresses of the revocation lists (CRL, OCSP) of the mail server's certificate must be reachable (VIN-357): port 80 by default,
+      # no port and a warning when the list is emptied while the check is still on.
+      - name: Revocation ports behind a network policy
+        run: |
+          base="deploy/helm/vinette --set mail.imap.host=mail.invalid --set networkPolicy.enabled=true --set networkPolicy.restrictEgress=true --set networkPolicy.from[0].namespaceSelector.matchLabels.team=edge"
+          empty="--set-json networkPolicy.revocationPorts=[]"
+          skip="--set mail.imap.skipCertificateRevocationCheck=true --set mail.smtp.skipCertificateRevocationCheck=true"
+          helm template vinette $base -s templates/networkpolicy.yaml | grep -q 'port: 80, protocol: TCP'
+          if helm template vinette $base $empty -s templates/networkpolicy.yaml | grep -q 'port: 80, protocol: TCP'; then echo "port 80 is open although revocationPorts is empty" >&2; exit 1; fi
+          if helm template vinette $base --set networkPolicy.revocationPorts[0]=70000 >/dev/null 2>&1; then echo "a port above 65535 was accepted" >&2; exit 1; fi
+          warns() { helm install vinette $base "$@" --dry-run=client | grep -q 'networkPolicy.revocationPorts is empty'; }
+          if warns; then echo "warned although the port is open" >&2; exit 1; fi
+          warns $empty
+          warns $empty --set mail.imap.skipCertificateRevocationCheck=true
+          warns $empty --set mail.smtp.skipCertificateRevocationCheck=true
+          warns $empty $skip --set-string config.Filters__Enabled=true
+          if warns $empty $skip; then echo "warned although the check is off" >&2; exit 1; fi
+          if warns $empty $skip --set-string config.Filters__Enabled=true --set-string config.Filters__SkipCertificateRevocationCheck=true; then echo "warned although the check is off for the filters too" >&2; exit 1; fi
+
       # Access keys for scripts in files must not be written by two instances (VIN-275): the chart refuses them next to several pods or Redis state, unless the keys are kept in Redis (VIN-276).
       - name: Access keys refuse several pods
         run: |
@@ -519,11 +538,17 @@ jobs:
       - name: High availability in kind
         run: scripts/helm-ha-check.sh
 
+      # A mail server with a certificate that names a revocation list, behind restrictEgress (VIN-357): sign-in answers 503 without the port of the list
+      # and 200 with the default of the chart; the script first makes sure that the cluster enforces policies (scripts/helm-revocation-check.sh).
+      - name: Certificate revocation behind a network policy in kind
+        run: scripts/helm-revocation-check.sh
+
       - name: Show what happened when something failed
         if: failure()
         run: |
           kubectl --namespace mail get all,pvc
           kubectl --namespace mail-ha get all,pvc,pdb || true
+          kubectl --namespace mail-crl get all,networkpolicy || true
           kubectl --namespace mail describe pods
           kubectl --namespace mail logs deployment/vinette || true
 

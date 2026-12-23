@@ -89,6 +89,7 @@
         "enabled": { "type": "boolean" },
         "from": { "type": "array", "items": { "type": "object" } },
         "restrictEgress": { "type": "boolean" },
+        "revocationPorts": { "type": "array", "items": { "type": "integer", "minimum": 1, "maximum": 65535 } },
         "extraPorts": { "type": "array", "items": { "type": "integer", "minimum": 1, "maximum": 65535 } }
       }
     },
