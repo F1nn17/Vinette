@@ -19,7 +19,7 @@
 
   <!-- Single source of truth for the product version. -->
   <PropertyGroup>
-    <VersionPrefix>0.2.0</VersionPrefix>
+    <VersionPrefix>1.0.0</VersionPrefix>
     <Authors>The Vinette Authors</Authors>
     <Company>The Vinette Authors</Company>
     <Product>Vinette</Product>

@@ -82,8 +82,8 @@ journalctl -u vinette -f                 # журнал (строки JSON)
 
 ```bash
 systemctl stop vinette
-rm -rf /opt/vinette/* && cp -r vinette-0.2.0/app/. /opt/vinette/ && chown -R root:root /opt/vinette
-cp vinette-0.2.0/vinette.service /etc/systemd/system/ && systemctl daemon-reload   # если unit-файл изменился
+rm -rf /opt/vinette/* && cp -r vinette-1.0.0/app/. /opt/vinette/ && chown -R root:root /opt/vinette
+cp vinette-1.0.0/vinette.service /etc/systemd/system/ && systemctl daemon-reload   # если unit-файл изменился
 systemctl start vinette
 ```
 

@@ -57,7 +57,7 @@ scripts/backup.sh --docker vinette-data --stop vinette --out ./backups --redis-c
 ```bash
 # Docker: новый том, архив проверяется по .sha256, владелец — пользователь образа (1654)
 scripts/restore.sh --docker vinette-data ./backups/vinette-data-20261220-031500.tgz
-docker run -d --name vinette … -v vinette-data:/data … ghcr.io/f1nn17/vinette:0.3.0
+docker run -d --name vinette … -v vinette-data:/data … ghcr.io/f1nn17/vinette:1.0.0
 
 # Голое железо
 sudo scripts/restore.sh --dir /var/lib/vinette /srv/backups/vinette-data-20261220-031500.tgz --owner vinette:vinette

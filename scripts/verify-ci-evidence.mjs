@@ -210,7 +210,13 @@ function main() {
     if (args.includes('--no-signature')) console.log('Signature: NOT CHECKED (--no-signature).');
     else {
       const repository = option('--repository') ?? 'F1nn17/Vinette';
-      execFileSync('cosign', ['verify-blob', dir, '--bundle', option('--bundle') ?? `${dir}.sigstore.json`, '--certificate-oidc-issuer', 'https://token.actions.githubusercontent.com', '--certificate-identity-regexp', signerIdentity(repository, tag)], { stdio: ['ignore', 'ignore', 'inherit'] });
+      try {
+        execFileSync('cosign', ['verify-blob', dir, '--bundle', option('--bundle') ?? `${dir}.sigstore.json`, '--certificate-oidc-issuer', 'https://token.actions.githubusercontent.com', '--certificate-identity-regexp', signerIdentity(repository, tag)], { stdio: ['ignore', 'ignore', 'inherit'] });
+      } catch (error) {
+        // A missing tool is said in one line, not with a stack; either way the archive is not read.
+        console.error(error.code === 'ENOENT' ? 'cosign was not found: install it, or run with --no-signature (the signature is then NOT checked).' : 'The signature does not verify: the archive is not read.');
+        process.exit(1);
+      }
       console.log('Signature: ok.');
     }
     scratch = mkdtempSync(join(tmpdir(), 'evidence-'));
