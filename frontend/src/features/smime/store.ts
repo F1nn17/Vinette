@@ -27,6 +27,14 @@ function request<T>(r: IDBRequest<T>): Promise<T> {
   });
 }
 
+function done(t: IDBTransaction): Promise<void> {
+  return new Promise((resolve, reject) => {
+    t.oncomplete = () => resolve();
+    t.onabort = () => reject(t.error ?? new Error('IndexedDB failed'));
+    t.onerror = () => reject(t.error ?? new Error('IndexedDB failed'));
+  });
+}
+
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const r = indexedDB.open(DB_NAME, 1);
@@ -44,7 +52,13 @@ export function indexedDbStore(): SmimeStore {
     get: async (address) =>
       (await request((await store('readonly')).get(address))) as OwnIdentity | undefined,
     set: async (identity) => void (await request((await store('readwrite')).put(identity))),
-    remove: async (address) => void (await request((await store('readwrite')).delete(address))),
+    // A deletion counts only when the transaction is committed: "the keys are gone" must be true when it is said (VIN-352).
+    remove: async (address) => {
+      const own = await store('readwrite');
+      const committed = done(own.transaction);
+      own.delete(address);
+      await committed;
+    },
   };
 }
 

@@ -610,6 +610,16 @@
       "ended": "Signed out on that device."
     }
   },
+  "signOutDialog": {
+    "title": "Sign out?",
+    "titleEverywhere": "Sign out on all devices?",
+    "text": "This browser holds your keys for protected mail of {{address}}.",
+    "deleteKeys": "Delete the keys from this browser",
+    "warning": "Without a copy of your key you will not be able to read your earlier encrypted messages.",
+    "everywhereNote": "The keys are deleted from this browser only: on your other devices they stay.",
+    "confirm": "Sign out",
+    "failed": "The keys could not be deleted, and you are still signed in. Try again or clear the checkbox."
+  },
   "account": {
     "title": "Account",
     "menu": "Account menu: {{address}}",

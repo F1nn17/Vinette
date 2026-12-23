@@ -36,6 +36,14 @@ function request<T>(r: IDBRequest<T>): Promise<T> {
   });
 }
 
+function done(t: IDBTransaction): Promise<void> {
+  return new Promise((resolve, reject) => {
+    t.oncomplete = () => resolve();
+    t.onabort = () => reject(t.error ?? new Error('IndexedDB failed'));
+    t.onerror = () => reject(t.error ?? new Error('IndexedDB failed'));
+  });
+}
+
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const r = indexedDB.open(DB_NAME, 1);
@@ -57,8 +65,13 @@ export function indexedDbStore(): PgpStore {
     getOwn: async (address) =>
       (await request((await store('own', 'readonly')).get(address))) as OwnKey | undefined,
     setOwn: async (key) => void (await request((await store('own', 'readwrite')).put(key))),
-    removeOwn: async (address) =>
-      void (await request((await store('own', 'readwrite')).delete(address))),
+    // A deletion counts only when the transaction is committed: "the keys are gone" must be true when it is said (VIN-352).
+    removeOwn: async (address) => {
+      const own = await store('own', 'readwrite');
+      const committed = done(own.transaction);
+      own.delete(address);
+      await committed;
+    },
     listPublic: async (owner) =>
       ((await request((await store('public', 'readonly')).getAll())) as PublicKeyEntry[]).filter(
         (e) => e.owner === owner,

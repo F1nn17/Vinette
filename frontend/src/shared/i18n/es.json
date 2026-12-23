@@ -614,6 +614,16 @@
       "ended": "Se ha cerrado la sesión en ese dispositivo."
     }
   },
+  "signOutDialog": {
+    "title": "¿Cerrar sesión?",
+    "titleEverywhere": "¿Cerrar sesión en todos los dispositivos?",
+    "text": "Este navegador guarda sus claves para el correo protegido de {{address}}.",
+    "deleteKeys": "Eliminar las claves de este navegador",
+    "warning": "Sin una copia de su clave no podrá leer sus mensajes cifrados anteriores.",
+    "everywhereNote": "Las claves solo se eliminan de este navegador: en sus otros dispositivos permanecen.",
+    "confirm": "Cerrar sesión",
+    "failed": "No se han podido eliminar las claves y su sesión sigue abierta. Inténtelo de nuevo o desmarque la casilla."
+  },
   "account": {
     "title": "Cuenta",
     "menu": "Menú de la cuenta: {{address}}",

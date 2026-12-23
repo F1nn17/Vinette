@@ -610,6 +610,16 @@
       "ended": "Auf dem Gerät abgemeldet."
     }
   },
+  "signOutDialog": {
+    "title": "Abmelden?",
+    "titleEverywhere": "Auf allen Geräten abmelden?",
+    "text": "In diesem Browser sind Ihre Schlüssel für geschützte E-Mails von {{address}} gespeichert.",
+    "deleteKeys": "Schlüssel aus diesem Browser löschen",
+    "warning": "Ohne eine Kopie Ihres Schlüssels können Sie Ihre früheren verschlüsselten Nachrichten nicht mehr lesen.",
+    "everywhereNote": "Die Schlüssel werden nur aus diesem Browser gelöscht: auf Ihren anderen Geräten bleiben sie erhalten.",
+    "confirm": "Abmelden",
+    "failed": "Die Schlüssel konnten nicht gelöscht werden, und Sie sind noch angemeldet. Versuchen Sie es erneut oder entfernen Sie den Haken."
+  },
   "account": {
     "title": "Konto",
     "menu": "Kontomenü: {{address}}",

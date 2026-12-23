@@ -614,6 +614,16 @@
       "ended": "La session de cet appareil est fermée."
     }
   },
+  "signOutDialog": {
+    "title": "Se déconnecter ?",
+    "titleEverywhere": "Se déconnecter de tous les appareils ?",
+    "text": "Ce navigateur conserve vos clés pour le courrier protégé de {{address}}.",
+    "deleteKeys": "Supprimer les clés de ce navigateur",
+    "warning": "Sans une copie de votre clé, vous ne pourrez plus lire vos anciens messages chiffrés.",
+    "everywhereNote": "Les clés sont supprimées de ce navigateur uniquement : elles restent sur vos autres appareils.",
+    "confirm": "Se déconnecter",
+    "failed": "Les clés n'ont pas pu être supprimées et vous êtes toujours connecté. Réessayez ou décochez la case."
+  },
   "account": {
     "title": "Compte",
     "menu": "Menu du compte : {{address}}",
