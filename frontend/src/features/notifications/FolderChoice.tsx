@@ -40,10 +40,14 @@ export function FolderChoice() {
       ? folder.path
       : folderLabel(folder, t);
 
-  const toggle = (path: string, on: boolean) =>
+  // One change at a time, so that answers cannot arrive out of order. The boxes are not disabled for it: a disabled box
+  // loses the keyboard focus.
+  const toggle = (path: string, on: boolean) => {
+    if (update.isPending) return;
     update.mutate({
       notificationFolders: on ? [...known, path] : known.filter((p) => !isSameFolder(p, path)),
     });
+  };
 
   return (
     <fieldset className="flex flex-col gap-1">
@@ -56,7 +60,7 @@ export function FolderChoice() {
             key={folder.path}
             label={label(folder)}
             checked={checked}
-            disabled={update.isPending || (full && !checked)}
+            disabled={full && !checked}
             onChange={(event) => toggle(folder.path, event.target.checked)}
           />
         );

@@ -53,8 +53,14 @@ test('mail in a ticked folder is announced, and the inbox is ticked from the sta
   await page.goto('/settings');
   const choice = page.getByRole('group', { name: 'Сообщать о письмах в папках' });
   await expect(choice.getByRole('checkbox', { name: 'Входящие' })).toBeChecked();
-  await choice.getByRole('checkbox', { name: folder }).check();
-  await expect(choice.getByRole('checkbox', { name: folder })).toBeEnabled();
+  // A click and not `check()`: the box is redrawn from the saved choice a moment after the click.
+  const saved = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/api/v1/settings') && response.request().method() === 'PATCH',
+  );
+  await choice.getByRole('checkbox', { name: folder }).click();
+  expect((await saved).ok()).toBe(true);
+  await expect(choice.getByRole('checkbox', { name: folder })).toBeChecked();
   await expectAccessible(page, 'settings with the folders for notifications');
 
   await page.goto('/mail/inbox');
