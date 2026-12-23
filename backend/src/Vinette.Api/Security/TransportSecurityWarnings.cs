@@ -16,14 +16,14 @@ public sealed partial class TransportSecurityWarnings(
 {
     public Task StartAsync(CancellationToken cancellationToken)
     {
-        Check("Imap", imap.Value.Host, imap.Value.Security, imap.Value.AllowInvalidCertificate);
-        Check("Smtp", smtp.Value.Host, smtp.Value.Security, smtp.Value.AllowInvalidCertificate);
+        Check("Imap", imap.Value.Host, imap.Value.Security, imap.Value.AllowInvalidCertificate, imap.Value.SkipCertificateRevocationCheck);
+        Check("Smtp", smtp.Value.Host, smtp.Value.Security, smtp.Value.AllowInvalidCertificate, smtp.Value.SkipCertificateRevocationCheck);
         return Task.CompletedTask;
     }
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
-    private void Check(string section, string host, ConnectionSecurity security, bool allowInvalidCertificate)
+    private void Check(string section, string host, ConnectionSecurity security, bool allowInvalidCertificate, bool skipRevocationCheck)
     {
         if (security == ConnectionSecurity.None && !IsThisMachine(host))
         {
@@ -33,6 +33,11 @@ public sealed partial class TransportSecurityWarnings(
         if (allowInvalidCertificate)
         {
             CertificateNotChecked(logger, section);
+        }
+
+        if (skipRevocationCheck)
+        {
+            RevocationNotChecked(logger, section);
         }
     }
 
@@ -50,4 +55,9 @@ public sealed partial class TransportSecurityWarnings(
         Level = LogLevel.Warning,
         Message = "{Section}:AllowInvalidCertificate is on: the certificate of the mail server is not checked, so the password can be intercepted. Meant for tests only.")]
     private static partial void CertificateNotChecked(ILogger logger, string section);
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "{Section}:SkipCertificateRevocationCheck is on: a revoked certificate of the mail server is accepted. Better publish a revocation list (CRL) or OCSP and turn it off.")]
+    private static partial void RevocationNotChecked(ILogger logger, string section);
 }

@@ -139,6 +139,17 @@ public sealed class SecurityAuditTests
     }
 
     [Fact]
+    public void A_Skipped_Revocation_Check_Is_Warned_About_And_Is_Off_By_Default()
+    {
+        var on = Start(("Imap:SkipCertificateRevocationCheck", "true"), ("Smtp:SkipCertificateRevocationCheck", "true"));
+        var byDefault = Start();
+
+        Assert.Contains(on, l => l.Contains("Imap:SkipCertificateRevocationCheck is on", StringComparison.Ordinal));
+        Assert.Contains(on, l => l.Contains("Smtp:SkipCertificateRevocationCheck is on", StringComparison.Ordinal));
+        Assert.DoesNotContain(byDefault, l => l.Contains("SkipCertificateRevocationCheck", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void The_Warnings_Never_Hold_A_Password()
     {
         var logs = Start(("Imap:Host", "mail.example.com"), ("Imap:Security", "None"), ("Smtp:Host", "mail.example.com"), ("Smtp:Security", "None"));

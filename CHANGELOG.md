@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `Imap:SkipCertificateRevocationCheck` and `Smtp:SkipCertificateRevocationCheck` (off by default; Helm: `mail.imap.skipCertificateRevocationCheck`, `mail.smtp.skipCertificateRevocationCheck`): for a mail server whose certificate comes from your own authority that publishes neither CRL nor OCSP, where signing in answered 503. Only the revocation check is skipped; chain, name and dates are checked as before, **and a revoked certificate is accepted**. A warning is logged at start, and `Hardening:Enabled` refuses it for a mail server on another machine ([docs/admin-guide.md](docs/admin-guide.md)).
+
 ### Fixed
 - The HTML cleaner took an address in the `href` of a picture for its source: it could be offered for loading and was left in the result. Now an address stays only where the element uses it (found by the new coverage-guided fuzzer).
 - A calendar event or an invitation in a letter with a date at the very edge of the calendar (year 1 or 9999), or with an impossibly long duration, is read instead of failing with an error; a weekly series that runs into the year 9999 now ends there (VIN-317).

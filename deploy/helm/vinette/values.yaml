@@ -64,11 +64,13 @@ mail:
     port: 993
     security: Tls            # Tls | StartTls | None
     allowInvalidCertificate: false
+    skipCertificateRevocationCheck: false   # only for an own authority without CRL/OCSP: a revoked certificate is then accepted
   smtp:
     host: ""                 # empty: the same as the IMAP host
     port: 587
     security: StartTls       # Tls | StartTls | None
     allowInvalidCertificate: false
+    skipCertificateRevocationCheck: false   # only for an own authority without CRL/OCSP: a revoked certificate is then accepted
 
 branding:
   name: ""                   # empty: "Vinette"
