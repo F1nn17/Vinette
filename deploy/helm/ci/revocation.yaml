@@ -1,0 +1,101 @@
+# For the CI of the Helm chart ONLY (VIN-357, scripts/helm-revocation-check.sh): a mail server (GreenMail) with a certificate of an authority made for the run,
+# the web server that publishes the revocation list of that authority, and a policy the script uses to see that the cluster enforces policies at all.
+# The script makes the Secret "mail-certificate" (mail.p12, password) and the ConfigMap "crl" (ca.crl). The images are pinned by digest; Dependabot moves them.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mail
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: mail}
+  template:
+    metadata:
+      labels: {app: mail}
+    spec:
+      containers:
+        - name: greenmail
+          image: greenmail/standalone:2.1.18@sha256:11ba29c211422f2fcceeec22b963fa7cec888a6737a754bfefaf45ea5098a73a
+          env:
+            - name: KEYSTORE_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: mail-certificate, key: password}
+            - name: GREENMAIL_OPTS
+              value: >-
+                -Dgreenmail.setup.test.all
+                -Dgreenmail.hostname=0.0.0.0
+                -Dgreenmail.users=alice:alice-pass@vinette.test
+                -Dgreenmail.users.login=email
+                -Dgreenmail.auth.disabled=false
+                -Dgreenmail.tls.keystore.file=/certificate/mail.p12
+                -Dgreenmail.tls.keystore.password=$(KEYSTORE_PASSWORD)
+          ports:
+            - {name: smtps, containerPort: 3465}
+            - {name: imaps, containerPort: 3993}
+          volumeMounts:
+            - {name: certificate, mountPath: /certificate, readOnly: true}
+          readinessProbe:
+            tcpSocket: {port: imaps}
+            periodSeconds: 3
+      volumes:
+        - name: certificate
+          secret: {secretName: mail-certificate}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mail
+spec:
+  selector: {app: mail}
+  ports:
+    - {name: smtps, port: 3465, targetPort: smtps}
+    - {name: imaps, port: 3993, targetPort: imaps}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: crl
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: crl}
+  template:
+    metadata:
+      labels: {app: crl}
+    spec:
+      containers:
+        - name: httpd
+          image: busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+          command: ["httpd", "-f", "-p", "80", "-h", "/srv"]
+          ports:
+            - {name: http, containerPort: 80}
+          volumeMounts:
+            - {name: list, mountPath: /srv, readOnly: true}
+          readinessProbe:
+            tcpSocket: {port: http}
+            periodSeconds: 3
+      volumes:
+        - name: list
+          configMap: {name: crl}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: crl
+spec:
+  selector: {app: crl}
+  ports:
+    - {name: http, port: 80, targetPort: http}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: probe-dns-only
+spec:
+  podSelector:
+    matchLabels: {egress: dns-only}
+  policyTypes: [Egress]
+  egress:
+    - ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}

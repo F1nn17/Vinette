@@ -34,6 +34,28 @@ ADR-0032).
 NOTE: config.Scheduling__Store is not Redis: the queue of scheduled messages is kept in files that every pod writes, which needs a shared volume with an atomic "create new" and clocks of the nodes in step. Set it to Redis (ADR-0032).
 {{- end }}
 {{- end }}
+{{- if and .Values.networkPolicy.enabled .Values.networkPolicy.restrictEgress (not .Values.networkPolicy.revocationPorts) }}
+{{- /* The servers whose certificate is checked for revocation: encrypted and without skipCertificateRevocationCheck (the values, or the same setting in `config`). */}}
+{{- $checked := list }}
+{{- range $section, $server := dict "Imap" .Values.mail.imap "Smtp" .Values.mail.smtp }}
+{{- $skip := or $server.skipCertificateRevocationCheck (eq (lower (toString (index $.Values.config (printf "%s__SkipCertificateRevocationCheck" $section)))) "true") }}
+{{- if and (ne (toString $server.security) "None") (not $skip) }}
+{{- $checked = append $checked (printf "mail.%s.skipCertificateRevocationCheck" (lower $section)) }}
+{{- end }}
+{{- end }}
+{{- if eq (lower (toString (index .Values.config "Filters__Enabled"))) "true" }}
+{{- if and (ne (lower (toString (index .Values.config "Filters__Security"))) "none") (ne (lower (toString (index .Values.config "Filters__SkipCertificateRevocationCheck"))) "true") }}
+{{- $checked = append $checked "config.Filters__SkipCertificateRevocationCheck" }}
+{{- end }}
+{{- end }}
+{{- if $checked }}
+
+WARNING: networkPolicy.restrictEgress is on and networkPolicy.revocationPorts is empty, but the revocation of the certificate of the mail server is still
+checked (these are not set: {{ join ", " (sortAlpha $checked) }}). Its CRL or OCSP address cannot be reached then and signing in (or the filters)
+answers 503. Set networkPolicy.revocationPorts to the ports of those addresses (usually [80]); only for your own authority without CRL and OCSP
+switch the check off (docs/helm.md).
+{{- end }}
+{{- end }}
 {{- if and .Values.persistence.enabled (not .Values.dataProtection.certificate.existingSecret) }}
 
 NOTE: the keys that encrypt saved passwords are on the volume as plain files (dataProtection.certificate.existingSecret is empty). A snapshot or a

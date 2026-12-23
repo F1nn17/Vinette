@@ -104,8 +104,12 @@ senderCheck:
 networkPolicy:
   enabled: false
   from: []
-  # Also limit what the pods may reach: DNS, the mail server (IMAP and SMTP ports), and `extraPorts` (for example 6379 for Redis).
+  # Also limit what the pods may reach: DNS, the mail server (IMAP and SMTP ports), `revocationPorts` and `extraPorts` (for example 6379 for Redis).
   restrictEgress: false
+  # Where the pods ask whether the certificate of the mail server was revoked (CRL, OCSP): at the addresses written in the certificate, almost always
+  # http:// (port 80). The port is open to any address. Without it the certificate cannot be checked and signing in answers 503 (VIN-357).
+  # [] only for a certificate of your own authority that publishes neither, together with skipCertificateRevocationCheck (docs/helm.md).
+  revocationPorts: [80]
   extraPorts: []
 
 # Any other setting by its name in the configuration, with the sections separated by "__" (VINETTE_ is added). Text, numbers or true/false.

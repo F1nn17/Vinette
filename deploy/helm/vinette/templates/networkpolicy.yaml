@@ -28,6 +28,9 @@ spec:
     - ports:
         - {port: {{ .Values.mail.imap.port }}, protocol: TCP}
         - {port: {{ .Values.mail.smtp.port }}, protocol: TCP}
+        {{- range .Values.networkPolicy.revocationPorts }}
+        - {port: {{ . }}, protocol: TCP}
+        {{- end }}
         {{- range .Values.networkPolicy.extraPorts }}
         - {port: {{ . }}, protocol: TCP}
         {{- end }}
