@@ -59,6 +59,15 @@ afterEach(() => {
 });
 
 describe('notifyNewMail', () => {
+  it('announces mail of the folders the user chose, and of no other (VIN-337)', () => {
+    notifyNewMail(arrived({ folder: 'Работа' }), ['Работа']);
+    notifyNewMail(arrived({ folder: 'INBOX' }), ['Работа']);
+    notifyNewMail(arrived({ folder: 'работа' }), ['Работа']);
+    vi.advanceTimersByTime(GATHER_MS);
+
+    expect(shown.map((n) => n.title)).toEqual(['Новое письмо']);
+  });
+
   it('says only that there is a new message, without the sender or the subject, unless the user asked for them', () => {
     notifyNewMail(arrived());
     vi.advanceTimersByTime(GATHER_MS);

@@ -1,5 +1,6 @@
 import i18n from '@/shared/i18n';
 import type { MailEvent } from '@/features/realtime/events';
+import { DEFAULT_FOLDERS, isSameFolder } from './folders';
 import { notificationPreferences } from './preferences';
 import { thisDeviceId } from './push';
 
@@ -34,19 +35,21 @@ interface Arrival {
 let pending: Arrival[] = [];
 let timer: ReturnType<typeof setTimeout> | undefined;
 
-const isInbox = (folder: string) => folder.toUpperCase() === 'INBOX';
-
 /** The application is open but not what the user is looking at: another tab, another window, a minimized one. */
 const isInBackground = () => document.hidden || !document.hasFocus();
 
 /**
- * Called for every event of the real-time channel. Announces new mail (a message that arrived unread in the inbox) with a
- * system notification when the user turned that on, the browser allows it and the application is in the background. What the
+ * Called for every event of the real-time channel. Announces new mail (a message that arrived unread in one of the chosen
+ * folders, the inbox unless the user chose otherwise, VIN-337) with a system notification when the user turned that on, the browser allows it and the application is in the background. What the
  * notification says is chosen by the user: by default only "New message" or "New messages: N", the sender and the subject
  * only when the user asked for them. Nothing about the message is kept or logged.
  */
-export function notifyNewMail(event: MailEvent): void {
-  if (event.type !== 'arrived' || !isInbox(event.folder) || event.message.seen) return;
+export function notifyNewMail(
+  event: MailEvent,
+  folders: readonly string[] = DEFAULT_FOLDERS,
+): void {
+  if (event.type !== 'arrived' || event.message.seen) return;
+  if (!folders.some((folder) => isSameFolder(folder, event.folder))) return;
   const { enabled } = notificationPreferences();
   if (!enabled || notificationAccess() !== 'granted' || !isInBackground()) return;
   // This browser gets the same news as a push from the server: showing it here as well would make two notifications.

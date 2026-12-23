@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using Vinette.Api.Auth;
 using Vinette.Api.Configuration;
 using Vinette.Api.Security;
 using Vinette.Core.Authentication;
@@ -72,9 +73,17 @@ public sealed class LoginRateLimitTests : IDisposable
     private readonly FakeAuthenticator authenticator = new();
     private string clientIp = "203.0.113.10";
     private readonly Dictionary<string, string> settings = [];
+    private readonly string directory = Path.Combine(Path.GetTempPath(), "vinette-login-" + Guid.NewGuid().ToString("N"));
     private WebApplicationFactory<Program>? factory;
 
-    public void Dispose() => factory?.Dispose();
+    public void Dispose()
+    {
+        factory?.Dispose();
+        if (Directory.Exists(directory))
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -82,6 +91,7 @@ public sealed class LoginRateLimitTests : IDisposable
     {
         factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
+            b.UseSetting("Settings:Path", directory);
             foreach (var (key, value) in settings)
             {
                 b.UseSetting(key, value);
@@ -179,6 +189,118 @@ public sealed class LoginRateLimitTests : IDisposable
         clientIp = "203.0.113.78";
         var other = await CsrfClient.PostJsonAsync(client, "/api/v1/auth/login", new { address = "bob@vinette.test", password = Password, rememberMe = false }, Token, null, headers);
         Assert.Equal(HttpStatusCode.TooManyRequests, other.StatusCode);
+    }
+
+    /// <summary>Signs in and returns the cookie of the trusted browser as a request would send it.</summary>
+    private static async Task<(string Device, string Session)> SignInTrustedAsync(HttpClient client, string? device = null)
+    {
+        var response = await CsrfClient.PostJsonAsync(client, "/api/v1/auth/login", new { address = Address, password = Password, rememberMe = false }, Token, null, device is null ? null : new Dictionary<string, string> { ["Cookie"] = device });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var cookies = response.Headers.GetValues("Set-Cookie").ToList();
+        var session = cookies.Single(c => c.StartsWith(SessionCookie.Name + "=", StringComparison.Ordinal))[(SessionCookie.Name.Length + 1)..].Split(';')[0];
+        return (cookies.Single(c => c.StartsWith("__Host-vinette_device=", StringComparison.Ordinal)).Split(';')[0], session);
+    }
+
+    private async Task LockTheMailboxFromManyAddressesAsync(HttpClient client)
+    {
+        for (var i = 0; i < 6; i++)
+        {
+            clientIp = $"198.51.100.{i + 1}";
+            _ = await LoginAsync(client, Address, "wrong");
+        }
+    }
+
+    private Task<HttpResponseMessage> LoginWithAsync(HttpClient client, string device, string password, string from)
+    {
+        clientIp = from;
+        return CsrfClient.PostJsonAsync(client, "/api/v1/auth/login", new { address = Address, password, rememberMe = false }, Token, null, new Dictionary<string, string> { ["Cookie"] = device });
+    }
+
+    [Fact]
+    public async Task The_Cookie_Is_Random_Protected_From_Script_And_Only_Its_Hash_Is_Kept()
+    {
+        var client = CreateClient();
+        var response = await LoginAsync(client, Address, Password);
+        var header = response.Headers.GetValues("Set-Cookie").Single(c => c.StartsWith("__Host-vinette_device=", StringComparison.Ordinal));
+        var token = header.Split(';')[0].Split('=', 2)[1];
+
+        Assert.Equal(43, token.Length); // 256 random bits
+        Assert.Contains("httponly", header, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("secure", header, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("samesite=strict", header, StringComparison.OrdinalIgnoreCase);
+        var kept = await File.ReadAllTextAsync(Assert.Single(Directory.GetFiles(Path.Combine(directory, "devices"))), Token);
+        Assert.DoesNotContain(token, kept, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_Stolen_Cookie_Buys_A_Limited_Number_Of_Guesses_Past_The_Lock()
+    {
+        settings["Security:LoginRateLimit:MaxFailuresAcrossClients"] = "6";
+        settings["Security:LoginRateLimit:MaxFailuresPerTrustedDevice"] = "3";
+        var client = CreateClient();
+        var (device, _) = await SignInTrustedAsync(client);
+        await LockTheMailboxFromManyAddressesAsync(client);
+
+        // A new address for every guess, so that no lock of a pair or an address is in the way: the cookie's own limit is.
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, (await LoginWithAsync(client, device, "wrong", $"203.0.113.{i + 20}")).StatusCode);
+        }
+
+        var calls = authenticator.Calls;
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await LoginWithAsync(client, device, "wrong", "203.0.113.40")).StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await LoginWithAsync(client, device, Password, "203.0.113.41")).StatusCode);
+        Assert.Equal(calls, authenticator.Calls); // the mail server is not asked any more
+    }
+
+    [Fact]
+    public async Task A_Sign_In_Gives_A_New_Token_And_The_Old_One_Stops_Counting()
+    {
+        settings["Security:LoginRateLimit:MaxFailuresAcrossClients"] = "6";
+        var client = CreateClient();
+        var (first, _) = await SignInTrustedAsync(client);
+        var (second, _) = await SignInTrustedAsync(client, first);
+        Assert.NotEqual(first, second);
+        await LockTheMailboxFromManyAddressesAsync(client);
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await LoginWithAsync(client, first, Password, "203.0.113.50")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await LoginWithAsync(client, second, Password, "203.0.113.51")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Signing_Out_Everywhere_Withdraws_Every_Trusted_Browser()
+    {
+        settings["Security:LoginRateLimit:MaxFailuresAcrossClients"] = "6";
+        var client = CreateClient();
+        var (phone, _) = await SignInTrustedAsync(client);
+        var (laptop, session) = await SignInTrustedAsync(client);
+
+        var signedOut = await CsrfClient.SendAsync(client, HttpMethod.Post, "/api/v1/auth/logout-all", Token, null, session);
+        Assert.Equal(HttpStatusCode.NoContent, signedOut.StatusCode);
+        Assert.Contains(signedOut.Headers.GetValues("Set-Cookie"), c => c.StartsWith("__Host-vinette_device=;", StringComparison.Ordinal));
+        await LockTheMailboxFromManyAddressesAsync(client);
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await LoginWithAsync(client, phone, Password, "203.0.113.60")).StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await LoginWithAsync(client, laptop, Password, "203.0.113.61")).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_Trusted_Browser_Stops_Being_Trusted_When_Its_Time_Is_Up_And_Can_Be_Switched_Off()
+    {
+        settings["Security:LoginRateLimit:MaxFailuresAcrossClients"] = "6";
+        settings["Security:LoginRateLimit:TrustedDeviceLifetime"] = "1.00:00:00";
+        var client = CreateClient();
+        var (device, _) = await SignInTrustedAsync(client);
+        time.Advance(TimeSpan.FromDays(2));
+        await LockTheMailboxFromManyAddressesAsync(client);
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await LoginWithAsync(client, device, Password, "203.0.113.70")).StatusCode);
+
+        factory!.Dispose();
+        settings["Security:LoginRateLimit:TrustedDeviceLifetime"] = "00:00:00";
+        clientIp = "203.0.113.71";
+        var off = await LoginAsync(CreateClient(), Address, Password);
+        Assert.DoesNotContain(off.Headers.GetValues("Set-Cookie"), c => c.StartsWith("__Host-vinette_device=", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -326,6 +448,8 @@ public sealed class LoginRateLimitTests : IDisposable
     [InlineData("Security:LoginRateLimit:MaxAttemptsPerMinutePerIp", "0")]
     [InlineData("Security:LoginRateLimit:Window", "00:00:00")]
     [InlineData("Security:LoginRateLimit:MaxLockout", "00:00:10")]
+    [InlineData("Security:LoginRateLimit:MaxFailuresPerTrustedDevice", "0")]
+    [InlineData("Security:LoginRateLimit:TrustedDeviceLifetime", "-00:00:01")]
     public void Invalid_Settings_Fail_Startup(string key, string value)
     {
         StartupFailure.AssertOptionsInvalid(b => b.UseSetting(key, value));

@@ -9,6 +9,9 @@ namespace Vinette.Mail;
 /// <param name="MaxBackoff">The longest wait before a watch tries again after a failure.</param>
 public sealed record MailboxWatchSettings(TimeSpan IdleRestart, TimeSpan Grace, int MaxConnections, TimeSpan MaxBackoff)
 {
+    /// <summary>How often the other folders the user wants to be told about are checked (VIN-337).</summary>
+    public TimeSpan FolderCheck { get; init; } = TimeSpan.FromMinutes(1);
+
     public static MailboxWatchSettings Default { get; } = new(TimeSpan.FromMinutes(25), TimeSpan.FromMinutes(1), 200, TimeSpan.FromMinutes(1));
 }
 
@@ -18,7 +21,7 @@ public sealed record MailboxWatchSettings(TimeSpan IdleRestart, TimeSpan Grace, 
 /// is opened with the credentials of any listener that still has a live session, asked for each time, so no password is kept here.
 /// A lost connection is opened again after a growing pause; a rejected password drops the listener that gave it.
 /// </summary>
-public sealed class MailboxWatcher(IMailSessionFactory factory, MailboxWatchSettings? watchSettings = null, TimeProvider? timeProvider = null, IConnectionPermits? connectionPermits = null) : IMailboxWatcher, IAsyncDisposable
+public sealed class MailboxWatcher(IMailSessionFactory factory, MailboxWatchSettings? watchSettings = null, TimeProvider? timeProvider = null, IConnectionPermits? connectionPermits = null, IWatchedFolders? watchedFolders = null) : IMailboxWatcher, IAsyncDisposable
 {
     private readonly IConnectionPermits permits = connectionPermits ?? NoConnectionPermits.Instance;
     private readonly MailboxWatchSettings settings = watchSettings ?? MailboxWatchSettings.Default;
@@ -63,6 +66,12 @@ public sealed class MailboxWatcher(IMailSessionFactory factory, MailboxWatchSett
             if (created)
             {
                 watch = new Watch(address);
+                if (watchedFolders is not null)
+                {
+                    watch.State.OtherFolders = token => watchedFolders.OtherThanInboxAsync(address, token);
+                    watch.State.OtherFoldersEvery = settings.FolderCheck;
+                }
+
                 watches[address] = watch;
             }
 

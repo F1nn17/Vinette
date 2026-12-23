@@ -7,7 +7,7 @@ public interface ILoginAttempts
 {
     /// <summary>
     /// How long the caller must wait, or null when signing in is allowed. A <paramref name="knownDevice"/> (a browser that has signed in to this mailbox before,
-    /// <c>KnownDevice</c>) is let past the lock of the mailbox as a whole; the locks of the address and of the pair of address and mailbox still apply.
+    /// <c>TrustedDevices</c>) is let past the lock of the mailbox as a whole; the locks of the address and of the pair of address and mailbox still apply.
     /// </summary>
     ValueTask<TimeSpan?> GetRetryAfterAsync(string address, string? clientIp, CancellationToken cancellationToken, bool knownDevice = false);
 

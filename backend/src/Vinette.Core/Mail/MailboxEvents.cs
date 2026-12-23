@@ -4,7 +4,7 @@ namespace Vinette.Core.Mail;
 /// Something that happened in a watched folder, in the terms of the screen (not of the mail protocol): what the list and the
 /// counters have to show. The watching connection makes these out of the server's notifications (VIN-081, VIN-082).
 /// </summary>
-/// <param name="Folder">The folder's path (only the inbox is watched for now).</param>
+/// <param name="Folder">The folder's path: the inbox, or a folder the user chose to be told about (VIN-337).</param>
 public abstract record MailboxEvent(string Folder);
 
 /// <summary>A message arrived. Carries the line of the list, so that it can be shown (and announced) without asking again.</summary>

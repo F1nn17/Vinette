@@ -1469,6 +1469,12 @@
     "new_one": "Mensaje nuevo",
     "new_many": "Mensajes nuevos: {{count}}",
     "new_other": "Mensajes nuevos: {{count}}",
+    "folders": {
+      "title": "Avisar del correo de estas carpetas",
+      "hint": "Vale también para los avisos con la aplicación cerrada, en todos sus dispositivos.",
+      "limit": "Puede elegir como máximo {{max}} carpetas.",
+      "failed": "No se ha podido guardar la elección. Inténtelo de nuevo."
+    },
     "push": {
       "title": "Cuando la aplicación está cerrada",
       "hint": "Llega un aviso de correo nuevo aunque la pestaña esté cerrada, pero solo hasta que cierre la sesión o caduque. Dice solo «Nuevo mensaje»: sin remitente ni asunto.",

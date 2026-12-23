@@ -63,8 +63,9 @@ public static class MailServices
             var imap = provider.GetRequiredService<IOptions<ImapOptions>>().Value;
             return new MailboxWatcher(
                 provider.GetRequiredService<IMailSessionFactory>(),
-                new MailboxWatchSettings(imap.IdleRestart, imap.IdleGrace, imap.MaxIdleConnections, TimeSpan.FromMinutes(1)),
-                connectionPermits: provider.GetRequiredService<IConnectionPermits>());
+                new MailboxWatchSettings(imap.IdleRestart, imap.IdleGrace, imap.MaxIdleConnections, TimeSpan.FromMinutes(1)) { FolderCheck = imap.FolderCheckInterval },
+                connectionPermits: provider.GetRequiredService<IConnectionPermits>(),
+                watchedFolders: provider.GetRequiredService<IWatchedFolders>());
         });
         services.AddSingleton(provider =>
         {

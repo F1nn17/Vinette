@@ -1469,6 +1469,12 @@
     "new_one": "Nouveau message",
     "new_many": "Nouveaux messages : {{count}}",
     "new_other": "Nouveaux messages : {{count}}",
+    "folders": {
+      "title": "Signaler les messages de ces dossiers",
+      "hint": "Vaut aussi pour les notifications quand l’application est fermée, sur tous vos appareils.",
+      "limit": "Vous pouvez choisir {{max}} dossiers au maximum.",
+      "failed": "Votre choix n’a pas pu être enregistré. Réessayez."
+    },
     "push": {
       "title": "Quand l’application est fermée",
       "hint": "Une notification de nouveau message arrive même si l’onglet est fermé, mais seulement jusqu’à votre déconnexion ou l’expiration de la session. Elle indique seulement « Nouveau message » : sans expéditeur ni objet.",

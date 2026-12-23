@@ -10797,7 +10797,8 @@
           "savedSearches",
           "groupConversations",
           "undoSendSeconds",
-          "replyTemplates"
+          "replyTemplates",
+          "notificationFolders"
         ],
         "type": "object",
         "properties": {
@@ -10855,6 +10856,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ReplyTemplateDto"
+            }
+          },
+          "notificationFolders": {
+            "type": "array",
+            "items": {
+              "type": "string"
             }
           }
         }
@@ -10949,6 +10956,15 @@
             ],
             "items": {
               "$ref": "#/components/schemas/ReplyTemplateInput"
+            }
+          },
+          "notificationFolders": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
             }
           }
         }
