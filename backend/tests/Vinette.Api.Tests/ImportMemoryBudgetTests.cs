@@ -9,7 +9,9 @@ namespace Vinette.Api.Tests;
 /// The memory an import may hold (VIN-277, docs/performance.md): a zip of twenty mails of about 20 MB each (they compress to almost nothing, so the file is small and the
 /// unpacked size is large), three mailboxes importing at once, and a cancellation halfway. The peak is read while the imports run: the live managed memory (after a collection, every 50 ms) and the working set of the process (which also holds garbage the collector has not taken yet).
 /// The mail server is a stand-in that takes the bytes and drops them, so what is measured is the import's own memory.
+/// The heap and the working set are those of the whole test process, so these tests run alone (VIN-348): what a neighbour allocates meanwhile would be counted as the import's.
 /// </summary>
+[Collection(MeasuresProcessMemory.Name)]
 public sealed class ImportMemoryBudgetTests(ITestOutputHelper output)
 {
     private const int MailCount = 20;
@@ -161,4 +163,11 @@ public sealed class ImportMemoryBudgetTests(ITestOutputHelper output)
             }
         }
     }
+}
+
+/// <summary>Tests that measure the memory of the process: no other test runs while they do.</summary>
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class MeasuresProcessMemory
+{
+    public const string Name = "process memory";
 }

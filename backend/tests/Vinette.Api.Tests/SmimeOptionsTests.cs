@@ -22,9 +22,12 @@ public sealed class SmimeOptionsTests : IDisposable
 
     private static string Pem(bool root)
     {
+        // One moment for every certificate: a leaf may not outlive its issuer, and two readings of the clock can fall into different seconds (VIN-348).
+        var from = DateTimeOffset.UtcNow.AddDays(-1);
+        var to = from.AddYears(1);
         using var key = RSA.Create(2048);
         var request = new CertificateRequest("CN=Test", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-        using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(1));
+        using var certificate = request.CreateSelfSigned(from, to);
         if (root)
         {
             return certificate.ExportCertificatePem();
@@ -34,8 +37,8 @@ public sealed class SmimeOptionsTests : IDisposable
         var other = new CertificateRequest("CN=Leaf", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         var parentRequest = new CertificateRequest("CN=Parent", issuer, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         parentRequest.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
-        using var parent = parentRequest.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(1));
-        using var leaf = other.Create(parent, DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(1), RandomNumberGenerator.GetBytes(8));
+        using var parent = parentRequest.CreateSelfSigned(from, to);
+        using var leaf = other.Create(parent, from, to, RandomNumberGenerator.GetBytes(8));
         return leaf.ExportCertificatePem();
     }
 
