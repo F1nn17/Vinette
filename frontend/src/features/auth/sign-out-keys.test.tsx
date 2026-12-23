@@ -43,7 +43,13 @@ let smime: SmimeStore;
 
 async function putKeys() {
   await pgp.setOwn({ address: ADDRESS, privateKey: 'x', publicKey: 'y', fingerprint: 'F' });
-  await smime.set({ address: ADDRESS, file: new Uint8Array(1), name: 'Bob', emails: [], notAfter: 0 });
+  await smime.set({
+    address: ADDRESS,
+    file: new Uint8Array(1),
+    name: 'Bob',
+    emails: [],
+    notAfter: 0,
+  });
   await pgp.putPublic({ owner: ADDRESS, fingerprint: 'P', armored: 'z', addresses: [], name: '' });
 }
 
@@ -106,7 +112,12 @@ describe('signing out of a browser with keys (VIN-352)', () => {
 
   it('deletes the private keys of the mailbox when the box is ticked, and nothing else', async () => {
     await putKeys();
-    await pgp.setOwn({ address: 'alice@vinette.test', privateKey: 'a', publicKey: 'b', fingerprint: 'G' });
+    await pgp.setOwn({
+      address: 'alice@vinette.test',
+      privateKey: 'a',
+      publicKey: 'b',
+      fingerprint: 'G',
+    });
     const user = await start();
 
     await user.click(screen.getByRole('button', { name: 'leave' }));

@@ -6,10 +6,7 @@ import { smimeStore } from '@/features/smime/store';
 /** True when a private key or certificate of the mailbox is stored here. A store that cannot be read counts as empty: signing out must not depend on it. */
 export async function hasBrowserKeys(address: string): Promise<boolean> {
   const mailbox = address.toLowerCase();
-  const found = await Promise.allSettled([
-    pgpStore().getOwn(mailbox),
-    smimeStore().get(mailbox),
-  ]);
+  const found = await Promise.allSettled([pgpStore().getOwn(mailbox), smimeStore().get(mailbox)]);
   return found.some((r) => r.status === 'fulfilled' && r.value !== undefined);
 }
 

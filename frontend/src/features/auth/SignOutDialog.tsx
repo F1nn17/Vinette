@@ -40,9 +40,7 @@ export function SignOutDialog({ address, everywhere, onCancel, onConfirm }: Sign
       closeLabel={t('common.close')}
     >
       <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-4">
-        <p className="text-base break-words text-text-2">
-          {t('signOutDialog.text', { address })}
-        </p>
+        <p className="text-base break-words text-text-2">{t('signOutDialog.text', { address })}</p>
         <div className="flex flex-col gap-1">
           <Checkbox
             label={t('signOutDialog.deleteKeys')}
