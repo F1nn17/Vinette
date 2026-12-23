@@ -53,7 +53,8 @@ public sealed class SmtpMailSender(SmtpConnectionSettings configured) : IMailSen
                 Host = route.SmtpHost,
                 Port = route.SmtpPort,
                 Security = route.SmtpSecurity,
-                // The leave to skip the revocation check (VIN-349) was given for the server of Smtp:Host and goes to no other.
+                // The leaves about the certificate (VIN-349, VIN-355) were given for the server of Smtp:Host and go to no other.
+                AllowInvalidCertificate = configured.AllowInvalidCertificate && string.Equals(route.SmtpHost, configured.Host, StringComparison.OrdinalIgnoreCase),
                 SkipCertificateRevocationCheck = configured.SkipCertificateRevocationCheck && string.Equals(route.SmtpHost, configured.Host, StringComparison.OrdinalIgnoreCase),
             }
             : configured;
