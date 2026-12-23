@@ -204,8 +204,8 @@ jobs:
   integration:
     name: Integration tests (Dovecot in Docker)
     runs-on: ubuntu-latest
-    # The job takes about 39 minutes; at 40 a slower runner cancelled it (VIN-344). Making it faster is VIN-345.
-    timeout-minutes: 60
+    # The job takes about 21 minutes (VIN-345); the limit leaves a slower runner twice as much.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
