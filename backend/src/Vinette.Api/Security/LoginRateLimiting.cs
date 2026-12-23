@@ -1,5 +1,6 @@
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Vinette.Api.Configuration;
 using Vinette.Api.Errors;
@@ -14,6 +15,11 @@ public static class LoginRateLimiting
     {
         services.AddSingleton<LoginAttemptTracker>();
         services.AddHostedService<LoginAttemptCleanupService>();
+        services.TryAddSingleton<SharedState.RedisCasDocuments>();
+        services.AddSingleton<Auth.ITrustedDeviceStore>(sp => SharedState.SharedStateServices.InRedis(sp)
+            ? ActivatorUtilities.CreateInstance<Auth.RedisTrustedDeviceStore>(sp)
+            : ActivatorUtilities.CreateInstance<Auth.FileTrustedDeviceStore>(sp));
+        services.AddSingleton<Auth.TrustedDevices>();
 
         // Every sign-in request counts here, successful or not: it protects the mail server from a flood.
         services.AddRateLimiter(limiter =>

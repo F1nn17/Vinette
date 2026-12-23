@@ -17,6 +17,9 @@ public sealed class MailboxWatcherTests
 
         public bool Disposed { get; private set; }
 
+        /// <summary>The state the watcher gave this connection.</summary>
+        public MailboxWatchState? State { get; private set; }
+
         public Task Watching => watching.Task;
 
         /// <summary>The mail server reports a change.</summary>
@@ -28,6 +31,7 @@ public sealed class MailboxWatcherTests
         public async Task WatchInboxAsync(Func<MailboxEvent, ValueTask> onChange, TimeSpan restartAfter, MailboxWatchState state, CancellationToken cancellationToken)
         {
             deliver = onChange;
+            State = state;
             watching.TrySetResult();
             using var registration = cancellationToken.Register(() => end.TrySetCanceled(cancellationToken));
             if (await end.Task.ConfigureAwait(false) is { } failure)
@@ -186,6 +190,27 @@ public sealed class MailboxWatcherTests
         Assert.Equal([Arrived], heard);
         Assert.Equal(1, watcher.ConnectionCount);
         Assert.Equal(1, watcher.WatchCount);
+    }
+
+    private sealed class Chosen : IWatchedFolders
+    {
+        public ValueTask<IReadOnlyList<string>> OtherThanInboxAsync(string mailbox, CancellationToken cancellationToken) =>
+            ValueTask.FromResult<IReadOnlyList<string>>([mailbox + "/Work"]);
+    }
+
+    [Fact]
+    public async Task The_Watch_Is_Told_Which_Other_Folders_The_Mailbox_Chose_And_How_Often_To_Look()
+    {
+        var factory = new FakeFactory();
+        await using var watcher = new MailboxWatcher(factory, Quick with { FolderCheck = TimeSpan.FromSeconds(7) }, watchedFolders: new Chosen());
+
+        using var _ = watcher.Subscribe("A@x.test", "s1", Credentials("a@x.test", "s1"), _ => ValueTask.CompletedTask);
+        await UntilAsync(() => factory.Opened == 1);
+        await factory.Last.Watching.WaitAsync(Token);
+
+        var state = factory.Last.State!;
+        Assert.Equal(TimeSpan.FromSeconds(7), state.OtherFoldersEvery);
+        Assert.Equal(["a@x.test/Work"], await state.OtherFolders!(Token));
     }
 
     [Fact]

@@ -5,7 +5,7 @@ using Vinette.Core.Mail;
 
 namespace Vinette.Mail;
 
-/// <summary>Watching the inbox: IDLE or polling, and catching up after a gap.</summary>
+/// <summary>Watching the inbox: IDLE or polling, catching up after a gap, and a look at the other chosen folders now and then.</summary>
 internal sealed partial class ImapMailSession
 {
     /// <summary>Which of the server's delta-sync extensions the watch of the inbox uses. Tests only: the others are pretended away.</summary>
@@ -68,26 +68,10 @@ internal sealed partial class ImapMailSession
         {
             var quickResync = DeltaSyncMode == DeltaSync.Full && client.Capabilities.Contains(ImapCapability.QuickResync);
             var condStore = quickResync || (DeltaSyncMode != DeltaSync.None && client.Capabilities.Contains(ImapCapability.CondStore));
-            var resume = state.Known && quickResync && state.HighestModSeq is > 0;
-            try
-            {
-                if (quickResync)
-                {
-                    await client.EnableAsync(ImapFeatures.QuickResync, cancellationToken).ConfigureAwait(false);
-                }
-
-                _ = resume
-                    ? await inbox.OpenAsync(FolderAccess.ReadOnly, state.UidValidity, state.HighestModSeq!.Value, [], cancellationToken).ConfigureAwait(false)
-                    : await inbox.OpenAsync(FolderAccess.ReadOnly, cancellationToken).ConfigureAwait(false);
-            }
-            catch (Exception exception) when (exception is FolderNotFoundException or ImapCommandException or InvalidOperationException)
-            {
-                throw new MailFolderNotFoundException("The folder does not exist or cannot hold messages.", exception);
-            }
-
-            var uidValidity = (uint)inbox.UidValidity;
-            var lastUid = (await inbox.SearchAsync(SearchQuery.All, cancellationToken).ConfigureAwait(false)).Select(u => u.Id).DefaultIfEmpty(0u).Max();
-            var counters = (Total: inbox.Count, Unread: await UnreadAsync(inbox, cancellationToken).ConfigureAwait(false));
+            uint uidValidity = 0;
+            uint lastUid = 0;
+            var counters = (Total: 0, Unread: 0);
+            var enabled = false;
             void Remember()
             {
                 state.Known = true;
@@ -98,24 +82,68 @@ internal sealed partial class ImapMailSession
                 state.Unread = counters.Unread;
             }
 
-            if (state.Known && state.UidValidity == uidValidity)
+            // Selects the inbox and reports what happened to it since it was last looked at: at the start of a connection, and again after
+            // another folder was opened on it.
+            async Task SelectInboxAsync()
             {
-                // What happened while no connection was watching, from what the last one knew.
-                (lastUid, counters) = await CatchUpAsync(inbox, uidValidity, state, notices.Take(), quickResync, condStore, lastUid, counters, onEvent, cancellationToken).ConfigureAwait(false);
-            }
-            else if (state.Known)
-            {
-                await onEvent(new FolderStale(Path)).ConfigureAwait(false); // another folder under the same name: nothing carries over
+                var resume = state.Known && quickResync && state.HighestModSeq is > 0;
+                try
+                {
+                    if (quickResync && !enabled)
+                    {
+                        await client.EnableAsync(ImapFeatures.QuickResync, cancellationToken).ConfigureAwait(false);
+                        enabled = true;
+                    }
+
+                    _ = resume
+                        ? await inbox.OpenAsync(FolderAccess.ReadOnly, state.UidValidity, state.HighestModSeq!.Value, [], cancellationToken).ConfigureAwait(false)
+                        : await inbox.OpenAsync(FolderAccess.ReadOnly, cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception exception) when (exception is FolderNotFoundException or ImapCommandException or InvalidOperationException)
+                {
+                    throw new MailFolderNotFoundException("The folder does not exist or cannot hold messages.", exception);
+                }
+
+                uidValidity = (uint)inbox.UidValidity;
+                lastUid = (await inbox.SearchAsync(SearchQuery.All, cancellationToken).ConfigureAwait(false)).Select(u => u.Id).DefaultIfEmpty(0u).Max();
+                counters = (inbox.Count, await UnreadAsync(inbox, cancellationToken).ConfigureAwait(false));
+                if (state.Known && state.UidValidity == uidValidity)
+                {
+                    // What happened while nobody was looking, from what was known then.
+                    (lastUid, counters) = await CatchUpAsync(inbox, uidValidity, state, notices.Take(), quickResync, condStore, lastUid, counters, onEvent, cancellationToken).ConfigureAwait(false);
+                }
+                else if (state.Known)
+                {
+                    await onEvent(new FolderStale(Path)).ConfigureAwait(false); // another folder under the same name: nothing carries over
+                }
+
+                Remember();
+                _ = notices.Take(); // what was reported while the folder was being looked at is in the state just read
             }
 
-            Remember();
-            _ = notices.Take(); // what was reported while the folder was being looked at is in the state just read
+            var otherChecked = 0L;
+            async Task CheckOthersAsync()
+            {
+                if (await CheckOtherFoldersAsync(state, onEvent, cancellationToken).ConfigureAwait(false))
+                {
+                    await SelectInboxAsync().ConfigureAwait(false);
+                }
+
+                otherChecked = TimeProvider.System.GetTimestamp();
+            }
+
+            await SelectInboxAsync().ConfigureAwait(false);
+            if (state.OtherFolders is not null)
+            {
+                await CheckOthersAsync().ConfigureAwait(false);
+            }
+
             var idle = client.Capabilities.Contains(ImapCapability.Idle);
 
             while (!cancellationToken.IsCancellationRequested)
             {
                 using var done = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                done.CancelAfter(restartAfter);
+                done.CancelAfter(WaitFor(state, restartAfter, otherChecked));
                 waiting = done;
                 try
                 {
@@ -143,15 +171,23 @@ internal sealed partial class ImapMailSession
                     waiting = null;
                 }
 
-                var batch = notices.Take();
-                if (cancellationToken.IsCancellationRequested || batch.IsEmpty)
+                if (cancellationToken.IsCancellationRequested)
                 {
-                    continue;
+                    break;
                 }
 
-                (lastUid, counters) = await AnswerAsync(inbox, uidValidity, batch, lastUid, counters, onEvent, cancellationToken).ConfigureAwait(false);
-                Remember(); // after each answer, so that a lost connection costs only what came after it
-                _ = notices.Take(); // what our own questions made the server say is already in the answer
+                var batch = notices.Take();
+                if (!batch.IsEmpty)
+                {
+                    (lastUid, counters) = await AnswerAsync(inbox, uidValidity, batch, lastUid, counters, onEvent, cancellationToken).ConfigureAwait(false);
+                    Remember(); // after each answer, so that a lost connection costs only what came after it
+                    _ = notices.Take(); // what our own questions made the server say is already in the answer
+                }
+
+                if (state.OtherFolders is not null && TimeProvider.System.GetElapsedTime(otherChecked) >= state.OtherFoldersEvery)
+                {
+                    await CheckOthersAsync().ConfigureAwait(false);
+                }
             }
         }
         finally
@@ -161,6 +197,105 @@ internal sealed partial class ImapMailSession
             inbox.MessagesVanished -= Vanished;
             inbox.MessageFlagsChanged -= Flags;
         }
+    }
+
+    /// <summary>How long one wait for the inbox lasts: until the IDLE has to be renewed, or until the other folders are due.</summary>
+    private static TimeSpan WaitFor(MailboxWatchState state, TimeSpan restartAfter, long otherChecked)
+    {
+        if (state.OtherFolders is null)
+        {
+            return restartAfter;
+        }
+
+        var due = state.OtherFoldersEvery - TimeProvider.System.GetElapsedTime(otherChecked);
+        var shortest = TimeSpan.FromSeconds(1);
+        return due >= restartAfter ? restartAfter : due > shortest ? due : shortest;
+    }
+
+    /// <summary>
+    /// Asks the server where each of the other folders stands (<c>STATUS</c>: the inbox stays selected, no further connection is opened) and reports the
+    /// unread messages that came since the last check. True when a folder had to be opened for that, so that the inbox has to be selected again.
+    /// </summary>
+    private async Task<bool> CheckOtherFoldersAsync(MailboxWatchState state, Func<MailboxEvent, ValueTask> onEvent, CancellationToken cancellationToken)
+    {
+        var paths = await state.OtherFolders!(cancellationToken).ConfigureAwait(false);
+        foreach (var gone in state.Others.Keys.Except(paths, StringComparer.Ordinal).ToList())
+        {
+            _ = state.Others.Remove(gone); // no longer chosen: chosen again, it starts afresh
+        }
+
+        var grown = new List<(string Path, IMailFolder Folder, uint Since)>();
+        foreach (var path in paths.Where(p => !IsInboxPath(p)))
+        {
+            IMailFolder folder;
+            try
+            {
+                folder = await GetFolderAsync(path, cancellationToken).ConfigureAwait(false);
+                await folder.StatusAsync(StatusItems.UidValidity | StatusItems.UidNext | StatusItems.Count | StatusItems.Unread, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is FolderNotFoundException or ImapCommandException)
+            {
+                _ = state.Others.Remove(path); // deleted, renamed or closed to this user: nothing to say about it
+                continue;
+            }
+
+            if (folder.UidNext is not { } next)
+            {
+                continue;
+            }
+
+            var now = new FolderPosition((uint)folder.UidValidity, next.Id, folder.Count, folder.Unread);
+            var known = state.Others.TryGetValue(path, out var was) && was.UidValidity == now.UidValidity;
+            state.Others[path] = now;
+            if (!known)
+            {
+                continue; // the starting point: what is there already is not news
+            }
+
+            if (now.UidNext > was.UidNext)
+            {
+                grown.Add((path, folder, was.UidNext));
+            }
+
+            if ((now.Total, now.Unread) != (was.Total, was.Unread))
+            {
+                await onEvent(new FolderCountersChanged(path, now.Total, now.Unread)).ConfigureAwait(false);
+            }
+        }
+
+        foreach (var (path, folder, since) in grown)
+        {
+            try
+            {
+                _ = await folder.OpenAsync(FolderAccess.ReadOnly, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is FolderNotFoundException or ImapCommandException or InvalidOperationException)
+            {
+                continue;
+            }
+
+            var range = new UniqueIdRange(new UniqueId(since), UniqueId.MaxValue);
+            var arrived = (await folder.SearchAsync(SearchQuery.Uids(range).And(SearchQuery.NotSeen), cancellationToken).ConfigureAwait(false))
+                .Select(u => u.Id).Where(u => u >= since).Order().ToList();
+            if (arrived.Count == 0)
+            {
+                continue;
+            }
+
+            var reported = arrived.TakeLast(MaxArrivalsReported).Select(u => new UniqueId(u)).ToList();
+            var fetched = await folder.FetchAsync(reported, SummaryItems, cancellationToken).ConfigureAwait(false);
+            foreach (var message in fetched.OrderBy(m => m.UniqueId.Id))
+            {
+                await onEvent(new MessageArrived(path, ToSummary(path, (uint)folder.UidValidity, message))).ConfigureAwait(false);
+            }
+
+            if (arrived.Count > reported.Count)
+            {
+                await onEvent(new FolderStale(path)).ConfigureAwait(false);
+            }
+        }
+
+        return grown.Count > 0;
     }
 
     /// <summary>The most arrivals of one burst that are reported one by one; more than that make the folder "stale".</summary>

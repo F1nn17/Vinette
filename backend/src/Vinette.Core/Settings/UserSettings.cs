@@ -91,6 +91,9 @@ public sealed record UserSettings
     /// <summary>The longest label name or color, in UTF-16 units.</summary>
     public const int MaxTextLength = 64;
 
+    /// <summary>The most folders new mail can be announced for (VIN-337): each one beyond the inbox is a question to the mail server at every check.</summary>
+    public const int MaxNotificationFolders = 10;
+
     /// <summary>What a user without any saved settings gets.</summary>
     public static UserSettings Default { get; } = new();
 
@@ -135,6 +138,23 @@ public sealed record UserSettings
 
     /// <summary>The searches the user kept, in the order of the sidebar.</summary>
     public IReadOnlyList<SavedSearch> SavedSearches { get; init; } = [];
+
+    /// <summary>
+    /// The folders whose new mail is announced, by their paths (VIN-337); null until the user chooses, which means the inbox only. An empty list
+    /// announces nothing.
+    /// </summary>
+    public IReadOnlyList<string>? NotificationFolders { get; init; }
+
+    /// <summary>The folders whose new mail is announced now.</summary>
+    public IReadOnlyList<string> AnnouncedFolders() => NotificationFolders ?? DefaultNotificationFolders;
+
+    private static readonly string[] DefaultNotificationFolders = ["INBOX"];
+
+    /// <summary>Whether new mail in this folder is announced. The inbox is named without regard to case, other folders exactly.</summary>
+    public bool Announces(string folder) =>
+        AnnouncedFolders().Any(f => IsInbox(f) ? IsInbox(folder) : string.Equals(f, folder, StringComparison.Ordinal));
+
+    private static bool IsInbox(string folder) => string.Equals(folder, "INBOX", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The chosen color of a label (a key of <see cref="LabelPalette"/>), or null if it has none; the name is compared without regard to case.</summary>
     public string? ColorOf(string label) =>
@@ -291,6 +311,12 @@ public sealed record UserSettings
         else if (SavedSearches.Select(s => s.Id).Distinct(StringComparer.Ordinal).Count() != SavedSearches.Count || SavedSearches.Select(s => s.Name.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() != SavedSearches.Count)
         {
             problem = "Two saved searches have the same id or name.";
+        }
+        else if (NotificationFolders is { } announced && (announced.Count > MaxNotificationFolders
+            || announced.Any(f => f.Length is 0 or > 255 || f.Any(char.IsControl))
+            || announced.Distinct(StringComparer.Ordinal).Count() != announced.Count))
+        {
+            problem = $"At most {MaxNotificationFolders} different folders can be chosen for notifications.";
         }
         else if (Snoozes.Count > MaxSnoozes)
         {

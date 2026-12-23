@@ -15,17 +15,49 @@ class FakeNotification {
   static requestPermission = vi.fn(async () => FakeNotification.permission);
 }
 
+const folder = (path: string, role: string) => ({
+  path,
+  name: path,
+  parentPath: null,
+  role,
+  canContainMessages: true,
+  total: 0,
+  unread: 0,
+  subscribed: true,
+  scope: 'personal',
+  rights: null,
+  canWrite: true,
+});
+
+let FOLDERS = [folder('INBOX', 'inbox'), folder('Sent', 'sent'), folder('Работа', 'other')];
+let chosen: string[] = ['INBOX'];
+const patches: string[][] = [];
+
 beforeEach(() => {
+  FOLDERS = [folder('INBOX', 'inbox'), folder('Sent', 'sent'), folder('Работа', 'other')];
   localStorage.clear();
   resetNotificationPreferencesForTests();
   FakeNotification.permission = 'default';
   FakeNotification.requestPermission.mockClear();
   vi.stubGlobal('Notification', FakeNotification);
+  patches.length = 0;
+  chosen = ['INBOX'];
   vi.stubGlobal(
     'fetch',
-    vi.fn(async () =>
-      Response.json({ enabled: false, publicKey: null, devices: [] }, { status: 200 }),
-    ),
+    vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      const path = String(url instanceof Request ? url.url : url);
+      if (path.includes('/api/v1/folders')) return Response.json({ folders: FOLDERS });
+      if (path.includes('/api/v1/csrf')) return Response.json({ token: 'x' });
+      if (path.includes('/api/v1/settings')) {
+        if (init?.method === 'PATCH') {
+          const body = JSON.parse(String(init.body)) as { notificationFolders: string[] };
+          patches.push(body.notificationFolders);
+          chosen = body.notificationFolders;
+        }
+        return Response.json({ notificationFolders: chosen });
+      }
+      return Response.json({ enabled: false, publicKey: null, devices: [] });
+    }),
   );
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -69,6 +101,32 @@ describe('NotificationsCard', () => {
     await user.click(screen.getByRole('button', { name: 'Выключить уведомления' }));
     expect(localStorage.getItem(ENABLED_KEY)).toBe('0');
     expect(screen.getByRole('button', { name: 'Включить уведомления' })).toBeInTheDocument();
+  });
+
+  it('offers the folders for notifications with the inbox ticked, and saves another one', async () => {
+    FakeNotification.permission = 'granted';
+    render(<NotificationsCard />);
+    const user = userEvent.setup();
+
+    expect(await screen.findByRole('checkbox', { name: 'Входящие' })).toBeChecked();
+    expect(screen.queryByRole('checkbox', { name: 'Отправленные' })).not.toBeInTheDocument();
+    const work = screen.getByRole('checkbox', { name: 'Работа' });
+    expect(work).not.toBeChecked();
+    await user.click(work);
+
+    await vi.waitFor(() => expect(patches).toEqual([['INBOX', 'Работа']]));
+  });
+
+  it('lets no more than ten folders be ticked, and says why', async () => {
+    FakeNotification.permission = 'granted';
+    const many = Array.from({ length: 11 }, (_, i) => folder(`F${i}`, 'other'));
+    FOLDERS = many;
+    chosen = many.slice(0, 10).map((f) => f.path);
+    render(<NotificationsCard />);
+
+    expect(await screen.findByRole('checkbox', { name: 'F10' })).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: 'F0' })).toBeEnabled();
+    expect(screen.getByText('Можно отметить не больше 10 папок.')).toBeInTheDocument();
   });
 
   it('says so where the browser cannot show notifications', () => {

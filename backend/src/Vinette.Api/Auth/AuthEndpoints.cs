@@ -121,6 +121,7 @@ public static partial class AuthEndpoints
         HttpContext http,
         IAuthenticator authenticator,
         ILoginAttempts attempts,
+        TrustedDevices trusted,
         IMailboxGate gate,
         SessionService sessions,
         IMailGateway mail,
@@ -159,10 +160,10 @@ public static partial class AuthEndpoints
 
         var client = new ClientInfo(clientIp, userAgent.Length > MaxUserAgentLength ? userAgent[..MaxUserAgentLength] : userAgent);
 
-        // Locked mailboxes and addresses are turned away without bothering the mail server, even for a correct password. A browser that has signed in to
-        // this mailbox before is let past the lock of the mailbox as a whole, which a crowd of strangers can trigger (HAI-1154 S3).
-        var knownDevice = KnownDevice.Is(http, address, time);
-        if (await attempts.GetRetryAfterAsync(address, clientIp, cancellationToken, knownDevice) is { } wait)
+        // Locked mailboxes and addresses are turned away without bothering the mail server, even for a correct password. A trusted browser (one that has
+        // signed in to this mailbox before) is let past the lock of the mailbox as a whole, which a crowd of strangers can trigger (HAI-1154 S3, VIN-338).
+        var device = await trusted.RecogniseAsync(http, address, cancellationToken);
+        if (await attempts.GetRetryAfterAsync(address, clientIp, cancellationToken, device is not null) is { } wait)
         {
             return await ThrottledAsync(wait);
         }
@@ -186,7 +187,8 @@ public static partial class AuthEndpoints
 
             await using (turn)
             {
-                if (await attempts.GetRetryAfterAsync(address, clientIp, cancellationToken, knownDevice) is { } waitNow)
+                device = await trusted.RecogniseAsync(http, address, cancellationToken); // the attempts before this one may have used the trust up
+                if (await attempts.GetRetryAfterAsync(address, clientIp, cancellationToken, device is not null) is { } waitNow)
                 {
                     return await ThrottledAsync(waitNow);
                 }
@@ -195,6 +197,7 @@ public static partial class AuthEndpoints
                 if (result.Outcome == AuthenticationOutcome.InvalidCredentials)
                 {
                     await attempts.RegisterFailureAsync(address, clientIp, cancellationToken); // counted before the next attempt of this mailbox is looked at
+                    await trusted.RegisterFailureAsync(address, device, clientIp, cancellationToken);
                 }
             }
         }
@@ -286,9 +289,11 @@ public static partial class AuthEndpoints
             await mail.ReleaseAsync(id, cancellationToken);
         }
 
+        var trusted = http.RequestServices.GetRequiredService<TrustedDevices>();
         if (outdated.Count > 0)
         {
             LogOutdatedSessionsEnded(logger, address, outdated.Count);
+            await trusted.RevokeAllAsync(address, cancellationToken); // the password was changed elsewhere (VIN-338)
         }
 
         // The same for tokens for scripts (VIN-234): one that holds a password the mailbox no longer has is of no use and is ended with its connection.
@@ -300,7 +305,7 @@ public static partial class AuthEndpoints
 
         var session = await sessions.CreateAsync(address, password, rememberMe, clientIp, cancellationToken, SessionDevice.FromUserAgent(http.Request.Headers.UserAgent.ToString()));
         SessionCookie.Write(http.Response, session.Id, rememberMe, sessionOptions, time);
-        KnownDevice.Remember(http, address, time);
+        await trusted.RememberAsync(http, address, cancellationToken);
         _ = await SessionLimit.EnforceAsync(http, session, cancellationToken);
         LogLoginSucceeded(logger, address, clientIp, rememberMe);
         var details = new Dictionary<string, string> { ["method"] = method, ["rememberMe"] = rememberMe ? "true" : "false" };
@@ -391,11 +396,14 @@ public static partial class AuthEndpoints
     }
 
     /// <summary>Signs the mailbox out on every device: all its sessions end and their mail connections are closed (for a lost device or a stolen cookie).</summary>
-    private static async Task<IResult> LogoutEverywhereAsync(HttpContext http, SessionService sessions, IMailGateway mail, Vinette.Api.Scheduling.ScheduledMailService scheduled, IAuditLog audit, ILoggerFactory loggerFactory, CancellationToken cancellationToken)
+    private static async Task<IResult> LogoutEverywhereAsync(HttpContext http, SessionService sessions, TrustedDevices trusted, IMailGateway mail, Vinette.Api.Scheduling.ScheduledMailService scheduled, IAuditLog audit, ILoggerFactory loggerFactory, CancellationToken cancellationToken)
     {
         var current = http.GetSession() ?? throw new InvalidOperationException("The route requires a session.");
         var logger = loggerFactory.CreateLogger("Vinette.Api.Auth");
         var chains = new List<string>();
+
+        // First, so that a store that cannot be reached fails the whole call while there is still a session to try again with (VIN-338).
+        await trusted.RevokeAllAsync(current.Address, cancellationToken);
 
         // What waits in the queue to be sent later would go out in the name of a mailbox whose owner has just said that a device is not theirs: it goes back
         // among the drafts first (this session still has the password to put it there), so nothing is sent and nothing is lost.
@@ -436,6 +444,7 @@ public static partial class AuthEndpoints
         LogSignedOutEverywhere(logger, current.Address, ended.Count);
         audit.Record(new AuditEvent("auth.logout_all", "succeeded", current.Address, http.Connection.RemoteIpAddress?.ToString(), new Dictionary<string, string> { ["sessionsEnded"] = (ended.Count + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), ["scheduledReturned"] = returned.ToString(System.Globalization.CultureInfo.InvariantCulture) }));
         SessionCookie.Clear(http.Response);
+        TrustedDevices.Forget(http.Response);
         return Results.NoContent();
     }
 

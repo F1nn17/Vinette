@@ -59,12 +59,14 @@ public sealed class SessionEndingTests : IDisposable
     private readonly RecordingAudit audit = new();
     private readonly ChangingPasswordAuthenticator authenticator = new();
     private readonly RecordingGateway gateway = new();
+    private readonly string directory = Path.Combine(Path.GetTempPath(), "vinette-ending-" + Guid.NewGuid().ToString("N"));
     private readonly WebApplicationFactory<Program> factory;
 
     public SessionEndingTests() =>
         factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
             b.UseSetting("Scheduling:Enabled", "false");
+            b.UseSetting("Settings:Path", Path.Combine(directory, "settings"));
             b.ConfigureTestServices(services =>
             {
                 services.RemoveAll<IAuthenticator>();
@@ -78,7 +80,14 @@ public sealed class SessionEndingTests : IDisposable
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    public void Dispose() => factory.Dispose();
+    public void Dispose()
+    {
+        factory.Dispose();
+        if (Directory.Exists(directory))
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
 
     private async Task<string> SignInAsync(string address, string password)
     {

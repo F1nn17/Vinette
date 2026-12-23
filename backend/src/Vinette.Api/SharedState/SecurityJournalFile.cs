@@ -13,6 +13,7 @@ public static class SecurityOps
     public const string TotpStepUsed = "factor.totp.step";
     public const string PasskeyRemove = "factor.passkey";
     public const string RecoveryCodeRemove = "factor.recovery";
+    public const string TrustedDeviceRemove = "device.revoke";
 }
 
 /// <summary>
