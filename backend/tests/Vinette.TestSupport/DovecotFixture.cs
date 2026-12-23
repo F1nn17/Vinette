@@ -100,6 +100,8 @@ public class DovecotFixture : IAsyncLifetime
             .WithEnvironment("ENABLE_SPAMASSASSIN", "0")
             .WithEnvironment("ENABLE_MANAGESIEVE", "1")
             .WithEnvironment("SPOOF_PROTECTION", "0")
+            // How often the server looks for a new account or password (2 s by default): a test waits for that once per mailbox it creates.
+            .WithEnvironment("DMS_CONFIG_POLL", "0.2")
             .WithPortBinding(ImapContainerPort, true)
             .WithPortBinding(ImapsContainerPort, true)
             .WithPortBinding(SubmissionContainerPort, true)
@@ -172,6 +174,7 @@ public class DovecotFixture : IAsyncLifetime
             throw new InvalidOperationException($"Creating {account.Address} failed (exit {result.ExitCode}): {result.Stderr}");
         }
 
+        await WaitUntilAccountsAppliedAsync(account, cancellationToken);
         await WaitUntilAsync(async () => await CanLoginAsync(account, cancellationToken), TimeSpan.FromSeconds(90), $"{account.Address} cannot sign in after it was created.", cancellationToken);
         return account;
     }
@@ -186,6 +189,7 @@ public class DovecotFixture : IAsyncLifetime
         }
 
         var changed = account with { Password = newPassword };
+        await WaitUntilAccountsAppliedAsync(account, cancellationToken);
         await WaitUntilAsync(async () => await CanLoginAsync(changed, cancellationToken), TimeSpan.FromSeconds(90), "The new password was not accepted in time.", cancellationToken);
         return changed;
     }
@@ -381,6 +385,23 @@ public class DovecotFixture : IAsyncLifetime
         if (result.ExitCode != 0)
         {
             throw new InvalidOperationException($"Marking {folder} read failed (exit {result.ExitCode}): {result.Stderr}");
+        }
+    }
+
+    /// <summary>
+    /// Waits, inside the container, until the server has taken over the list of accounts as it is now (its change detector records the checksum
+    /// of the file only after Dovecot and Postfix were told) and knows the mailbox. Trying to sign in until it works costs far more: Dovecot
+    /// answers a refused sign-in after a delay, and then delays the next ones from the same address too, the successful one included (VIN-345).
+    /// </summary>
+    private async Task WaitUntilAccountsAppliedAsync(MailAccount account, CancellationToken cancellationToken)
+    {
+        const string script =
+            "until grep -qxF \"$(sha512sum /tmp/docker-mailserver/postfix-accounts.cf)\" /tmp/docker-mailserver-config-chksum "
+            + "&& doveadm user \"$0\" >/dev/null 2>&1; do sleep 0.1; done";
+        var result = await Container.ExecAsync(["timeout", "90", "sh", "-c", script, account.Address], cancellationToken);
+        if (result.ExitCode != 0)
+        {
+            throw new TimeoutException($"The server did not take over the account {account.Address} in time (exit {result.ExitCode}): {result.Stderr}");
         }
     }
 
