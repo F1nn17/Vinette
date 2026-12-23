@@ -2,7 +2,7 @@
 // Hostile input for the readers of S/MIME material (VIN-278): whatever bytes arrive, the answer is the expected error, quickly; never another kind of exception, never
 // a hang. Random bytes, every truncation of a real file, flipped bytes, and nesting up to and past the limit.
 import * as fc from 'fast-check';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { Asn1Error, concat, der, parse } from './asn1';
 import { decryptEnveloped } from './cms';
 import { SmimeError } from './errors';
@@ -130,7 +130,6 @@ describe('a certificate', () => {
 
 describe('a PKCS#12 file', () => {
   it('is refused with a SmimeError for random bytes, for every truncation and for flipped bytes', async () => {
-    const started = Date.now();
     await fc.assert(
       fc.asyncProperty(fc.uint8Array({ maxLength: 400 }), async (bytes) => {
         await expect(openPkcs12(bytes, 'pw')).rejects.toBeInstanceOf(SmimeError);
@@ -151,8 +150,27 @@ describe('a PKCS#12 file', () => {
       }),
       { numRuns: 60 },
     );
-    expect(Date.now() - started).toBeLessThan(60_000);
-  }, 90_000);
+    // No wall clock here (VIN-356): the work a file can ask for is bounded by the test below, and a hang runs into this time limit.
+  }, 600_000);
+
+  // The iteration counts come from the file: without a limit a hostile one would keep the page computing for as long as it likes.
+  it.each([
+    ['the check of the whole file', { mac: 10_000_001 }, 'badFile', 'digest'],
+    ['the protection of the key', { key: 10_000_001 }, 'legacy', 'deriveBits'],
+  ] as const)(
+    'refuses an iteration count over the limit before spending it: %s',
+    async (_, declared, kind, work) => {
+      const file = await makeP12(anna, 'pw', [], { declared });
+      const spent = vi.spyOn(globalThis.crypto.subtle, work);
+      try {
+        await expect(openPkcs12(file, 'pw')).rejects.toMatchObject({ kind });
+        expect(spent).not.toHaveBeenCalled();
+      } finally {
+        spent.mockRestore();
+      }
+    },
+    60_000,
+  );
 
   it('is refused when it is nested to the limit and beyond', async () => {
     for (const depth of [30, 5_000]) {

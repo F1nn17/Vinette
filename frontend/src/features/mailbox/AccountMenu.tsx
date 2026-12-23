@@ -240,7 +240,7 @@ export function AccountMenu({
               type="button"
               className={ITEM}
               onClick={() => {
-                setOpen(false);
+                close(true); // the question about the keys gives the focus back to the button (VIN-352)
                 onNavigate?.();
                 onSignOut();
               }}
@@ -255,7 +255,7 @@ export function AccountMenu({
               type="button"
               className={ITEM}
               onClick={() => {
-                setOpen(false);
+                close(true);
                 onNavigate?.();
                 onSignOut(true);
               }}

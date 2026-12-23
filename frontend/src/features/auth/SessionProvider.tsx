@@ -1,11 +1,13 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { onAccountGone, onMailOutdated, onUnauthorized } from '@/shared/api/client';
 import { setActiveAccount, useActiveAccount } from '@/shared/api/active-account';
 import { sessionEnded } from '@/shared/lib/session-end';
-import { ACCOUNTS_KEY, switchAccount, useAccounts } from '@/features/accounts/api';
+import { ACCOUNTS_KEY, fetchAccounts, switchAccount, useAccounts } from '@/features/accounts/api';
 import { fetchMe, login, logout, logoutEverywhere, type Me } from './api';
+import { deleteBrowserKeys, hasBrowserKeys } from './browser-keys';
 import { ME_KEY, SessionContext, type SessionValue } from './session-context';
+import { SignOutDialog } from './SignOutDialog';
 
 /**
  * Knows who is signed in. The server is the source of truth (`GET /api/v1/me`); a 401 from any API call means the
@@ -41,8 +43,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (accounts && activeAccount && !shownAccount) void switchAccount(queryClient, null);
   }, [accounts, activeAccount, shownAccount, queryClient]);
 
+  // Signing out while this browser holds keys of the mailbox asks first (VIN-352).
+  const [asking, setAsking] = useState<{ everywhere: boolean; mailboxes: string[] } | null>(null);
+  const sessionsEnded = useRef(0);
+  const cancelSignOut = useCallback(() => setAsking(null), []);
+
   /** Forgets the user and every query cached while they were signed in. */
   const endSession = useCallback(() => {
+    sessionsEnded.current += 1;
+    setAsking(null); // a session that ends by itself takes the question with it and leaves the keys alone
     queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== ME_KEY[0] });
     sessionEnded(); // the keys opened with a passphrase are locked again
     setActiveAccount(null);
@@ -101,8 +110,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [finishSignIn],
   );
 
-  const signOut = useCallback(
-    async (everywhere = false) => {
+  const leave = useCallback(
+    async (everywhere: boolean) => {
       let providerLogoutUrl: string | undefined;
       try {
         if (everywhere) await logoutEverywhere();
@@ -118,18 +127,72 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [endSession],
   );
 
+  // The mailbox that is shown: a connected one when the user chose it.
+  const mailbox = shownAccount?.address ?? data?.address ?? null;
+
+  // Every mailbox this sign-in has open: the one signed in with and the connected ones. Signing out leaves all of them.
+  const primary = data?.address;
+  const connects = data?.canUseAccounts === true;
+  const sessionMailboxes = useCallback(async () => {
+    if (!primary) return [];
+    if (!connects) return [primary];
+    const info = await queryClient.fetchQuery({
+      queryKey: ACCOUNTS_KEY,
+      queryFn: ({ signal }) => fetchAccounts(signal),
+      staleTime: 0,
+      retry: false,
+    });
+    return [...new Set([primary, ...info.accounts.map((a) => a.address)])];
+  }, [primary, connects, queryClient]);
+
+  const signOut = useCallback(
+    async (everywhere = false) => {
+      const session = sessionsEnded.current;
+      // Without the list of connected mailboxes we look at those we know; deleting reads the list again.
+      const mailboxes = await sessionMailboxes().catch(() => [
+        ...new Set([primary, mailbox].filter((a): a is string => !!a)),
+      ]);
+      const ask = await hasBrowserKeys(mailboxes);
+      if (sessionsEnded.current !== session) return; // the session ended by itself while we looked
+      if (ask) setAsking({ everywhere, mailboxes });
+      else await leave(everywhere);
+    },
+    [sessionMailboxes, primary, mailbox, leave],
+  );
+
+  const confirmSignOut = useCallback(
+    async (deleteKeys: boolean) => {
+      if (!asking) return;
+      // The keys go first: if that fails the person is still signed in and is told, rather than walking away from a shared computer.
+      if (deleteKeys) await deleteBrowserKeys(await sessionMailboxes());
+      await leave(asking.everywhere);
+    },
+    [asking, sessionMailboxes, leave],
+  );
+
   const value = useMemo<SessionValue>(
     () => ({
       status: isPending ? 'loading' : data ? 'signedIn' : 'signedOut',
-      // The mailbox that is shown: a connected one when the user chose it.
-      address: shownAccount?.address ?? data?.address ?? null,
+      address: mailbox,
       notice,
       signIn,
       finishSignIn,
       signOut,
     }),
-    [data, isPending, notice, shownAccount, signIn, finishSignIn, signOut],
+    [data, isPending, notice, mailbox, signIn, finishSignIn, signOut],
   );
 
-  return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
+  return (
+    <SessionContext.Provider value={value}>
+      {children}
+      {asking && (
+        <SignOutDialog
+          mailboxes={asking.mailboxes}
+          everywhere={asking.everywhere}
+          onCancel={cancelSignOut}
+          onConfirm={confirmSignOut}
+        />
+      )}
+    </SessionContext.Provider>
+  );
 }

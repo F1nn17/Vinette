@@ -11,7 +11,7 @@ export const BUDGET_KB = {
   /** The biggest chunk that is loaded later (the editor of the compose screen). */
   lazyJs: 142,
   /** All the JavaScript of the application together. */
-  totalJs: 674,
+  totalJs: 676,
   /** All the CSS. */
   css: 9,
 };

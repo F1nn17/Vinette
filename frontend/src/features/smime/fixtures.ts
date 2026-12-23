@@ -94,7 +94,11 @@ export async function makeP12(
   made: Made,
   password: string,
   extra: Uint8Array[] = [],
-  options: { legacy?: boolean } = {},
+  options: {
+    legacy?: boolean;
+    /** Iteration counts written into the file in place of the ones used (for files the reader must refuse before it computes anything). */
+    declared?: { mac?: number; key?: number };
+  } = {},
 ): Promise<Uint8Array> {
   const salt = random(16);
   const iv = random(16);
@@ -127,7 +131,7 @@ export async function makeP12(
             der.oid('1.2.840.113549.1.5.12'),
             der.seq(
               der.octets(salt),
-              der.int(iterations),
+              der.int(options.declared?.key ?? iterations),
               der.int(32),
               der.seq(der.oid('1.2.840.113549.2.9'), der.null()),
             ),
@@ -175,7 +179,7 @@ export async function makeP12(
     der.seq(
       der.seq(der.seq(der.oid('2.16.840.1.101.3.4.2.1'), der.null()), der.octets(mac)),
       der.octets(macSalt),
-      der.int(2048),
+      der.int(options.declared?.mac ?? 2048),
     ),
   );
 }
