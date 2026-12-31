@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
         - name: greenmail
-          image: greenmail/standalone:2.1.18@sha256:11ba29c211422f2fcceeec22b963fa7cec888a6737a754bfefaf45ea5098a73a
+          image: greenmail/standalone:2.1.19@sha256:9828726bf37261e8db743800b618ec3838717ba449ed8fcea19f4f4edd47e1c1
           env:
             - name: KEYSTORE_PASSWORD
               valueFrom:
@@ -65,7 +65,7 @@ spec:
     spec:
       containers:
         - name: httpd
-          image: busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+          image: busybox:1.38@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5
           command: ["httpd", "-f", "-p", "80", "-h", "/srv"]
           ports:
             - {name: http, containerPort: 80}
